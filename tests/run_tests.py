@@ -166,6 +166,50 @@ async def test_boss_bar(browser):
     await page.context.close()
 
 
+async def test_enemy_roles(browser):
+    page, errors = await open_game(browser)
+    await page.wait_for_timeout(500)
+    # Which roles can roll at each stage index (400 rolls each); also spawn real packs and check each is one role.
+    seen = await page.evaluate('''()=>{const out={};for(const i of [5,9,10,19,20,29,30,45]){setIdx(i);const s=new Set();
+        for(let k=0;k<400;k++)s.add(pickRole());out[i]=[...s].sort().join(',');}
+      setIdx(30);let mixed=0;for(let k=0;k<100;k++){R.enemies=[];spawnPack(20);if(new Set(R.enemies.map(e=>e.role)).size!==1)mixed++;}
+      out.mixed=mixed;return out;}''')
+    exp = {'5': 'grunt', '9': 'grunt', '10': 'grunt,rusher', '19': 'grunt,rusher', '20': 'brute,grunt,rusher',
+           '29': 'brute,grunt,rusher', '30': 'brute,grunt,rusher,swarmer', '45': 'brute,grunt,rusher,swarmer'}
+    check('roles: none spawn before their first stage, one role per pack',
+          all(seen[k] == v for k, v in exp.items()) and seen['mixed'] == 0 and not errors, errors or seen)
+    prog = await page.evaluate('''()=>{setIdx(30);R.enemies=[];spawnEnemy(false,100,100,'brute');kill(R.enemies[0],{});const a=R.kills;
+        spawnEnemy(false,100,100,'swarmer');kill(R.enemies[1],{});const b=R.kills;updateHud();
+        return [a,b,document.getElementById('sttxt').textContent];}''')
+    check('roles: brute kill adds 2 progress, swarmer 0.5, counter rounds down',
+          prog == [2, 2.5, '2/20'] and not errors, errors or prog)
+    kb = await page.evaluate('''()=>{setIdx(30);S.equip.weapon=makeItem('blunt',0,0);S.picks.blunt={5:'knock'};R.enemies=[];
+        spawnEnemy(false,150,180,'grunt');spawnEnemy(false,150,180,'brute');const [g,b]=R.enemies;
+        for(const e of R.enemies){e.hp=e.max=1e9;}R.hero.x=180;R.hero.y=180;const st=stats();attack(g,st);attack(b,st);
+        stunEnemy(b,1);stunEnemy(g,1);return {g:Math.hypot(g.vx,g.vy),b:Math.hypot(b.vx,b.vy),bs:b.stun,gs:g.stun};}''')
+    check('roles: Knockback moves a grunt but not a brute; brute stuns last half as long',
+          kb['g'] > 100 and kb['b'] == 0 and kb['bs'] == 0.5 and kb['gs'] == 1 and not errors, errors or kb)
+    # Balance guard: HP and gold/XP per stage-progress point, averaged over packs by spawn weight, within ±10% of grunts only.
+    avg = await page.evaluate('''()=>{const out={};for(const i of [0,10,20,30]){const open=Object.values(ENEMY_ROLES).filter(r=>r.from<=i);
+        let p=0,hp=0,loot=0;for(const r of open){const n=(r.pack[0]+r.pack[1])/2*r.w;p+=n*r.prog;hp+=n*r.hp;loot+=n*r.loot;}
+        out[i]=[+(hp/p).toFixed(3),+(loot/p).toFixed(3)];}return out;}''')
+    print('     HP / gold per progress point by first stage index:', avg)
+    check('roles: HP and gold per progress point stay within +/-10% of grunts',
+          all(0.9 <= v <= 1.1 for pair in avg.values() for v in pair), avg)
+    await page.context.close()
+
+
+async def test_v5_save_unchanged(browser):
+    save = save_v5(15, 7, NOW, gold=1234)
+    page, errors = await open_game(browser, seed(save))
+    await page.wait_for_timeout(1000)
+    st = await page.evaluate('({v:S.v,best:S.best,level:S.level,equip:S.equip,inv:S.inv,training:S.training,picks:S.picks})')
+    ok = (st['v'] == 5 and st['best'] == 15 and st['level'] == 7 and st['equip'] == save['equip']
+          and st['inv'] == save['inv'] and st['training'] == save['training'] and st['picks'] == save['picks'])
+    check('v5 save loads unchanged (no save format change)', ok and not errors, errors or st)
+    await page.context.close()
+
+
 CLOUD_MOCK = ("window.__sets=[];window.claude={use:async n=>n==='user'?{id:async()=>'u1'}:n==='db'?"
               "{doc:p=>({get:async()=>({exists:true,data:()=>window.__cloud}),set:async d=>{window.__sets.push(d)}})}:null};")
 
@@ -200,7 +244,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
-                     test_boss_timer, test_boss_bar, test_cloud_save):
+                     test_boss_timer, test_boss_bar, test_enemy_roles, test_v5_save_unchanged, test_cloud_save):
             try:
                 await test(browser)
             except Exception as e:

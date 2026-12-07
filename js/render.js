@@ -12,9 +12,13 @@ function draw(){const c=cx,h=R.hero;
  for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
  for(const e of R.enemies){
   c.fillStyle='#0006';c.beginPath();c.ellipse(e.x,e.y+e.r*0.8,e.r,e.r*0.4,0,0,7);c.fill();
-  c.fillStyle=e.boss?'#6d3fa0':`hsl(${e.hue},45%,${e.bleedT>0?50:38}%)`;c.strokeStyle=e.boss?'#d8b25a':'#000';c.lineWidth=e.boss?2.5:1.5;
+  const ro=roleOf(e),ea=Math.atan2(h.y-e.y,h.x-e.x);
+  if(!e.boss&&ro.speedLines&&e.moving){c.strokeStyle='#ffd0a088';c.lineWidth=1.5;c.lineCap='round';// rusher: 2 short streaks behind it
+   for(const s of[-1,1]){const px=-Math.sin(ea)*s*3.5,py=Math.cos(ea)*s*3.5,bx=e.x-Math.cos(ea)*(e.r+2)+px,by=e.y-Math.sin(ea)*(e.r+2)+py;
+    c.beginPath();c.moveTo(bx,by);c.lineTo(bx-Math.cos(ea)*8,by-Math.sin(ea)*8);c.stroke();}c.lineCap='butt';}
+  c.fillStyle=e.boss?'#6d3fa0':ro.fill||`hsl(${e.hue},45%,${e.bleedT>0?50:38}%)`;c.strokeStyle=e.boss?'#d8b25a':ro.line;c.lineWidth=e.boss?2.5:ro.lw;
   c.beginPath();c.arc(e.x,e.y,e.r,0,7);c.fill();c.stroke();
-  c.fillStyle='#ffe9b0';const ea=Math.atan2(h.y-e.y,h.x-e.x),es=e.r*0.35;
+  c.fillStyle='#ffe9b0';const es=e.r*0.35;
   for(const s of[-1,1]){c.beginPath();c.arc(e.x+Math.cos(ea+s*0.5)*es*1.4,e.y+Math.sin(ea+s*0.5)*es*1.4,e.r*0.13,0,7);c.fill();}
   if(e.boss){c.fillStyle='#d8b25a';c.beginPath();c.moveTo(e.x-10,e.y-e.r+2);c.lineTo(e.x-10,e.y-e.r-8);c.lineTo(e.x-5,e.y-e.r-3);c.lineTo(e.x,e.y-e.r-10);c.lineTo(e.x+5,e.y-e.r-3);c.lineTo(e.x+10,e.y-e.r-8);c.lineTo(e.x+10,e.y-e.r+2);c.fill();}
   if(e.stun>0){c.fillStyle='#ffd34d';for(let k=0;k<3;k++){const a=performance.now()/200+k*2.1;c.beginPath();c.arc(e.x+Math.cos(a)*e.r,e.y-e.r-4+Math.sin(a)*3,2,0,7);c.fill();}}

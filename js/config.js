@@ -6,7 +6,7 @@ const SAVE_KEY='idleRpg_v0', ARENA=360, HERO_R=11;
 const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20, INV_CAP=30;
 const OFFLINE_CAP_S=24*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
 const BOSS_TIME_S=60;// a boss not beaten within this many seconds of game time counts as a fall
-const DROP_CHANCE=0.03, PACK_EVERY=3.5, PACK_MIN=2, PACK_MAX=4, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
+const DROP_CHANCE=0.03, PACK_EVERY=3.5, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
 // Two-handed weapons have no Shield tree, so their path gets twice the milestones (6 picks, like weapon + shield).
 const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;
 const RAR=[{n:'Common',c:'#b9b2a3',m:1,w:70},{n:'Uncommon',c:'#5fbf75',m:1.3,w:22},{n:'Rare',c:'#6fb2ff',m:1.7,w:7},{n:'Epic',c:'#b77cf0',m:2.3,w:1}];
@@ -41,6 +41,15 @@ const MUT={
  blunt:{5:[['sunder','Sunder','Hit enemies take +15% damage for 3s.'],['knock','Knockback','Hits knock normal enemies back.']],
   15:[['stun','Concussion','Hits have a 20% chance to stun for 1s.'],['punish','Punish','Every 4th hit stuns 0.5s; stunned enemies take +60%.']],
   30:[['quake','Earthquake','Kills send out a 60% shockwave.'],['crusher','Crusher','Every 5th hit deals triple damage.']]}};
+// Enemy roles. hp/dmg/loot(gold+XP)/drop are multipliers on the base enemy (grunt). spd = [min,max] px/s, atk = seconds between hits,
+// r = size, pack = [min,max] per pack, prog = stage progress per kill, slot = share of the on-screen cap, from = first stage index
+// (one new role per chapter for now), w = spawn weight among unlocked roles. noKnock / stunMul: crowd-control resistance.
+// Look: fill (null = the grunt's random warm hue), line = outline colour, lw = outline width, speedLines = streaks while moving.
+const ENEMY_ROLES={
+ grunt:  {hp:1,   dmg:1,   spd:[36,48],atk:1.2,r:9, pack:[2,4],prog:1,  slot:1,  loot:1,   drop:1,  from:0, w:50,fill:null,     line:'#000',   lw:1.5},
+ rusher: {hp:0.75,dmg:0.7, spd:[70,80],atk:0.8,r:7, pack:[2,3],prog:1,  slot:1,  loot:0.8, drop:0.8,from:10,w:25,fill:'#d9532b',line:'#000',   lw:1.5,speedLines:true},
+ brute:  {hp:3,   dmg:2,   spd:[20,24],atk:1.8,r:14,pack:[1,1],prog:2,  slot:1,  loot:2.5, drop:2,  from:20,w:10,fill:'#4a4038',line:'#120d09',lw:3.5,noKnock:true,stunMul:0.5},
+ swarmer:{hp:0.4, dmg:0.35,spd:[44,52],atk:1.0,r:6, pack:[5,8],prog:0.5,slot:0.5,loot:0.35,drop:0.3,from:30,w:15,fill:'#8fae3a',line:'#000',   lw:1.2}};
 // Scaling formulas
 // Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
 const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);

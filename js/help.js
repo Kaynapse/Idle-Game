@@ -7,6 +7,7 @@ const HELP_HTML=`<h2>How it works</h2>
 <li><b>Auto-push</b> moves on after each clear. <b>Farming</b> repeats the stage. Use ◀ ▶ to pick any stage you've reached.</li>
 <li>Each new chapter is a big step up. If you hit a wall, farm for gear and training, then push again.</li>
 <li>Die on a new stage: you go back one stage and start farming. Die on a stage you've cleared: it restarts.</li>
+<li>Enemies come in types: fast rushers, tough brutes and swarms of small swarmers. Different weapons and mutations deal with each better.</li>
 <li>Bosses must be beaten within ${BOSS_TIME_S}s; running out of time counts as a fall.</li>
 <li>Bosses give full loot on the first kill and ${BOSS_DAILY} more times each per day.</li></ul></details>
 <details><summary>Gear</summary><ul><li><b>Item level</b> is the stage an item dropped on. Higher item level means stronger base stats.</li>

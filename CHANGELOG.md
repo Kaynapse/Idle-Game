@@ -4,6 +4,11 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.1 (2026-12-07)
+
+- **Build:** Enemy roles. Besides the normal enemy (grunt) there are now rushers (fast, fragile, hit often; from chapter 2), brutes (slow, tough, hit hard, count 2 toward stage progress, immune to Knockback and stunned for half as long; from chapter 3) and swarmers (packs of 5–8 tiny ones, count 0.5 each; from chapter 4). Each pack is one type. Each type has its own look: orange rushers with speed streaks, big dark brutes, small green swarmers.
+- **Tuning:** Averaged over packs, enemy HP and gold/XP per point of stage progress stay within 8% of before. Bosses and offline progress are unchanged.
+
 ## v0.4.0 (2026-12-07)
 
 - **Design:** Offline progress now counts up to 24 hours away (was 8). Efficiency (65%) and the kill-rate cap are unchanged.
