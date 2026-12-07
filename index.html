@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Idle RPG v0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a game, dark and warm, like a torch-lit stone arena.
+   IDEA: the screen is a warrior's arena framed in iron, the panels below are his ledger.
+   PICTURE: the live arena canvas, top of the page.
+   COLOUR and TYPE: stone #16181d, iron #2a2e37, gold #d8b25a, blood #c8473d; Cinzel for titles, Inter for UI.
+   LAYOUT: one portrait column up to 480px: header, arena, controls, tabs, panel. */
+:root{color-scheme:dark;--bg:#111317;--stone:#1b1e24;--iron:#2a2e37;--line:#3a3f4b;--ink:#ece6d8;--dim:#9a9486;--gold:#d8b25a;--blood:#c8473d;--sky:#6fb2ff;--ok:#5fbf75}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{max-width:480px;margin:0 auto;padding:10px 10px 40px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.lvl{font-family:Cinzel,serif;font-weight:700;color:var(--gold);white-space:nowrap}
+.bar{position:relative;height:10px;background:var(--iron);border-radius:6px;overflow:hidden;flex:1}
+.bar>i{position:absolute;inset:0 auto 0 0;background:var(--gold);width:0}
+.bar.hp{height:12px}.bar.hp>i{background:linear-gradient(#e0574c,#a8372e)}
+.bar.hp>b{position:absolute;inset:0 auto 0 0;width:0;background:#f1d7a3}
+.bar.hp.low>i{animation:hpPulse .8s ease-in-out infinite}@keyframes hpPulse{50%{filter:brightness(1.6)}}.bar.st>i{background:var(--sky)}
+.gold{white-space:nowrap;font-weight:700;color:var(--gold)}
+.helpb{width:32px;height:32px;flex:none;border-radius:50%;background:var(--iron);border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:16px}
+.help details{border-top:1px solid #ffffff14;padding:8px 0}.help summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}.help p,.help li{font-size:14px;color:#d8d2c4;margin:6px 0}.help ul{padding-left:18px;margin:4px 0}
+.card.help{max-height:85vh;overflow:auto}
+.stage{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.stage h1{font-size:17px;white-space:nowrap}
+.frame{border:3px solid var(--iron);border-radius:10px;box-shadow:0 0 0 1px #000,0 8px 24px #0008;overflow:hidden;background:#000}
+canvas{display:block;width:100%;aspect-ratio:1/1;touch-action:manipulation}
+.ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
+.btn{min-height:44px;padding:0 14px;background:var(--iron);border:1px solid var(--line);border-radius:8px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.on{background:#3b3420;border-color:var(--gold);color:var(--gold)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:13px}
+.btn.gold{background:var(--gold);color:#1b1608;border-color:var(--gold);font-weight:700}
+.hpwrap{flex:1;display:flex;align-items:center}
+.hpwrap .bar.hp{height:30px;border-radius:8px;border:1px solid #00000080;box-shadow:inset 0 2px 4px #0008}
+.hpnum{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap}
+</style>
+<div id="app">
+  <div class="top">
+    <span class="lvl" id="lvl">Lv 1</span>
+    <div class="bar"><i id="xpbar"></i></div>
+    <span class="gold" id="gold">0 g</span>
+    <button class="helpb" data-a="help" aria-label="Help">?</button>
+  </div>
+  <div class="stage">
+    <h1 id="stagelbl">Stage 1-1</h1>
+    <div class="bar st"><i id="stbar"></i></div>
+    <span id="sttxt" style="font-size:12px;color:var(--dim);white-space:nowrap">0/15</span>
+  </div>
+  <div class="frame"><canvas id="cv" width="360" height="360"></canvas></div>
+  <div class="ctl">
+    <button class="btn" id="prev" aria-label="Previous stage">◀</button>
+    <div class="hpwrap"><div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><span class="hpnum" id="hptxt">HP</span></div></div>
+    <button class="btn on" id="push">Auto-push</button>
+    <button class="btn" id="next" aria-label="Next stage">▶</button>
+  </div>
+
+<style>
+.tabs{display:flex;gap:6px;margin:12px 0 8px}
+.tab{flex:1;min-height:44px;background:var(--stone);border:1px solid var(--line);border-radius:8px;position:relative}
+.tab.act{border-color:var(--gold);color:var(--gold)}
+.badge{position:absolute;top:-6px;right:-4px;background:var(--blood);color:#fff;font-size:11px;font-weight:700;border-radius:9px;padding:1px 6px}
+.panel{background:var(--stone);border:1px solid var(--line);border-radius:10px;padding:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffffff0d}
+.row:last-child{border-bottom:0}
+.k{color:var(--dim)}.v{font-weight:600;text-align:right;white-space:nowrap}
+.sec{font-family:Cinzel,serif;font-size:15px;color:var(--gold);margin:14px 0 4px}
+.sec:first-child{margin-top:0}
+.path{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+.path.act{border-color:#d8b25a88}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.small{font-size:12px;color:var(--dim)}
+.ms{margin-top:8px;padding-top:8px;border-top:1px solid #ffffff0d}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.choice{text-align:left;padding:8px;background:var(--iron);border:1px solid var(--line);border-radius:8px;font-size:13px;min-height:44px}
+.choice b{display:block;color:var(--ink)}
+.choice.picked{border-color:var(--gold);background:#3b3420}
+.choice.lost{opacity:.4}
+.choice.ready{border-color:var(--blood);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 3px #c8473d55}}
+.item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff0d}
+.item .nm{flex:1}
+.item .nm b{display:block;font-size:14px}
+.up{color:var(--ok)}.down{color:var(--blood)}
+.aff{display:block;font-size:12px;color:#d9c48a}
+.item .nm .small{display:block}
+.upb{font-size:11px;color:#1b1608;background:var(--ok);border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:1px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+select{font:inherit;font-size:16px;min-height:36px;background:var(--iron);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:4px}
+.toasts{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:9;width:min(440px,92vw);pointer-events:none}
+.toast{background:#000d;border:1px solid var(--gold);color:var(--ink);padding:8px 12px;border-radius:8px;font-size:13px;animation:fade 3s forwards}
+@keyframes fade{0%{opacity:0;transform:translateY(-6px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}
+.modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+.modal.show{display:flex}
+.card{background:var(--stone);border:2px solid var(--gold);border-radius:12px;padding:18px;width:min(380px,100%)}
+.card h2{font-size:20px;color:var(--gold);margin-bottom:10px}
+</style>
+  <div class="tabs">
+    <button class="tab act" data-tab="hero">Hero</button>
+    <button class="tab" data-tab="mastery">Mastery<span class="badge" id="mbadge" hidden></span></button>
+    <button class="tab" data-tab="gear">Gear<span class="badge" id="gbadge" hidden></span></button>
+  </div>
+  <div class="panel" id="panel"></div>
+  <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap"><span class="small">Prototype v0.3.9 · Warrior only · <span id="sync">Connecting save…</span></span><button class="btn sm" data-a="save">Save now</button></div>
+</div>
+<div class="toasts" id="toasts"></div>
+<div class="modal" id="modal"><div class="card" id="mcard"></div></div>
+
+<script>
+{
+'use strict';
+// ================= CONFIG (all tuning numbers live here) =================
+const SAVE_KEY='idleRpg_v0', ARENA=360, HERO_R=11;
+const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20, INV_CAP=30;
+const OFFLINE_CAP_S=8*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
+const DROP_CHANCE=0.03, PACK_EVERY=3.5, PACK_MIN=2, PACK_MAX=4, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
+// Two-handed weapons have no Shield tree, so their path gets twice the milestones (6 picks, like weapon + shield).
+const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;
+const RAR=[{n:'Common',c:'#b9b2a3',m:1,w:70},{n:'Uncommon',c:'#5fbf75',m:1.3,w:22},{n:'Rare',c:'#6fb2ff',m:1.7,w:7},{n:'Epic',c:'#b77cf0',m:2.3,w:1}];
+const WEP={greatsword:{n:'Greatsword',aps:1.2,mult:1.25,range:30,twoHand:true},blunt:{n:'Hammer',aps:0.8,mult:1.4,range:26}};
+const TWO_HAND_HP=0.6;// two-handed weapons carry 60% of a same-level shield's HP to make up for the empty slot
+const twoHanded=()=>!!WEP[S.equip.weapon.kind].twoHand;
+// Rarity rework: each rarity tier adds one random extra stat (affix). Affix values are fixed %, so they don't fade as item level rises.
+// Extra-stat ranges depend on rarity: r = [Uncommon, Rare, Epic] as [min, max]. Ranges overlap so a great Rare roll can beat a poor Epic one.
+const AFF={dmg:{n:'damage',r:[[.04,.08],[.06,.12],[.10,.18]]},aspd:{n:'attack speed',r:[[.03,.05],[.04,.08],[.07,.12]]},
+ crit:{n:'crit chance',r:[[.01,.03],[.01,.05],[.04,.09]]},cdmg:{n:'crit damage',r:[[.10,.20],[.15,.30],[.25,.45]]},
+ hp:{n:'max HP',r:[[.03,.07],[.05,.10],[.08,.15]]},block:{n:'block chance',r:[[.01,.03],[.02,.04],[.03,.06]]},
+ regen:{n:'HP regen/s',r:[[.003,.006],[.005,.01],[.008,.015]]},gold:{n:'gold found',r:[[.05,.10],[.08,.15],[.12,.25]]},
+ drop:{n:'item drop chance',r:[[.05,.12],[.10,.20],[.15,.30]]},xp:{n:'XP gained',r:[[.03,.07],[.05,.10],[.08,.15]]}};
+const affRoll=(key,rar)=>{const [lo,hi]=AFF[key].r[Math.max(1,rar)-1];return +(lo+Math.random()*(hi-lo)).toFixed(3);};
+const AFF_POOL={weapon:['dmg','aspd','crit','cdmg','hp','gold','xp','drop'],shield:['hp','block','regen','dmg','gold','drop']};
+function rollAffixes(kind,rar){const pool=[...AFF_POOL[kind==='shield'?'shield':'weapon']],a={};
+ for(let k=0;k<rar&&pool.length;k++){const key=pool.splice(Math.random()*pool.length|0,1)[0];a[key]=affRoll(key,rar);}
+ return a;}
+const affText=(k,v)=>`+${(v*100).toFixed(v<0.1&&k==='regen'?1:0)}% ${AFF[k].n}`;
+const KIND_NAME={greatsword:'Greatsword',blunt:'Hammer',shield:'Shield'};
+const PATHS={greatsword:{n:'Greatsword',g:'Damage dealt with a greatsword'},shield:{n:'Shield',g:'Damage blocked (needs a one-handed weapon)'},blunt:{n:'Blunt',g:'Damage dealt with a hammer'}};
+const MUT={
+ greatsword:{5:[['cleave','Cleave','Hits also strike enemies near the target for 50%.'],['gsSpeed','Swiftness','+25% attack speed.']],
+  15:[['bleed','Bleed','Crits make the enemy bleed for 60% of the hit over 3s.'],['lifeKill','Bloodthirst','Each kill heals 3% max HP.']],
+  30:[['whirl','Whirlwind','Every 10th attack hits all nearby enemies for 150%.'],['exec','Executioner','Hits kill normal enemies under 15% HP.']],
+  10:[['momentum','Momentum','Each kill: +3% attack speed for 4s, stacks 5 times.'],['heavy','Heavy Edge','+25% damage to enemies above 50% HP.']],
+  20:[['ironwill','Iron Will','Take 20% less damage while 3+ enemies are in reach.'],['secondwind','Second Wind','Dropping below 30% HP heals 20% max HP (every 30s).']],
+  25:[['frenzy','Blood Frenzy','Each kill: +2% damage until the stage ends, up to +30%.'],['guardbreak','Guardbreaker','Every 6th attack deals double damage and stuns 0.5s.']]},
+ shield:{5:[['shBlock','Guard','+10% block chance.'],['shHp','Stalwart','+25% max HP.']],
+  15:[['bash','Shield Bash','Blocking stuns the attacker for 1s.'],['thorns','Thorns','Blocking hits the attacker for 50% of your damage.']],
+  30:[['bulwark','Bulwark','Every 5th block releases a 200% shockwave.'],['fortress','Fortress','Immune to damage for 2s every 20s.']]},
+ blunt:{5:[['sunder','Sunder','Hit enemies take +15% damage for 3s.'],['knock','Knockback','Hits knock normal enemies back.']],
+  15:[['stun','Concussion','Hits have a 20% chance to stun for 1s.'],['punish','Punish','Every 4th hit stuns 0.5s; stunned enemies take +60%.']],
+  30:[['quake','Earthquake','Kills send out a 60% shockwave.'],['crusher','Crusher','Every 5th hit deals triple damage.']]}};
+// Scaling formulas
+// Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
+const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);
+const enemyHp=i=>12*1.10**i*1.5**chap(i), enemyDmg=i=>1.6*1.09**i*1.5**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
+const itemGrowth=il=>1.08**il, xpNeed=l=>30*1.25**(l-1), mNeed=l=>100*1.15**l;
+const TRAIN={str:{n:'Strength',d:'+10% damage per level',c0:15,g:1.6},vit:{n:'Vitality',d:'+10% max HP per level',c0:15,g:1.6},
+ haste:{n:'Haste',d:'+5% attack speed per level',c0:40,g:1.9,max:10},prec:{n:'Precision',d:'+1% crit chance per level',c0:30,g:1.75,max:25},
+ fer:{n:'Ferocity',d:'+10% crit damage per level',c0:30,g:1.7}};
+const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
+
+// ================= SAVE / LOAD (the one place that touches storage) =================
+// Local copy on this device + cloud copy tied to your Claude account (newest save wins).
+let DB=null,UID=null,syncHold=true,cloudBusy=false,lastCloud=0;
+function saveGame(){if(syncHold)return;try{S.lastSave=Date.now();localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}cloudSave(false);}
+async function cloudSave(force){if(!DB||syncHold||cloudBusy)return false;const now=Date.now();if(!force&&now-lastCloud<30000)return false;
+ cloudBusy=true;lastCloud=now;let ok=false;try{await DB.doc('data/users/'+UID+'/save').set({json:JSON.stringify(S),lastSave:S.lastSave});ok=true;}
+ catch(e){if(e&&['invalid_argument','not_granted','revoked'].includes(e.code)){DB=null;$('sync').textContent='Saved on this device only (cloud save not available for your access level)';}}
+ cloudBusy=false;return ok;}
+async function manualSave(){if(syncHold){toast('Still syncing, try again in a moment');return;}
+ saveGame();if(!DB){toast('Saved on this device');return;}
+ for(let k=0;cloudBusy&&k<50;k++)await new Promise(r=>setTimeout(r,200));
+ toast(await cloudSave(true)?'Saved to the cloud':'Saved on this device; cloud save failed, will retry automatically');}
+const within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
+async function cloudCheck(){syncHold=true;
+ try{const snap=await within(DB.doc('data/users/'+UID+'/save').get(),10000);const d=snap&&snap.exists?snap.data():null;
+  if(d&&typeof d.json==='string'){const c=JSON.parse(d.json),cp=progress(c),lp=progress(S);
+   // A device that has never cleared a stage always takes the cloud save; it can never overwrite real progress.
+   if(S.best<0&&S.level<=1){if(cp>lp){adoptState(c);toast('Cloud save loaded');}}
+   else if(d.lastSave>S.lastSave){if(cp>=lp){adoptState(c);toast('Cloud save loaded');}else if(await askSave(c,d.lastSave)==='cloud'){adoptState(c);toast('Cloud save loaded');}}
+   else if(cp>lp&&await askSave(c,d.lastSave)==='cloud'){adoptState(c);toast('Cloud save loaded');}}}catch(e){}
+ syncHold=false;saveGame();cloudSave(true);}
+// Progress used to spot a conflict between this device and the cloud: best stage first, then player level.
+const progress=x=>((x.best??-1)+1)*1000+(x.level||1);
+function saveSummary(x,ts){const b=x.best??-1;return `${b<0?'No stage cleared':`Best stage ${Math.floor(b/10)+1}-${b%10+1}`} · Level ${x.level||1}<br><span class="small">Saved ${new Date(ts).toLocaleString()}</span>`;}
+function askSave(c,cts){return new Promise(res=>{R.pickRes=res;
+ showModal(`<h2>Two different saves</h2><p class="small">This device and your cloud save don't match. Pick the one to keep; the other will be replaced.</p>
+  <div class="row"><span><b>This device</b><br>${saveSummary(S,S.lastSave)}</span><button class="btn gold" data-a="pickSave" data-k="local">Keep</button></div>
+  <div class="row"><span><b>Cloud save</b><br>${saveSummary(c,cts)}</span><button class="btn" data-a="pickSave" data-k="cloud">Keep</button></div>`);});}
+async function initCloud(){try{if(typeof claude==='undefined'||!claude.use)throw 0;
+  const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=user?await user.id():null;
+  if(db&&id){DB=db;UID=id;}}catch(e){}
+ $('sync').textContent=DB?'Cloud save on · synced across your devices':'Saved on this device only';
+ if(DB)await cloudCheck();else{syncHold=false;saveGame();}}
+function loadGame(){try{const r=localStorage.getItem(SAVE_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
+function wipeGame(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+
+// ================= STATE =================
+const uid=()=>Math.random().toString(36).slice(2,10);
+function makeItem(kind,ilvl,rar){const m=RAR[rar].m*(0.9+Math.random()*0.2);const it={id:uid(),kind,ilvl,rar,aff:rollAffixes(kind,rar)};
+ if(kind==='shield'){it.val=30*itemGrowth(ilvl)*m;it.block=0.10+0.02*rar;}else{it.val=10*itemGrowth(ilvl)*m;if(WEP[kind].twoHand)it.hp=30*itemGrowth(ilvl)*m*TWO_HAND_HP;}return it;}
+function newState(){return{v:5,gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,
+ mastery:{greatsword:{lvl:0,xp:0},shield:{lvl:0,xp:0},blunt:{lvl:0,xp:0}},picks:{greatsword:{},shield:{},blunt:{}},
+ bossDay:{d:'',c:{}},equip:{weapon:makeItem('greatsword',0,0),shield:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
+let S=loadGame();
+function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined)x[k]=d[k];
+ if((x.v||1)<2){// v0.3.1 rebalance: recompute every item on the new growth curve (keeps item level and rarity)
+  const fix=it=>{const m=RAR[it.rar].m;it.val=(it.kind==='shield'?30:10)*itemGrowth(it.ilvl)*m;};
+  fix(x.equip.weapon);fix(x.equip.shield);x.inv.forEach(fix);x.v=2;}
+ if(x.v<3){// v0.3.2: two-handed greatswords get their HP stat; new training stats start at 0
+  const fix=it=>{if(it.kind==='greatsword'&&it.hp===undefined)it.hp=30*itemGrowth(it.ilvl)*RAR[it.rar].m*TWO_HAND_HP;};
+  fix(x.equip.weapon);x.inv.forEach(fix);x.v=3;}
+ if(x.v<4){// v0.3.4 rarity rework: existing items roll their affixes
+  const fix=it=>{if(!it.aff)it.aff=rollAffixes(it.kind,it.rar);};fix(x.equip.weapon);fix(x.equip.shield);x.inv.forEach(fix);x.v=4;}
+ if(x.v<5){// v0.3.8: extra stats re-rolled inside their item's rarity range (same stats, new values)
+  const fix=it=>{for(const k in (it.aff||{}))if(AFF[k])it.aff[k]=affRoll(k,it.rar);};fix(x.equip.weapon);fix(x.equip.shield);x.inv.forEach(fix);x.v=5;}
+ for(const k in d.training)if(x.training[k]===undefined)x.training[k]=0;
+ return x;}
+S=S?withDefaults(S):newState();
+function adoptState(x){S=withDefaults(x);R.hero.hp=stats().hp;resetStage();applyOffline((Date.now()-S.lastSave)/1000);dirty();}
+
+// Boss loot limit: first kill always full loot; then BOSS_DAILY boosted repeats per boss per day (resets at local midnight).
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
+function bossUsed(i){if(S.bossDay.d!==today())S.bossDay={d:today(),c:{}};return S.bossDay.c[i]||0;}
+const stageIdx=()=>(S.chapter-1)*STAGES_PER_CHAPTER+(S.stage-1);
+const isBoss=()=>S.stage===STAGES_PER_CHAPTER;
+const picked=(p,id)=>Object.values(S.picks[p]).includes(id);
+// Shield mutations are always active; weapon mutations only with that weapon equipped
+const act=(p,id)=>picked(p,id)&&(p==='shield'?!twoHanded():S.equip.weapon.kind===p);
+// stats(eq) can evaluate any equipment set, which the Gear tab uses to compare items fairly (DPS and toughness).
+function stats(eq=S.equip){const w=eq.weapon,wd=WEP[w.kind],sh=eq.shield,T=S.training,two=!!wd.twoHand;
+ const a=(p,id)=>picked(p,id)&&(p==='shield'?!two:w.kind===p);
+ const A={};for(const it of (two?[w]:[w,sh]))for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];const f=k=>A[k]||0;
+ return{dmg:w.val*wd.mult*(1+0.05*(S.level-1))*(1+0.1*T.str)*(1+f('dmg')),
+  aps:wd.aps*(a('greatsword','gsSpeed')?1.25:1)*(1+0.05*T.haste)*(1+f('aspd')),range:wd.range,two,
+  hp:(100+(two?w.hp:sh.val))*(1+0.03*(S.level-1))*(1+0.1*T.vit)*(a('shield','shHp')?1.25:1)*(1+f('hp')),
+  block:two?0:sh.block+(a('shield','shBlock')?0.10:0)+f('block'),crit:0.05+0.01*T.prec+f('crit'),critMult:2+0.1*T.fer+f('cdmg'),
+  regen:0.02+f('regen'),goldM:1+f('gold'),xpM:1+f('xp'),dropM:1+f('drop')};}
+const dpsOf=st=>st.dmg*st.aps*(1+Math.min(1,st.crit)*(st.critMult-1)), toughOf=st=>st.hp/(1-Math.min(st.block,0.75));
+function compare(it){const slot=it.kind==='shield'?'shield':'weapon',s0=stats(),s1=stats({...S.equip,[slot]:it});
+ const d=dpsOf(s1)/dpsOf(s0),t=toughOf(s1)/toughOf(s0);return{d,t,score:d*Math.sqrt(t)};}
+
+// ================= RUNTIME (not saved) =================
+const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:180,y:180,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0},
+ enemies:[],fx:[],kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
+function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.bossSpawned=false;R.hero.target=null;R.hero.x=R.hero.y=ARENA/2;
+ R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
+function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
+
+function edgePoint(){const side=Math.random()*4|0,p=20+Math.random()*(ARENA-40),m=14;return [[p,m],[ARENA-m,p],[p,ARENA-m],[m,p]][side];}
+// Enemies arrive in packs of PACK_MIN-PACK_MAX from one spot, so they reach the hero bunched up.
+function spawnPack(cap){const [px,py]=edgePoint(),n=Math.min(cap,PACK_MIN+Math.floor(Math.random()*(PACK_MAX-PACK_MIN+1)));
+ for(let k=0;k<n;k++)spawnEnemy(false,px+(Math.random()-0.5)*36,py+(Math.random()-0.5)*36);}
+function spawnEnemy(boss,sx,sy){const i=stageIdx(),[ex,ey]=edgePoint(),x=sx??ex,y=sy??ey;
+ const hp=enemyHp(i)*(boss?14:1)*(0.9+Math.random()*0.2);
+ R.enemies.push({x,y,r:boss?20:9,hp,max:hp,dmg:enemyDmg(i)*(boss?3:1),spd:boss?28:36+Math.random()*12,boss,
+  atkCd:1,stun:0,sunder:0,bleed:0,bleedT:0,vx:0,vy:0,hue:boss?285:Math.random()*30,dead:false});}
+
+// Targeting: 1) enemies already within reach come first, so the hero never walks away from enemies hitting him;
+// 2) among the candidates the weapon decides: greatsword prefers enemies with others close around them,
+//    hammer prefers the toughest (bosses first); distance always counts so he doesn't cross the arena for a small gain.
+const dist=e=>Math.hypot(e.x-R.hero.x,e.y-R.hero.y), inReach=(e,st)=>dist(e)<=st.range+e.r+4;
+function pickTarget(st){const a=R.enemies.filter(e=>!e.dead);if(!a.length)return null;
+ const near=a.filter(e=>inReach(e,st)),pool=near.length?near:a,blunt=S.equip.weapon.kind==='blunt';
+ const top=Math.max(...pool.map(e=>e.max));let best=null,bs=-1e9;
+ for(const e of pool){let s;
+  if(blunt)s=(e.max/top)*100+(e.boss?100:0)-dist(e)*0.6;
+  else{let n=0;for(const o of a)if(o!==e&&Math.hypot(o.x-e.x,o.y-e.y)<40)n++;s=n*25-dist(e)*0.6;}
+  if(s>bs){bs=s;best=e;}}
+ return best;}
+
+// ================= COMBAT =================
+function fxText(x,y,t,c,big){R.fx.push({k:'t',x,y,t,c,big,life:0.9});}
+function fxRing(x,y,r,c){R.fx.push({k:'r',x,y,r,c,life:0.35});}
+function hit(e,dmg,o={}){if(e.dead)return;
+ if(e.sunder>0)dmg*=1.15;
+ if(o.src!=='shield'&&act('greatsword','heavy')&&e.hp>e.max*0.5)dmg*=1.25;
+ if(e.stun>0&&act('blunt','punish'))dmg*=1.6;
+ const real=Math.min(dmg,e.hp);e.hp-=dmg;
+ if(o.src!=='shield')addMastery(S.equip.weapon.kind,real/enemyHp(stageIdx())*4);
+ if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?'#ffd34d':'#fff',o.crit);
+ if(e.hp<=0)kill(e,o);}
+function aoe(x,y,rad,dmg,o){fxRing(x,y,rad,o.src==='shield'?'#6fb2ff':'#d8b25a');for(const e of R.enemies)if(!e.dead&&Math.hypot(e.x-x,e.y-y)<rad+e.r)hit(e,dmg,o);}
+function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.weapon.kind;
+ let dmg=st.dmg*(act('greatsword','frenzy')?1+0.02*R.frenzy:1);const crit=Math.random()<st.crit;if(crit)dmg*=st.critMult;
+ const gb=act('greatsword','guardbreak')&&h.attacks%6===0;if(gb){dmg*=2;t.stun=Math.max(t.stun,0.5);}
+ if(wk==='blunt'){h.hits++;if(act('blunt','crusher')&&h.hits%5===0)dmg*=3;}
+ if(act('greatsword','exec')&&!t.boss&&t.hp/t.max<0.15)dmg=Math.max(dmg,t.hp+1);
+ const tx=t.x,ty=t.y;hit(t,dmg,{crit});
+ if(crit&&act('greatsword','bleed')&&!t.dead){t.bleed=dmg*0.6/3;t.bleedT=3;}
+ if(wk==='blunt'&&!t.dead){
+  if(act('blunt','sunder'))t.sunder=3;
+  if(act('blunt','knock')&&!t.boss){const a=Math.atan2(t.y-h.y,t.x-h.x);t.vx+=Math.cos(a)*170;t.vy+=Math.sin(a)*170;}
+  if(act('blunt','stun')&&Math.random()<0.2)t.stun=Math.max(t.stun,1);
+  if(act('blunt','punish')&&h.hits%4===0)t.stun=Math.max(t.stun,0.5);}
+ if(act('greatsword','cleave'))for(const e of R.enemies)if(e!==t&&!e.dead&&Math.hypot(e.x-tx,e.y-ty)<CLEAVE_R)hit(e,dmg*0.5,{});
+ if(act('greatsword','whirl')&&h.attacks%10===0)aoe(h.x,h.y,90,st.dmg*1.5,{});}
+function kill(e,o){e.dead=true;const i=stageIdx(),st=stats();
+ S.gold+=goldFor(i)*(e.boss?15:1)*st.goldM;addXp(xpFor(i)*(e.boss?10:1)*st.xpM);
+ if(e.boss){const first=i>S.best,used=bossUsed(i);
+  if(first||used<BOSS_DAILY){if(!first)S.bossDay.c[i]=used+1;dropItem(i,true);if(Math.random()<0.5)dropItem(i,true);}
+  else if(Math.random()<DROP_CHANCE*2*st.dropM)dropItem(i,false);}// after the daily limit: 2x normal drop chance
+ else if(Math.random()<DROP_CHANCE*st.dropM)dropItem(i,false);
+ if(act('greatsword','lifeKill'))R.hero.hp=Math.min(st.hp,R.hero.hp+st.hp*0.03);
+ if(act('greatsword','momentum')){R.mom=Math.min(5,R.mom+1);R.momT=4;}
+ if(act('greatsword','frenzy'))R.frenzy=Math.min(15,R.frenzy+1);
+ if(act('blunt','quake')&&o.src!=='quake')aoe(e.x,e.y,60,st.dmg*0.6,{src:'quake'});
+ if(R.clear)return;
+ if(isBoss()){if(e.boss)R.clear=true;}else if(++R.kills>=KILLS_PER_STAGE)R.clear=true;}
+function damageHero(e){const h=R.hero,st=stats();
+ if(h.immune>0){fxText(h.x,h.y-16,'Immune','#7fd3ff');return;}
+ if(Math.random()<st.block){addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-16,'Block','#8fc1ff');
+  if(act('shield','bash'))e.stun=Math.max(e.stun,1);
+  if(act('shield','thorns'))hit(e,st.dmg*0.5,{src:'shield'});
+  if(act('shield','bulwark')&&++h.blocks%5===0)aoe(h.x,h.y,90,st.dmg*2,{src:'shield'});
+  return;}
+ let dmg=e.dmg;
+ if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=3)dmg*=0.8;
+ h.hp-=dmg;R.hurtT=0.45;fxText(h.x,h.y-16,'-'+fmt(dmg),'#ff7b6e');
+ if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-28,'Second Wind','#7fe08a',true);}
+ if(h.hp<=0)R.death=true;}
+
+function update(dt){const h=R.hero,st=stats();
+ R.spawnT-=dt;
+ if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;}
+ if(!R.enemies.length&&R.spawnT>0.8)R.spawnT=0.8;// arena empty: next pack comes quickly
+ const cap=5+Math.min(S.chapter,5)-R.enemies.length;if(R.spawnT<=0&&cap>0){spawnPack(cap);R.spawnT=PACK_EVERY*(0.8+Math.random()*0.4);}
+ h.hp=Math.min(st.hp,h.hp+st.hp*st.regen*dt);
+ // HP bar animation: the red bar glides to the real value; the pale trail holds briefly after a hit, then drains to it
+ {const pct=Math.max(0,h.hp/st.hp);R.hpShow+=(pct-R.hpShow)*Math.min(1,dt*14);R.hurtT-=dt;
+  if(pct>=R.hpTrail)R.hpTrail=R.hpShow;else if(R.hurtT<=0)R.hpTrail=Math.max(R.hpShow,R.hpTrail-dt*0.9);}
+ if(h.immune>0)h.immune-=dt;
+ if(R.swCd>0)R.swCd-=dt;if(R.momT>0&&(R.momT-=dt)<=0)R.mom=0;
+ if(act('shield','fortress')&&(h.fortT+=dt)>=20){h.fortT=0;h.immune=2;}
+ // Commit to a target until it dies; switch early only if it drifted out of reach while another enemy is in reach.
+ if(!h.target||h.target.dead){h.target=pickTarget(st);h.retarget=0.4;}
+ else if((h.retarget-=dt)<=0){h.retarget=0.4;if(!inReach(h.target,st)){const c=pickTarget(st);if(c&&inReach(c,st))h.target=c;}}
+ if(h.atkCd>0)h.atkCd-=dt;if(h.swing>0)h.swing-=dt;
+ const t=h.target;
+ if(t){const dx=t.x-h.x,dy=t.y-h.y,d=Math.hypot(dx,dy)||1,reach=st.range+t.r;h.face=Math.atan2(dy,dx);
+  if(d>reach-4){const mv=Math.min(90*dt,d-reach+4);h.x+=dx/d*mv;h.y+=dy/d*mv;}
+  if(d<=reach+2&&h.atkCd<=0){attack(t,st);h.atkCd=1/(st.aps*(1+0.03*(R.mom||0)));}}
+ h.x=Math.max(HERO_R,Math.min(ARENA-HERO_R,h.x));h.y=Math.max(HERO_R,Math.min(ARENA-HERO_R,h.y));
+ for(const e of R.enemies){if(e.dead)continue;
+  if(e.sunder>0)e.sunder-=dt;
+  if(e.bleedT>0){e.bleedT-=dt;hit(e,e.bleed*dt,{quiet:true});if(e.dead)continue;}
+  e.x+=e.vx*dt;e.y+=e.vy*dt;const f=0.02**dt;e.vx*=f;e.vy*=f;
+  if(e.stun>0){e.stun-=dt;continue;}
+  const dx=h.x-e.x,dy=h.y-e.y,d=Math.hypot(dx,dy)||1,md=e.r+HERO_R;
+  if(d>md){e.x+=dx/d*e.spd*dt;e.y+=dy/d*e.spd*dt;}
+  if((e.atkCd-=dt)<=0&&d<=md+3){e.atkCd=1.2;damageHero(e);}}
+ const L=R.enemies;// keep enemies from stacking
+ for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++){const p=L[a],q=L[b],dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1,o=p.r+q.r-d;
+  if(o>0){const k=o/d/2;p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k;}}
+ for(const e of L){e.x=Math.max(e.r,Math.min(ARENA-e.r,e.x));e.y=Math.max(e.r,Math.min(ARENA-e.r,e.y));}
+ R.enemies=L.filter(e=>!e.dead);
+ for(const f of R.fx){f.life-=dt;if(f.k==='t')f.y-=28*dt;}R.fx=R.fx.filter(f=>f.life>0);
+ if(R.death){R.death=false;R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
+  if(i>S.best){const back=Math.max(0,i-1);toast(`You fell at ${lbl(i)}. Back to ${lbl(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}
+  else{toast(`You fell at ${lbl(i)}. Restarting the stage.`);resetStage();}// already-cleared stage: no step back
+  dirty();}
+ else if(R.clear){R.clear=false;const i=stageIdx();S.best=Math.max(S.best,i);
+  if(isBoss())toast(`Boss of chapter ${S.chapter} defeated!`);
+  if(S.autoPush)setIdx(i+1);else resetStage();dirty();}}
+
+// ================= PROGRESSION =================
+function addXp(a){S.xp+=a;while(S.xp>=xpNeed(S.level)){S.xp-=xpNeed(S.level);S.level++;toast(`Player level ${S.level}`);dirty();}}
+function addMastery(p,a){const m=S.mastery[p];m.xp+=a;
+ while(m.xp>=mNeed(m.lvl)){m.xp-=mNeed(m.lvl);m.lvl++;
+  if(msFor(p).includes(m.lvl))toast(`${PATHS[p].n} mastery ${m.lvl}: choose a mutation!`);dirty();}}
+function pendingPicks(){let n=0;for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])n++;return n;}
+function rollRarity(luck){let best=0;for(let k=0;k<(luck?2:1);k++){let r=Math.random()*100,acc=0;
+ for(let j=0;j<RAR.length;j++){acc+=RAR[j].w;if(r<acc){best=Math.max(best,j);break;}}}return best;}
+const salvageVal=it=>5*itemGrowth(it.ilvl)*RAR[it.rar].m;
+function giveItem(it){if(it.rar<S.autoSalv||S.inv.length>=INV_CAP){S.gold+=salvageVal(it);return false;}S.inv.push(it);R.newItems=(R.newItems||0)+1;return true;}
+function dropItem(i,boss){const kinds=['greatsword','blunt','shield'],it=makeItem(kinds[Math.random()*3|0],i,rollRarity(boss));
+ if(giveItem(it)&&it.rar>=2)toast(`${RAR[it.rar].n} ${KIND_NAME[it.kind]} found!`);if(tab==='gear')dirty();}
+
+// ================= OFFLINE =================
+function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
+ const i=Math.max(0,S.best),st=stats(),dps=st.dmg*st.aps*(1+st.crit*(st.critMult-1))*OFFLINE_EFF;
+ const kills=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_KPS)*sec);if(kills<1)return;
+ const g=kills*goldFor(i)*st.goldM,lv0=S.level,wk=S.equip.weapon.kind,m0={...Object.fromEntries(Object.keys(PATHS).map(p=>[p,S.mastery[p].lvl]))};
+ R.quiet=true;S.gold+=g;addXp(kills*xpFor(i)*st.xpM);addMastery(wk,kills*4);if(!twoHanded())addMastery('shield',kills*0.5);
+ let found=0,salv=0;const n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
+ for(let k=0;k<n;k++){const it=makeItem(['greatsword','blunt','shield'][Math.random()*3|0],i,rollRarity(false));if(giveItem(it))found++;else salv++;}
+ R.quiet=false;const h=Math.floor(sec/3600),mn=Math.floor(sec%3600/60);
+ const ml=Object.keys(PATHS).filter(p=>S.mastery[p].lvl>m0[p]).map(p=>`<div class="row"><span class="k">${PATHS[p].n} mastery</span><span class="v">${m0[p]} → ${S.mastery[p].lvl}</span></div>`).join('');
+ showModal(`<h2>While you were away</h2><p class="small">${h}h ${mn}m away · farmed stage ${Math.floor(i/10)+1}-${i%10+1} at ${OFFLINE_EFF*100}% efficiency${sec>=OFFLINE_CAP_S?' (8h cap reached)':''}</p>
+  <div class="row"><span class="k">Enemies defeated</span><span class="v">${fmt(kills)}</span></div>
+  <div class="row"><span class="k">Gold</span><span class="v">+${fmt(g)}</span></div>
+  <div class="row"><span class="k">Player level</span><span class="v">${lv0} → ${S.level}</span></div>${ml}
+  <div class="row"><span class="k">Items found</span><span class="v">${found}${salv?` (+${salv} auto-salvaged)`:''}</span></div>
+  <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Collect</button>`);
+ R.hero.hp=stats().hp;resetStage();dirty();}
+
+// ================= RENDER (arena) =================
+const cv=document.getElementById('cv'),cx=cv.getContext('2d');
+function sizeCanvas(){const dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth||360;cv.width=w*dpr;cv.height=w*dpr;cx.setTransform(w*dpr/ARENA,0,0,w*dpr/ARENA,0,0);}
+const sizeObs=new ResizeObserver(sizeCanvas);sizeObs.observe(cv);
+function draw(){const c=cx,h=R.hero;
+ c.fillStyle='#1b1e24';c.fillRect(0,0,ARENA,ARENA);
+ c.strokeStyle='#ffffff0a';c.lineWidth=1;for(let g=30;g<ARENA;g+=30){c.beginPath();c.moveTo(g,0);c.lineTo(g,ARENA);c.moveTo(0,g);c.lineTo(ARENA,g);c.stroke();}
+ const grd=c.createRadialGradient(180,180,40,180,180,260);grd.addColorStop(0,'#d8b25a10');grd.addColorStop(1,'#00000070');c.fillStyle=grd;c.fillRect(0,0,ARENA,ARENA);
+ for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
+ for(const e of R.enemies){
+  c.fillStyle='#0006';c.beginPath();c.ellipse(e.x,e.y+e.r*0.8,e.r,e.r*0.4,0,0,7);c.fill();
+  c.fillStyle=e.boss?'#6d3fa0':`hsl(${e.hue},45%,${e.bleedT>0?50:38}%)`;c.strokeStyle=e.boss?'#d8b25a':'#000';c.lineWidth=e.boss?2.5:1.5;
+  c.beginPath();c.arc(e.x,e.y,e.r,0,7);c.fill();c.stroke();
+  c.fillStyle='#ffe9b0';const ea=Math.atan2(h.y-e.y,h.x-e.x),es=e.r*0.35;
+  for(const s of[-1,1]){c.beginPath();c.arc(e.x+Math.cos(ea+s*0.5)*es*1.4,e.y+Math.sin(ea+s*0.5)*es*1.4,e.r*0.13,0,7);c.fill();}
+  if(e.boss){c.fillStyle='#d8b25a';c.beginPath();c.moveTo(e.x-10,e.y-e.r+2);c.lineTo(e.x-10,e.y-e.r-8);c.lineTo(e.x-5,e.y-e.r-3);c.lineTo(e.x,e.y-e.r-10);c.lineTo(e.x+5,e.y-e.r-3);c.lineTo(e.x+10,e.y-e.r-8);c.lineTo(e.x+10,e.y-e.r+2);c.fill();}
+  if(e.stun>0){c.fillStyle='#ffd34d';for(let k=0;k<3;k++){const a=performance.now()/200+k*2.1;c.beginPath();c.arc(e.x+Math.cos(a)*e.r,e.y-e.r-4+Math.sin(a)*3,2,0,7);c.fill();}}
+  if(e.hp<e.max){const w=e.r*2.2;c.fillStyle='#000a';c.fillRect(e.x-w/2,e.y-e.r-8,w,3);c.fillStyle=e.boss?'#d8b25a':'#c8473d';c.fillRect(e.x-w/2,e.y-e.r-8,w*Math.max(0,e.hp/e.max),3);}}
+ // hero: warrior with weapon and shield
+ c.fillStyle='#0007';c.beginPath();c.ellipse(h.x,h.y+9,11,4,0,0,7);c.fill();
+ const sw=h.swing>0?(1-h.swing/0.18):0,wa=h.swing>0?h.face-1.3+sw*2.6:h.face+0.7,wk=S.equip.weapon.kind,wc=RAR[S.equip.weapon.rar].c;
+ if(h.swing>0){const r0=wk==='greatsword'?30:26,a0=h.face-1.3;// swing trail
+  for(let k=0;k<3;k++){c.strokeStyle=`rgba(255,236,190,${0.32-k*0.09})`;c.lineWidth=7-k*2;c.beginPath();c.arc(h.x,h.y,r0-k*4,Math.max(a0,wa-1.6),wa);c.stroke();}}
+ c.save();c.translate(h.x,h.y);c.rotate(wa);c.lineCap='round';
+ if(wk==='greatsword'){c.strokeStyle='#5a4630';c.lineWidth=3;c.beginPath();c.moveTo(6,0);c.lineTo(12,0);c.stroke();c.strokeStyle=wc;c.lineWidth=2;c.beginPath();c.moveTo(12,-4);c.lineTo(12,4);c.stroke();c.strokeStyle='#dfe3ea';c.lineWidth=3.5;c.beginPath();c.moveTo(13,0);c.lineTo(36,0);c.stroke();}
+ else{c.strokeStyle='#6b4f32';c.lineWidth=3;c.beginPath();c.moveTo(6,0);c.lineTo(26,0);c.stroke();c.fillStyle='#8d939e';c.strokeStyle=wc;c.lineWidth=1.5;c.fillRect(22,-7,9,14);c.strokeRect(22,-7,9,14);}
+ c.restore();
+ c.fillStyle='#b8923f';c.strokeStyle='#3a2c12';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,HERO_R,0,7);c.fill();c.stroke();
+ c.fillStyle='#8a8f99';c.beginPath();c.arc(h.x,h.y-2,7,Math.PI,0);c.fill();c.fillStyle='#1b1e24';c.fillRect(h.x-5,h.y-3,10,2);
+ if(!twoHanded()){const sa=h.face-1.1;c.fillStyle='#6b4f32';c.strokeStyle=RAR[S.equip.shield.rar].c;c.lineWidth=2;c.beginPath();c.arc(h.x+Math.cos(sa)*11,h.y+Math.sin(sa)*11,6.5,0,7);c.fill();c.stroke();}
+ {const w=30,x0=h.x-w/2,y0=h.y-24,low=h.hp/stats().hp<0.3,pulse=low?0.6+0.4*Math.sin(performance.now()/120):1;// HP bar over the hero
+  c.fillStyle='#000b';c.fillRect(x0-1,y0-1,w+2,6);c.fillStyle='#f1d7a3';c.fillRect(x0,y0,w*R.hpTrail,4);
+  c.globalAlpha=pulse;c.fillStyle='#e0574c';c.fillRect(x0,y0,w*R.hpShow,4);c.globalAlpha=1;}
+ if(h.immune>0){c.strokeStyle='#7fd3ff';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,17,0,7);c.stroke();}
+ c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life*2);c.fillStyle=f.c;c.font=`700 ${f.big?13:10}px Inter,sans-serif`;c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}}
+
+// ================= UI =================
+const $=id=>document.getElementById(id);
+function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));const u=['K','M','B','T','Qa','Qi'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return n.toFixed(n<10?2:n<100?1:0)+u[i];}
+function toast(t){if(R.quiet)return;const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);}
+function showModal(html){$('mcard').innerHTML=html;$('modal').classList.add('show');}
+let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
+const itemName=it=>`${RAR[it.rar].n} ${KIND_NAME[it.kind]}`;
+function itemStats(it){return it.kind==='shield'?`+${fmt(it.val)} HP · ${Math.round(it.block*100)}% block · iLvl ${it.ilvl}`
+ :`${fmt(it.val*WEP[it.kind].mult)} dmg · ${WEP[it.kind].aps}/s${it.hp?` · +${fmt(it.hp)} HP · two-handed`:' · one-handed'} · iLvl ${it.ilvl}`;}
+const affLine=it=>Object.keys(it.aff||{}).length?`<span class="aff">${Object.entries(it.aff).map(([k,v])=>affText(k,v)).join(' · ')}</span>`:'';
+const isUpgrade=it=>compare(it).score>1.005;
+function delta(it){const c=compare(it),part=(x,n)=>{const p=(x-1)*100;return Math.abs(p)<0.5?'':`<span class="${p>0?'up':'down'}">${p>0?'+':''}${p.toFixed(0)}% ${n}</span>`;};
+ return [part(c.d,'DPS'),part(c.t,'toughness')].filter(Boolean).join(' · ')||'<span class="small">same</span>';}
+function renderPanel(){const P=$('panel'),st=stats();
+ if(tab==='hero'){
+  P.innerHTML=`<h3 class="sec">Warrior</h3>
+  <div class="row"><span class="k">Damage per hit</span><span class="v">${fmt(st.dmg)}</span></div>
+  <div class="row"><span class="k">Attacks per second</span><span class="v">${st.aps.toFixed(2)}</span></div>
+  <div class="row"><span class="k">Damage per second</span><span class="v">${fmt(st.dmg*st.aps)}</span></div>
+  <div class="row"><span class="k">Max HP</span><span class="v">${fmt(st.hp)}</span></div>
+  <div class="row"><span class="k">Block chance</span><span class="v">${st.two?'None (two-handed)':Math.round(st.block*100)+'%'}</span></div>
+  <div class="row"><span class="k">Crit chance</span><span class="v">${Math.round(st.crit*100)}%</span></div>
+  <div class="row"><span class="k">Crit damage</span><span class="v">×${st.critMult.toFixed(1)}</span></div>
+  <div class="row"><span class="k">HP regen</span><span class="v">${(st.regen*100).toFixed(1)}% per second</span></div>
+  ${st.goldM>1||st.xpM>1||st.dropM>1?`<div class="row"><span class="k">Gold / XP / drop bonus</span><span class="v">+${Math.round((st.goldM-1)*100)}% / +${Math.round((st.xpM-1)*100)}% / +${Math.round((st.dropM-1)*100)}%</span></div>`:''}
+  <div class="row"><span class="k">Targeting</span><span class="v">${S.equip.weapon.kind==='blunt'?'Toughest enemy':'Densest group'}</span></div>
+  <h3 class="sec">Training</h3>
+  ${Object.entries(TRAIN).map(([k,t])=>{const l=S.training[k],mx=t.max&&l>=t.max;return `<div class="row"><span><b>${t.n} ${l}${t.max?`/${t.max}`:''}</b><br><span class="small">${t.d}</span></span>
+   ${mx?'<span class="v">Max</span>':`<button class="btn sm" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join('')}
+  <h3 class="sec">Progress</h3>
+  <div class="row"><span class="k">Best stage cleared</span><span class="v">${S.best<0?'None':`${Math.floor(S.best/10)+1}-${S.best%10+1}`}</span></div>
+  <div class="row"><span class="k">Offline farming</span><span class="v">Best stage · ${OFFLINE_EFF*100}% · 8h cap</span></div>
+  <div class="row"><span class="small">Wipe all progress and start over.</span><button class="btn sm" data-a="wipe">Reset save</button></div>`;}
+ else if(tab==='mastery'){
+  P.innerHTML=`<p class="small" style="margin-top:0">Each path levels from how you fight. At each milestone pick 1 of 2 mutations (Greatsword has 6 milestones, other paths 3). Weapon mutations work while that weapon is equipped. Resetting picks is free.</p>`+
+  Object.keys(PATHS).map(p=>{const m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p;
+   return `<div class="path ${on?'act':''}"><div class="ph"><h3 style="font-size:15px">${PATHS[p].n} <span class="small">${on?'· active':'· inactive'}</span></h3><b style="color:var(--gold)">Mastery ${m.lvl}</b></div>
+   <div class="small">${PATHS[p].g}</div><div class="bar" style="margin-top:6px"><i data-mbar="${p}"></i></div>
+   ${msFor(p).map(ms=>{const pk=S.picks[p][ms],ok=m.lvl>=ms;
+    return `<div class="ms"><span class="small">Mastery ${ms}${ok?'':' · locked'}</span><div class="choices">${MUT[p][ms].map(([id,n,d])=>
+     `<button class="choice ${pk===id?'picked':pk?'lost':ok?'ready':''}" ${ok&&!pk?`data-a="pick" data-p="${p}" data-ms="${ms}" data-id="${id}"`:'disabled'}><b>${n}</b>${d}</button>`).join('')}</div></div>`;}).join('')}
+   ${Object.keys(S.picks[p]).length?`<button class="btn sm" style="margin-top:8px" data-a="resetPicks" data-p="${p}">Reset picks (free)</button>`:''}</div>`;}).join('');}
+ else{
+  const F=R.bagFilter||'all',SO=R.bagSort||'best',sc=new Map(S.inv.map(it=>[it.id,compare(it).score]));
+  const order=new Map(S.inv.map((it,i)=>[it.id,i]));
+  const inv=S.inv.filter(it=>F==='all'||it.kind===F).sort((a,b)=>
+   SO==='new'?order.get(b.id)-order.get(a.id):SO==='rarity'?b.rar-a.rar||b.ilvl-a.ilvl:SO==='ilvl'?b.ilvl-a.ilvl||b.rar-a.rar
+   :sc.get(b.id)-sc.get(a.id));
+  const ups=S.inv.filter(isUpgrade).length,two=twoHanded();
+  P.innerHTML=`<h3 class="sec">Equipped</h3>${['weapon','shield'].map(sl=>{const it=S.equip[sl],off=sl==='shield'&&two;
+   return `<div class="item" style="${off?'opacity:.45':''}"><div class="nm"><b style="color:${RAR[it.rar].c}">${itemName(it)}</b><span class="small">${itemStats(it)}${off?' · unused with a two-handed weapon':''}</span>${affLine(it)}</div></div>`;}).join('')}
+  <div class="ph" style="margin-top:14px"><h3 class="sec" style="margin:0">Bag ${S.inv.length}/${INV_CAP}</h3><span class="small">${ups?`${ups} upgrade${ups>1?'s':''}`:''}</span></div>
+  <div class="chips">${[['all','All'],['greatsword','Greatswords'],['blunt','Hammers'],['shield','Shields']].map(([k,n])=>
+   `<button class="btn sm ${F===k?'on':''}" data-a="bagFilter" data-k="${k}">${n} ${k==='all'?S.inv.length:S.inv.filter(x=>x.kind===k).length}</button>`).join('')}</div>
+  <div class="opts"><label class="small">Sort <select data-set="bagSort">${[['best','Upgrades first'],['new','Newest'],['rarity','Rarity'],['ilvl','Item level']].map(([k,n])=>`<option value="${k}" ${SO===k?'selected':''}>${n}</option>`).join('')}</select></label>
+   <label class="small">Auto-salvage <select data-set="autoSalv">${[['0','Off'],['1','Commons'],['2','Uncommon and below'],['3','Rare and below']].map(([k,n])=>`<option value="${k}" ${String(S.autoSalv)===k?'selected':''}>${n}</option>`).join('')}</select></label>
+   <button class="btn sm" data-a="salvCommon">Salvage commons</button></div>
+  ${inv.length?inv.map(it=>`<div class="item"><div class="nm"><b style="color:${RAR[it.rar].c}">${itemName(it)}${isUpgrade(it)?' <span class="upb">▲ Upgrade</span>':''}</b><span class="small">${itemStats(it)}</span>${affLine(it)}<span class="small">${delta(it)}</span></div>
+   <button class="btn sm" data-a="equip" data-id="${it.id}">Equip</button><button class="btn sm" data-a="salv" data-id="${it.id}">${fmt(salvageVal(it))} g</button></div>`).join('')
+   :`<p class="small">${S.inv.length?'Nothing here with this filter.':'Your bag is empty. Gear drops from enemies on main stages; bosses drop more.'}</p>`}`;
+  R.newItems=0;}
+ isDirty=false;}
+function updateHud(){const st=stats(),h=R.hero;
+ $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
+ $('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${isBoss()?(stageIdx()>S.best?' · Boss':` · Boss loot ${Math.max(0,BOSS_DAILY-bossUsed(stageIdx()))}/${BOSS_DAILY}`):''}`;
+ const boss=R.enemies.find(e=>e.boss);
+ if(isBoss()){$('stbar').style.width=(boss?boss.hp/boss.max*100:100)+'%';$('sttxt').textContent=boss?fmt(boss.hp)+' HP':'';}
+ else{$('stbar').style.width=(R.kills/KILLS_PER_STAGE*100)+'%';$('sttxt').textContent=`${R.kills}/${KILLS_PER_STAGE}`;}
+ $('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
+ $('push').classList.toggle('on',S.autoPush);$('push').textContent=S.autoPush?'Auto-push':'Farming';
+ $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;
+ const pp=pendingPicks();$('mbadge').hidden=!pp;$('mbadge').textContent=pp;
+ $('gbadge').hidden=!R.newItems||tab==='gear';$('gbadge').textContent=R.newItems;
+ for(const b of document.querySelectorAll('[data-cost]'))b.disabled=S.gold<+b.dataset.cost;
+ for(const b of document.querySelectorAll('[data-mbar]')){const m=S.mastery[b.dataset.mbar];b.style.width=(m.xp/mNeed(m.lvl)*100)+'%';}}
+
+// ================= HELP (player-facing rules of thumb; exact numbers live in the Game Data Reference) =================
+const HELP_HTML=`<h2>How it works</h2>
+<details open><summary>Stages and bosses</summary><ul><li>Defeat ${KILLS_PER_STAGE} enemies to clear a stage. Stage 10 of each chapter is a boss.</li>
+<li><b>Auto-push</b> moves on after each clear. <b>Farming</b> repeats the stage. Use ◀ ▶ to pick any stage you've reached.</li>
+<li>Each new chapter is a big step up. If you hit a wall, farm for gear and training, then push again.</li>
+<li>Die on a new stage: you go back one stage and start farming. Die on a stage you've cleared: it restarts.</li>
+<li>Bosses give full loot on the first kill and ${BOSS_DAILY} more times each per day.</li></ul></details>
+<details><summary>Gear</summary><ul><li><b>Item level</b> is the stage an item dropped on. Higher item level means stronger base stats.</li>
+<li><b>Rarity</b> boosts base stats and adds extra stats: Uncommon 1, Rare 2, Epic 3. Extra stats never weaken as you progress.</li>
+<li>The Gear tab compares each item with what you wear: <b>DPS</b> is damage per second, <b>toughness</b> is how much damage you can take (HP and block).</li>
+<li><b>Greatswords</b> are two-handed: more damage and their own HP, but no shield. <b>Hammers</b> are one-handed and pair with your shield.</li>
+<li>Salvage items you don't need for gold, or set Auto-salvage to do it for you.</li></ul></details>
+<details><summary>Training</summary><p>Spend gold in the Hero tab on permanent upgrades. Some have a maximum level.</p></details>
+<details><summary>Mastery and mutations</summary><ul><li>Each weapon path levels up as you fight with it. Shield mastery grows by blocking (one-handed weapons only).</li>
+<li>At certain mastery levels you pick 1 of 2 mutations. Weapon mutations work while that weapon is equipped.</li>
+<li>Resetting your picks is free for now.</li></ul></details>
+<details><summary>While you're away</summary><p>Your hero keeps farming your best cleared stage at reduced speed, for up to 8 hours. You'll get a summary when you return.</p></details>
+<details><summary>Saving</summary><p>The game saves automatically, and syncs to your Claude account when cloud save is on. Use <b>Save now</b> before switching devices.</p></details>
+<button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Close</button>`;
+
+// ================= INPUT =================
+let wipeArmed=0;
+function onAction(el){const a=el.dataset.a;
+ if(a==='train'){const k=el.dataset.k,t=TRAIN[k],c=trainCost(k,S.training[k]);if(S.gold>=c&&!(t.max&&S.training[k]>=t.max)){S.gold-=c;S.training[k]++;}}
+ else if(a==='pick'){S.picks[el.dataset.p][el.dataset.ms]=el.dataset.id;toast('Mutation chosen: '+el.querySelector('b').textContent);}
+ else if(a==='resetPicks'){S.picks[el.dataset.p]={};toast(PATHS[el.dataset.p].n+' picks reset');}
+ else if(a==='equip'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const it=S.inv[i],slot=it.kind==='shield'?'shield':'weapon';
+  const ratio=R.hero.hp/stats().hp;S.inv[i]=S.equip[slot];S.equip[slot]=it;R.hero.hp=ratio*stats().hp;R.hero.target=null;}
+ else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}}
+ else if(a==='salvCommon'){for(const it of S.inv.filter(x=>x.rar===0))S.gold+=salvageVal(it);S.inv=S.inv.filter(x=>x.rar>0);}
+ else if(a==='wipe'){if(Date.now()-wipeArmed<3000){wipeGame();S=newState();R.hero.hp=stats().hp;resetStage();saveGame();cloudSave(true);toast('Save reset');}
+  else{wipeArmed=Date.now();toast('Tap Reset save again within 3s to confirm');return;}}
+ else if(a==='help'){$('mcard').classList.add('help');showModal(HELP_HTML);return;}
+ else if(a==='bagFilter'){R.bagFilter=el.dataset.k;dirty();return;}
+ else if(a==='pickSave'){$('modal').classList.remove('show');const r=R.pickRes;R.pickRes=null;if(r)r(el.dataset.k);return;}
+ else if(a==='save'){manualSave();return;}
+ else if(a==='closeModal'){$('modal').classList.remove('show');$('mcard').classList.remove('help');return;}
+ saveGame();dirty();}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)onAction(el);});
+document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
+ if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
+ dirty();});
+for(const t of document.querySelectorAll('.tab'))t.addEventListener('click',()=>{tab=t.dataset.tab;
+ for(const o of document.querySelectorAll('.tab'))o.classList.toggle('act',o===t);dirty();});
+$('push').addEventListener('click',()=>{S.autoPush=!S.autoPush;saveGame();});
+$('prev').addEventListener('click',()=>{if(stageIdx()>0){setIdx(stageIdx()-1);dirty();}});
+$('next').addEventListener('click',()=>{if(stageIdx()<S.best+1){setIdx(stageIdx()+1);dirty();}});
+
+// ================= LOOP =================
+let last=Date.now(),saveT=0,uiT=0;
+function frame(){const now=Date.now();let dt=(now-last)/1000;last=now;
+ if(dt>30){applyOffline(dt);dt=0;}// tab was in the background: treat as offline time
+ dt=Math.min(dt,0.25);while(dt>0){const s=Math.min(dt,0.05);update(s);dt-=s;}
+ draw();
+ if((uiT+=1)%2===0)updateHud();
+ if(isDirty)renderPanel();
+ if(now-saveT>10000){saveT=now;saveGame();}
+ requestAnimationFrame(frame);}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveGame();cloudSave(true);}else{last=Date.now()-Math.max(0,Date.now()-S.lastSave);if(DB)cloudCheck();}});
+addEventListener('pagehide',()=>{saveGame();cloudSave(true);});
+
+// ================= BOOT =================
+const away=(Date.now()-S.lastSave)/1000;
+R.hero.hp=stats().hp;resetStage();applyOffline(away);sizeCanvas();updateHud();renderPanel();requestAnimationFrame(frame);initCloud();
+}
+</script>
+</body>
+</html>
