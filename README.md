@@ -8,6 +8,8 @@ Current build: **v0.3.9.1** (Warrior-only prototype).
 
 Open `index.html` in any browser. No install or build step.
 
+Tests: `pip install playwright`, `python -m playwright install chromium` once, then `python tests/run_tests.py`.
+
 Progress saves in the browser. Cloud save across devices works only when the game runs inside Claude (the published artifact).
 
 ## Project layout
@@ -26,7 +28,10 @@ Progress saves in the browser. Cloud save across devices works only when the gam
 | `js/help.js` | In-game help text (the "?" button). |
 | `js/input.js` | Buttons and taps. |
 | `js/main.js` | Game loop and boot. Loaded last. |
+| `tests/run_tests.py` | Browser tests (Python + Playwright). Run before every commit. |
 | `tools/` | Balance simulation scripts (Python) used to check pacing before a release. |
+| `CHANGELOG.md` | Every published change, newest first. |
+| `CLAUDE.md` | Working rules for Claude Code. |
 
 The scripts are plain (non-module) JavaScript loaded in the order listed in `index.html`. They share one global scope, so a file may use anything defined in an earlier file, and any function at run time. Keep that order when adding files.
 
@@ -46,9 +51,8 @@ The scripts are plain (non-module) JavaScript loaded in the order listed in `ind
 
 ## Docs
 
-Design, changelog, roadmap, data reference and research live in Claude Docs:
+The changelog is `CHANGELOG.md` in this repo. Design, roadmap, data reference and research live in Claude Docs:
 
-- Changelog: https://claude.ai/artifact/CJrcVUu2isdtdohuom6ftf
 - Roadmap: https://claude.ai/artifact/D7rHYpZzCKn7DKwNpdPs8Q
 - Game Data Reference: https://claude.ai/artifact/RS5TH9ty9o7ptkkwqPBcnk
 - Design doc: https://claude.ai/artifact/9oW5UQXUHTkJFijC3nrMmG

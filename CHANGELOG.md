@@ -1,0 +1,64 @@
+# Changelog
+
+Only changes that are live in a published build get an entry here, newest first. Planned work lives in the roadmap.
+
+Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
+
+## v0.3.9.1 (2026-12-07)
+
+- **Code:** No gameplay change. The game is split into separate files (page, styles, and 10 scripts: config, save, state, combat, progression, render, ui, help, input, main) and lives on GitHub, tagged v0.3.9 and v0.3.9.1. Browser tests added (`tests/run_tests.py`). Saves are unaffected.
+
+## v0.3.9 (2026-12-06)
+
+- **Fix:** Cloud save bug: opening the game on a new device created a fresh save that counted as newer and overwrote the cloud. Now a device that has never cleared a stage always loads the cloud save, and when this device and the cloud disagree (one is newer, the other has more progress), the game asks which save to keep.
+
+## v0.3.8 (2026-12-06)
+
+- **Build:** Extra-stat values now depend on rarity, with overlapping ranges (e.g. crit chance: Uncommon +1–3%, Rare +1–5%, Epic +4–9%). Existing items keep their extra stats with values re-rolled in their rarity's range. HP display is now a big animated bar with the numbers inside it.
+
+## v0.3.7 (2026-12-06)
+
+- **Build:** Greatsword mastery now has 6 milestones (5, 10, 15, 20, 25, 30), matching Hammer + Shield's 6 picks. New mutations: 10 – Momentum (kill: +3% attack speed for 4s, stacks 5) or Heavy Edge (+25% damage to enemies above 50% HP); 20 – Iron Will (−20% damage taken with 3+ enemies in reach) or Second Wind (below 30% HP, heal 20%; every 30s); 25 – Blood Frenzy (kill: +2% damage until stage ends, max +30%) or Guardbreaker (every 6th attack: double damage, 0.5s stun).
+
+## v0.3.6 (2026-12-06)
+
+- **Build:** Stages now take 20 kills (was 10). New extra stat: item drop chance (+10–20%, weapons and shields). Weapon swings leave a short trail. "?" button next to your gold opens a short in-game guide (stages, gear, training, mastery, offline, saving).
+
+## v0.3.5 (2026-12-06)
+
+- **Build:** Every stage now starts at full HP. Dying only sends you back a stage (and into farming mode) on a stage you've never cleared; on a cleared stage it just restarts. Footer now says "Saved on this device only" when the cloud refuses a save (e.g. Viewer access) and stops retrying. Game Data Reference: added a Key terms glossary.
+
+## v0.3.4 (2026-12-06)
+
+- **Build:** Rarity rework: Uncommon, Rare and Epic items get 1, 2 or 3 random extra stats (damage, attack speed, crit chance, crit damage, max HP, block, HP regen, gold found, XP gained) on top of the rarity multiplier. Existing items rolled theirs on load. Gear tab now compares items by their real effect on the hero (DPS and toughness, which counts HP and block), so Greatsword vs Hammer + shield compares fairly. HP bars: animated bar over the hero in the arena, and the HUD bar now glides and shows a pale trail of damage just taken.
+
+## v0.3.3 (2026-12-06)
+
+- **Build:** Enemies now arrive in packs of 2–4 from one spot (a pack every ~3.5s, sooner when the arena is empty), so cleave and other area effects hit more often; Cleave reach 40 → 50px. Dying now sends you back one stage and switches to farming mode (was: back to stage 1 of the chapter). Crit chance and crit damage shown as separate rows. Animated hero HP bar: smooth drop, a pale trail showing damage just taken, and a pulse below 30% HP.
+
+## v0.3.2 (2026-12-06)
+
+- **Build:** Boss loot limit: first kill always full loot, then 5 full-loot repeats per boss per day (resets at local midnight); after that 6% drop chance at normal rarity. Stage title shows loot left. New training: Haste (+5% attack speed, max 10), Precision (+1% crit chance, max 25), Ferocity (+10% crit damage). Greatsword is now two-handed: no shield, block or Shield mastery while equipped; damage multiplier 0.85 → 1.25 and carries 60% of a same-level shield's HP. Bag: filter by type, sort (upgrades first, newest, rarity, item level), ▲ Upgrade markers, auto-salvage setting for new drops.
+
+## v0.3.1 (2026-12-06)
+
+- **Tuning:** Pacing rebalance. Enemies: HP 1.10 per stage (was 1.15), damage 1.09 (was 1.14), both ×1.5 per new chapter. Gear: 1.08 per item level (was 1.15). Gold and XP per kill: 1.10 per stage. Player level: 30 × 1.25^(level−1) XP (was 20 × 1.18). Drops 3% (was 8%). Spawns every 1.3s (was 0.9s). Training cost 15 × 1.6^level (was 10 × 1.5). Old saves: items recalculated on the new curve.
+
+## v0.3 (2026-12-06)
+
+- **Build:** Targeting fix: the hero locks onto a target until it dies instead of re-picking every 0.5s, prefers enemies already in reach, and weighs distance more, so he no longer runs back and forth in swarms. Greatsword still favours grouped enemies; Hammer the toughest (bosses first).
+
+## v0.2 (2026-12-06)
+
+- **Build:** Save now button (bottom of the page): saves on the device and uploads to the cloud immediately, with a confirmation. Autosave unchanged: device every 10s, cloud every 30s, both on close or leaving the game.
+
+## v0.1 (2026-12-06)
+
+- **Build:** Cloud save: progress is stored on your Claude account and synced across devices (Claude app and browser). The newest save wins; it checks the cloud on open and when you return to the game. The local save remains as a backup.
+
+## v0 (2026-12-06)
+
+- **Build:** First playable prototype published: Warrior with Greatsword, Shield and Blunt mastery and all 18 mutations; chapters of 10 stages with a boss; gear drops in 4 rarities; Strength and Vitality training; offline farming (best stage, 65%, 8h cap); autosave.
+- **Design:** Punish (Blunt, mastery 15) now stuns on every 4th hit itself, since its pair Concussion was the only other stun source.
+- **Tuning:** Stage length cut from 15 to 10 kills. Starting weapon damage raised (base 6 → 10), enemy damage lowered (2 → 1.6), HP regen raised to 2%/s.
+- **Tuning:** Halved offline gains (kill rate capped at 0.15/s) after the first test reached player level 24 in 3h. Silenced level-up pop-ups during offline catch-up; at most 3 on screen.

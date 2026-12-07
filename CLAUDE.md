@@ -31,13 +31,15 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 - Small patches. One patch = one commit = one tag (`git tag v0.4.0`). Don't bundle unrelated changes.
 - Commit message: first line `vX.Y.Z: short summary`, then a few lines in plain words on what changed for the player.
 - Update the version in the footer of `index.html` ("Prototype vX.Y.Z") and in README.md ("Current build") in the same commit.
+- Add the patch to the top of `CHANGELOG.md` in the same commit, in its format. Only changes in this patch; never planned work.
 - Push commits and tags: `git push && git push --tags`.
 
 ## Before committing
 
-- Open `index.html` in a browser (or a headless browser) and check: the game boots, the hero fights, no console errors, the Hero / Mastery / Gear tabs render, and an existing save from the previous version still loads.
+- Run `python tests/run_tests.py`. All tests must pass. It checks: the game boots and fights, the tabs and help render, an old save migrates, offline progress, and the cloud-save conflict rules.
+- When a patch adds a feature or changes saving, add a test for it to `tests/run_tests.py`. A save format change needs a test that loads a save from the previous version.
 - For balance changes, run `python tools/balance_sim.py` (or a tuned copy) and check pacing before and after.
 
 ## What stays outside this repo
 
-The changelog, roadmap, design doc, Game Data Reference and player research live in Claude Docs (links in README.md). Publishing the build to the play-test link is done from Claude chat. Don't create copies of those docs here unless asked.
+The roadmap, design doc, Game Data Reference and player research live in Claude Docs (links in README.md). Publishing the build to the play-test link is done from Claude chat. Don't create copies of those docs here unless asked. Patch specs come from Martin; if one is unclear or conflicts with these rules, ask before building.
