@@ -1,0 +1,79 @@
+"""Boss balance bot: plays the real game headless at high speed like a normal player and reports every boss fight.
+
+    python tools/boss_bot.py HOURS [@overrides.txt]
+
+The bot pushes stages, farms 120s after a death, buys the cheapest training, equips upgrades
+(Gear tab comparison), takes the first mutation at each milestone, and auto-salvages commons.
+For each chapter boss it prints: player level, hero HP and DPS, boss HP and hit, ttk (seconds to
+kill the boss alone), ttd (seconds the hero survives the boss alone), then each attempt
+(k=kill, d=death, t=timeout, with seconds) and which attempt won.
+Target since v0.4.3: first attempts take ~25-45s, ttk and ttd in the same range, a few tries at most.
+
+Optional overrides file, one per line, to test numbers without editing the game:
+    NAME=value                    replaces a config.js constant, e.g. BOSS_TIME_S=45
+    --src                         then lines like  js/combat.js=old text>>new text
+Needs Python 3 and Playwright (same as tests/run_tests.py). Results vary run to run; compare a few runs.
+"""
+import asyncio, json, sys, shutil, tempfile, re
+from pathlib import Path
+from playwright.async_api import async_playwright
+REPO=Path(__file__).resolve().parent.parent
+BOT=r"""
+window.__log=[];window.__t=0;let farmT=0,cur=null,lastMsg='';
+const _toast=toast;toast=m=>{lastMsg=m;};
+S.autoSalv=1;
+function botTick(){
+ // training: buy cheapest affordable repeatedly
+ for(let g=0;g<50;g++){let best=null,bc=1e300;for(const k in TRAIN){const t=TRAIN[k],l=S.training[k];if(t.max&&l>=t.max)continue;const c=trainCost(k,l);if(c<bc){bc=c;best=k;}}
+  if(best&&S.gold>=bc){S.gold-=bc;S.training[best]++;}else break;}
+ // equip best upgrade
+ let bi=-1,bs=1.005;S.inv.forEach((it,i)=>{const s=compare(it).score;if(s>bs){bs=s;bi=i;}});
+ if(bi>=0){const it=S.inv[bi],slot=it.kind==='shield'?'shield':'weapon';S.inv[bi]=S.equip[slot];S.equip[slot]=it;}
+ if(S.inv.length>=INV_CAP-2)S.inv=S.inv.filter(x=>compare(x).score>1.005||x.rar>=2).slice(-20);
+ // mutation picks: first option
+ for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])S.picks[p][ms]=MUT[p][ms][0][0];
+ // re-push after farming 120s
+ if(!S.autoPush){if((farmT+=1)>=120){S.autoPush=true;farmT=0;}}
+ // boss tracking
+ const i=stageIdx();
+ if(cur&&(i!==cur.idx||S.best>=cur.idx)){cur.cleared=S.best>=cur.idx;cur.dur=+(__t-cur.t0).toFixed(1);cur.end=cur.cleared?'kill':(lastMsg.startsWith("Time")?'timeout':'death');__log.push(cur);cur=null;}
+ if(!cur&&isBoss()&&i>S.best){const b=R.enemies.find(e=>e.boss);if(b){const st=stats();
+  cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
+   ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/1.2*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};}}}
+window.__run=secs=>{const end=__t+secs;let acc=0;while(__t<end){update(0.05);__t+=0.05;acc+=0.05;if(acc>=1){acc=0;botTick();}}
+ return {t:__t,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level};};
+"""
+async def main():
+    hours=float(sys.argv[1]);args=[]
+    for a in sys.argv[2:]:
+        args+= [l for l in open(a[1:]).read().splitlines() if l.strip()] if a.startswith('@') else [a]
+    tmp=Path(tempfile.mkdtemp());shutil.copytree(REPO,tmp/'g',ignore=shutil.ignore_patterns('.git','tests','tools'))
+    cfg=tmp/'g/js/config.js';c=cfg.read_text()
+    srcmode=False
+    src=[]
+    for a in args:
+        if a=='--src':srcmode=True;continue
+        if srcmode:src.append(a);continue
+        k,v=a.split('=',1)
+        c2=re.sub(r'(\b'+re.escape(k)+r'\s*=\s*)([^,;]+)',lambda m:m.group(1)+v,c,count=1);assert c2!=c,k;c=c2
+    cfg.write_text(c)
+    for a in src:
+        f,rest=a.split('=',1);old,new=rest.split('>>',1);fp=tmp/'g'/f;t=fp.read_text();assert old in t,(f,old);fp.write_text(t.replace(old,new))
+    async with async_playwright() as p:
+        b=await p.chromium.launch();pg=await b.new_page()
+        await pg.add_init_script("window.requestAnimationFrame=()=>0;")
+        await pg.goto((tmp/'g/index.html').as_uri());await pg.wait_for_timeout(300)
+        await pg.evaluate(BOT)
+        for k in range(int(hours*60)):
+            st=await pg.evaluate("__run(60)")
+            if k%30==29:print(f"{k+1:4d}min stage {st['stage']} best {st['best']} lvl {st['lvl']}",flush=True)
+        log=await pg.evaluate("__log");await b.close()
+    summary(log)
+def summary(log):
+    seen={}
+    for r in log:seen.setdefault(r['stage'],[]).append(r)
+    for s,rs in seen.items():
+        f=rs[0];win=next((i+1 for i,r in enumerate(rs) if r['cleared']),None)
+        print(f"{s:5} lvl{f['lvl']:3} hp {f['heroHp']:>8} dps {f['dps']:>8} bossHp {f['bossHp']:>9} hit {f['bossHit']:>7} ttk {f['ttk']:6} ttd {f['ttd']:6} | "
+              +' '.join(f"{r['end'][0]}{r['dur']:.0f}" for r in rs[:8])+f"  won@{win}")
+asyncio.run(main())
