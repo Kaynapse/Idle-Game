@@ -4,6 +4,12 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.6 (2026-12-07)
+
+- **Build:** Hero tab opens on Training (Training / Stats). A gold ▲ on the Hero tab and the Training chip shows when a training upgrade you haven't seen becomes affordable, and affordable buy buttons get a gold border (red = something to pick, gold = something to buy).
+- **Build:** Item lock: every bag item has a 🔒/🔓 button; locked items can't be salvaged and keep their lock when equipped. Epics drop locked, and an Epic always goes into the bag, even when it's full. Existing Epics were locked on load; nothing else in your save changed.
+- **Build:** "Salvage commons" is now "Salvage…": it shows exactly how many items and how much gold, and keeps locked items and upgrades.
+
 ## v0.4.5 (2026-12-07)
 
 - **Fix:** Nothing scrolls sideways on phones any more. The Gear tab's filter, sort and auto-salvage controls now sit in two rows at the top of the bag list instead of one row that scrolled sideways. The Shield mastery view no longer sticks out a few pixels to the side.

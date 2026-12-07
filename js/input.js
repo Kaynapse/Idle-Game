@@ -9,8 +9,11 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='resetPicks'){S.picks[el.dataset.p]={};toast(PATHS[el.dataset.p].n+' picks reset');}
  else if(a==='equip'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const it=S.inv[i],slot=it.kind==='shield'?'shield':'weapon';
   const ratio=R.hero.hp/stats().hp;S.inv[i]=S.equip[slot];S.equip[slot]=it;R.hero.hp=ratio*stats().hp;R.hero.target=null;}
- else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}}
- else if(a==='salvCommon'){for(const it of S.inv.filter(x=>x.rar===0))S.gold+=salvageVal(it);S.inv=S.inv.filter(x=>x.rar>0);}
+ else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}}
+ else if(a==='lock'){const it=S.inv.find(x=>x.id===el.dataset.id);if(it)it.locked=!it.locked;}
+ else if(a==='bulkAsk'){askBulkSalvage();return;}
+ else if(a==='bulkDo'){$('modal').classList.remove('show');const ids=new Set(R.bulk?.ids||[]);R.bulk=null;
+  for(const it of S.inv)if(ids.has(it.id)&&!it.locked)S.gold+=salvageVal(it);S.inv=S.inv.filter(it=>!(ids.has(it.id)&&!it.locked));}
  else if(a==='wipe'){if(Date.now()-wipeArmed<3000){wipeGame();S=newState();R.hero.hp=stats().hp;resetStage();saveGame();cloudSave(true);toast('Save reset');}
   else{wipeArmed=Date.now();toast('Tap Reset save again within 3s to confirm');return;}}
  else if(a==='help'){$('mcard').classList.add('help');showModal(HELP_HTML);return;}

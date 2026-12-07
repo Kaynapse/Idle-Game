@@ -52,6 +52,9 @@ canvas{display:block;width:100%;height:100%;aspect-ratio:1/1;touch-action:manipu
 .tab{flex:1;min-height:44px;background:var(--stone);border:1px solid var(--line);border-radius:8px;position:relative}
 .tab.act{border-color:var(--gold);color:var(--gold)}
 .badge{position:absolute;top:-6px;right:-4px;background:var(--blood);color:#fff;font-size:11px;font-weight:700;border-radius:9px;padding:1px 6px}
+/* red = something to pick, gold = something to buy */
+.badge.goldb{background:var(--gold);color:#1b1608}.dot.gold{background:var(--gold)}.dot[hidden]{display:none}
+.btn.buy.afford{border-color:var(--gold);color:var(--gold);background:#3b3420}
 .panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;background:var(--stone);border:1px solid var(--line);border-radius:10px;padding:10px}
 .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .seg{flex:none;display:flex;gap:4px;background:var(--bg);border-radius:9px;padding:3px}
@@ -82,7 +85,8 @@ canvas{display:block;width:100%;height:100%;aspect-ratio:1/1;touch-action:manipu
 .choice.ready{border-color:var(--blood);animation:pulse 1.4s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 3px #c8473d55}}
 .item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff0d}
-.item .nm{flex:1}
+.item{flex-wrap:wrap}.item .nm{flex:1 1 200px}
+.acts{display:flex;gap:6px;margin-left:auto}.acts .btn{min-height:44px}.lockb{width:44px;padding:0}
 .item .nm b{display:block;font-size:14px}
 .up{color:var(--ok)}.down{color:var(--blood)}
 .aff{display:block;font-size:12px;color:#d9c48a}

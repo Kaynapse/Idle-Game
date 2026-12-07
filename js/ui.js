@@ -15,11 +15,22 @@ const isUpgrade=it=>compare(it).score>1.005;
 function delta(it){const c=compare(it),part=(x,n)=>{const p=(x-1)*100;return Math.abs(p)<0.5?'':`<span class="${p>0?'up':'down'}">${p>0?'+':''}${p.toFixed(0)}% ${n}</span>`;};
  return [part(c.d,'DPS'),part(c.t,'toughness')].filter(Boolean).join(' · ')||'<span class="small">same</span>';}
 // Sub-tabs (chips at the top of a panel); which one is open per tab is remembered while the page is open (not saved).
-const SUBS={hero:[['stats','Stats'],['training','Training']],mastery:Object.keys(PATHS).map(p=>[p,PATHS[p].n])};
+const SUBS={hero:[['training','Training'],['stats','Stats']],mastery:Object.keys(PATHS).map(p=>[p,PATHS[p].n])};
 const activePath=()=>S.equip.weapon.kind;
 const subOf=t=>R.sub?.[t]||(t==='mastery'?activePath():SUBS[t]?.[0][0]);
 const pathPending=p=>msFor(p).some(ms=>S.mastery[p].lvl>=ms&&!S.picks[p][ms]);
-const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subOf(t)===k?'on':''}" data-a="sub" data-k="${k}">${n}${t==='mastery'&&pathPending(k)?'<i class="dot" aria-label="mutation to pick"></i>':''}</button>`).join('')}</div>`;
+const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subOf(t)===k?'on':''}" data-a="sub" data-k="${k}">${n}${t==='mastery'&&pathPending(k)?'<i class="dot" aria-label="mutation to pick"></i>':''}${t==='hero'&&k==='training'?'<i class="dot gold" id="tdot" aria-label="upgrade affordable" hidden></i>':''}</button>`).join('')}</div>`;
+// Training upgrade marker (runtime only): gold ▲ when a training is affordable that you haven't seen on the Training sub-tab.
+// A training leaves "seen" once it stops being affordable, so it only comes back when one becomes newly affordable.
+const affordableTrain=()=>Object.keys(TRAIN).filter(k=>!(TRAIN[k].max&&S.training[k]>=TRAIN[k].max)&&S.gold>=trainCost(k,S.training[k]));
+function trainMarker(){const A=affordableTrain(),seen=new Set([...(R.trainSeen||[])].filter(k=>A.includes(k)));
+ if(tab==='hero'&&subOf('hero')==='training')A.forEach(k=>seen.add(k));R.trainSeen=seen;return A.some(k=>!seen.has(k));}
+// Bulk salvage: everything in the bag that is not locked and not an upgrade. The modal remembers exactly which items it counted.
+function askBulkSalvage(){const list=S.inv.filter(it=>!it.locked&&!isUpgrade(it)),gold=list.reduce((a,it)=>a+salvageVal(it),0);
+ R.bulk={ids:list.map(it=>it.id),gold};
+ showModal(list.length?`<h2>Salvage</h2><p>Salvage ${list.length} item${list.length>1?'s':''} for ${fmt(gold)} gold?</p><p class="small">Kept: locked items and upgrades (▲).</p>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="btn gold" style="flex:1" data-a="bulkDo">Salvage</button><button class="btn" style="flex:1" data-a="closeModal">Cancel</button></div>`
+  :`<h2>Salvage</h2><p>Nothing to salvage: every item is locked or an upgrade.</p><button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">OK</button>`);}
 const rowKV=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
 function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scroll');
  R.scrollPos=R.scrollPos||{};if(old&&R.panelKey)R.scrollPos[R.panelKey]=old.scrollTop;// keep each list's scroll position across redraws
@@ -33,7 +44,7 @@ function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scrol
   +rowKV('Best stage cleared',S.best<0?'None':`${Math.floor(S.best/10)+1}-${S.best%10+1}`)
   +rowKV('Offline farming',`Best stage · ${OFFLINE_EFF*100}% · ${OFFLINE_CAP_S/3600}h cap`)
   :Object.entries(TRAIN).map(([k,t])=>{const l=S.training[k],mx=t.max&&l>=t.max;return `<div class="row"><span><b>${t.n} ${l}${t.max?`/${t.max}`:''}</b><br><span class="small">${t.d}</span></span>
-   ${mx?'<span class="v">Max</span>':`<button class="btn sm" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join(''))+'</div>';}
+   ${mx?'<span class="v">Max</span>':`<button class="btn sm buy" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}" data-label="${fmt(trainCost(k,l))} g">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join(''))+'</div>';}
  else if(tab==='mastery'){const p=sub,m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p;
   html=segHtml('mastery')+`<div class="scroll"><div class="ph"><span class="small">${PATHS[p].g} · ${on?'active':'inactive'}</span><b style="color:var(--gold);white-space:nowrap;flex:none">Mastery ${m.lvl}</b></div>
    <div class="bar" style="margin-top:6px"><i data-mbar="${p}"></i></div>
@@ -50,15 +61,15 @@ function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scrol
    :sc.get(b.id)-sc.get(a.id));
   const ups=S.inv.filter(isUpgrade).length,two=twoHanded(),opt=(cur,list)=>list.map(([k,n])=>`<option value="${k}" ${String(cur)===k?'selected':''}>${n}</option>`).join('');
   html=`<div class="eq">${['weapon','shield'].map(sl=>{const it=S.equip[sl],off=sl==='shield'&&two,a=Object.entries(it.aff||{}).map(([k,v])=>affText(k,v)).join(' · ');
-   return `<div style="${off?'opacity:.45':''}"><b style="color:${RAR[it.rar].c}">${itemName(it)}</b> <span class="small">${off?'unused with a two-handed weapon':itemStats(it)}</span>${a&&!off?` <span class="aff" style="display:inline">${a}</span>`:''}</div>`;}).join('')}</div>
+   return `<div style="${off?'opacity:.45':''}"><b style="color:${RAR[it.rar].c}">${it.locked?'🔒 ':''}${itemName(it)}</b> <span class="small">${off?'unused with a two-handed weapon':itemStats(it)}</span>${a&&!off?` <span class="aff" style="display:inline">${a}</span>`:''}</div>`;}).join('')}</div>
   <div class="scroll"><div class="bagctl">
    <select data-set="bagFilter" aria-label="Filter">${opt(F,[['all',`All ${S.inv.length}/${INV_CAP}`],...[['greatsword','Greatswords'],['blunt','Hammers'],['shield','Shields']].map(([k,n])=>[k,`${n} ${S.inv.filter(x=>x.kind===k).length}`])])}</select>
    <select data-set="bagSort" aria-label="Sort">${opt(SO,[['best','Upgrades first'],['new','Newest'],['rarity','Rarity'],['ilvl','Item level']])}</select>
    <div class="salvrow"><select data-set="autoSalv" aria-label="Auto-salvage new drops">${opt(S.autoSalv,[['0','Auto-salvage off'],['1','Auto: Common'],['2','Auto: ≤ Uncommon'],['3','Auto: ≤ Rare']])}</select>
-   <button class="btn sm" data-a="salvCommon">Salvage commons</button></div></div>
+   <button class="btn sm" data-a="bulkAsk">Salvage…</button></div></div>
   ${ups?`<p class="small" style="margin:0">${ups} upgrade${ups>1?'s':''} in your bag</p>`:''}
   ${inv.length?inv.map(it=>`<div class="item"><div class="nm"><b style="color:${RAR[it.rar].c}">${itemName(it)}${isUpgrade(it)?' <span class="upb">▲ Upgrade</span>':''}</b><span class="small">${itemStats(it)}</span>${affLine(it)}<span class="small">${delta(it)}</span></div>
-   <button class="btn sm" data-a="equip" data-id="${it.id}">Equip</button><button class="btn sm" data-a="salv" data-id="${it.id}">${fmt(salvageVal(it))} g</button></div>`).join('')
+   <div class="acts"><button class="btn sm" data-a="equip" data-id="${it.id}">Equip</button><button class="btn sm lockb" data-a="lock" data-id="${it.id}" aria-pressed="${!!it.locked}" aria-label="${it.locked?'Unlock':'Lock'}">${it.locked?'🔒':'🔓'}</button><button class="btn sm" data-a="salv" data-id="${it.id}" ${it.locked?'disabled':''}>${fmt(salvageVal(it))} g</button></div></div>`).join('')
    :`<p class="small">${S.inv.length?'Nothing here with this filter.':'Your bag is empty. Gear drops from enemies on main stages; bosses drop more.'}</p>`}</div>`;
   R.newItems=0;}
  P.innerHTML=html;R.panelKey=tab+'/'+sub;const sc=P.querySelector('.scroll');if(sc)sc.scrollTop=R.scrollPos[R.panelKey]||0;
@@ -77,6 +88,8 @@ function updateHud(){const st=stats(),h=R.hero;
  $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;
  const pp=pendingPicks();$('mbadge').hidden=!pp;$('mbadge').textContent=pp;
  $('gbadge').hidden=!R.newItems||tab==='gear';$('gbadge').textContent=R.newItems;
- for(const b of document.querySelectorAll('[data-cost]'))b.disabled=S.gold<+b.dataset.cost;
+ const tm=trainMarker();$('hbadge').hidden=!tm;if($('tdot'))$('tdot').hidden=!tm;
+ for(const b of document.querySelectorAll('[data-cost]')){const ok=S.gold>=+b.dataset.cost;b.disabled=!ok;b.classList.toggle('afford',ok);
+  const t=(ok?'▲ ':'')+b.dataset.label;if(b.textContent!==t)b.textContent=t;}
  for(const b of document.querySelectorAll('[data-mbar]')){const m=S.mastery[b.dataset.mbar];b.style.width=(m.xp/mNeed(m.lvl)*100)+'%';}}
 

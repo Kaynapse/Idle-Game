@@ -6,6 +6,7 @@ Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m play
 Exits with code 1 if any test fails. Takes about a minute.
 """
 import asyncio, json, re, sys, time
+sys.stdout.reconfigure(errors='backslashreplace')  # Windows consoles can't print every symbol
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -113,6 +114,8 @@ async def test_offline_cap(browser):
     check('offline: 30h away gives exactly 24h of progress, modal shows the 24h cap', ok and not errors,
           errors or f'modal={modal[:120]!r} expected kills {kills24}')
     await page.click('[data-a=closeModal]')
+    await page.click('.seg [data-k=stats]')
+    await page.wait_for_timeout(200)
     hero = await page.inner_text('#panel')
     check('offline: Hero tab shows the 24h cap', '24h cap' in hero, hero[-200:])
     await page.context.close()
@@ -336,14 +339,117 @@ async def test_settings(browser):
     await page.context.close()
 
 
-async def test_v5_save_unchanged(browser):
+async def test_v5_migrates_to_v6(browser):
     save = save_v5(15, 7, NOW, gold=1234)
+    it = lambda i, kind, rar: {'id': i, 'kind': kind, 'ilvl': 5, 'rar': rar, 'aff': {}, 'val': 20,
+                               **({'block': 0.1} if kind == 'shield' else {})}
+    save['inv'] = [it('c', 'blunt', 0), it('r', 'shield', 2), it('e', 'blunt', 3), it('e2', 'shield', 3)]
     page, errors = await open_game(browser, seed(save))
     await page.wait_for_timeout(1000)
     st = await page.evaluate('({v:S.v,best:S.best,level:S.level,equip:S.equip,inv:S.inv,training:S.training,picks:S.picks})')
-    ok = (st['v'] == 5 and st['best'] == 15 and st['level'] == 7 and st['equip'] == save['equip']
-          and st['inv'] == save['inv'] and st['training'] == save['training'] and st['picks'] == save['picks'])
-    check('v5 save loads unchanged (no save format change)', ok and not errors, errors or st)
+    locks = {i['id']: i.get('locked') for i in st['inv']}
+    strip = lambda items: [{k: v for k, v in i.items() if k != 'locked'} for i in items]
+    ok = (st['v'] == 6 and locks == {'c': False, 'r': False, 'e': True, 'e2': True}
+          and st['equip']['weapon'].get('locked') is False and st['equip']['shield'].get('locked') is False
+          and strip(st['inv']) == save['inv'] and strip(st['equip'].values()) == list(save['equip'].values())
+          and st['best'] == 15 and st['level'] == 7 and st['training'] == save['training'] and st['picks'] == save['picks'])
+    check('v5 save migrates to v6: Epics locked, others unlocked, nothing else changed', ok and not errors, errors or st)
+    await page.context.close()
+
+
+async def test_training_marker(browser):
+    page, errors = await open_game(browser)
+    await page.wait_for_timeout(500)
+    # Freeze the fight so gold only changes when the test sets it.
+    await page.evaluate('update=()=>{};S.gold=0;R.trainSeen=new Set();')
+    on = await page.evaluate("document.querySelector('.seg button.on').dataset.k")
+    badge = lambda: page.is_visible('#hbadge')
+
+    async def gold(g):
+        await page.evaluate(f'S.gold={g}')
+        await page.wait_for_timeout(250)
+    await page.click('.seg [data-k=stats]')
+    await gold(0)
+    none = not await badge()
+    await gold(16)  # Strength and Vitality (15 g) become affordable
+    shown = await badge() and await page.is_visible('#tdot')
+    await page.click('.seg [data-k=training]')
+    await page.wait_for_timeout(250)
+    gold_btns = await page.evaluate("document.querySelectorAll('.buy.afford').length")
+    cleared = not await badge()
+    await page.click('.seg [data-k=stats]')
+    await gold(25)  # more gold, nothing new affordable (next costs are 30 and 40)
+    still = not await badge()
+    await gold(45)  # Precision, Ferocity (30 g) and Haste (40 g) are newly affordable
+    back = await badge()
+    maxed = await page.evaluate("S.training.haste=TRAIN.haste.max;S.training.prec=TRAIN.prec.max;S.gold=1e15;"
+                                "!affordableTrain().includes('haste')&&!affordableTrain().includes('prec')")
+    ok = on == 'training' and none and shown and gold_btns == 2 and cleared and still and back and maxed
+    check('training marker: opens on Training, marker on new affordable training only, maxed never counts',
+          ok and not errors, errors or dict(on=on, none=none, shown=shown, gold_btns=gold_btns, cleared=cleared,
+                                            still=still, back=back, maxed=maxed))
+    await page.context.close()
+
+
+LOCK_SETUP = """()=>{S.inv=[makeItem('blunt',5,1)];const epicDrop=makeItem('shield',5,3);giveItem(epicDrop);
+  const full=[];for(let k=0;k<INV_CAP;k++)full.push(makeItem('blunt',1,0));const keep=S.inv;S.inv=full;
+  const e2=makeItem('blunt',1,3);giveItem(e2);const overCap=S.inv.length===INV_CAP+1&&S.inv.includes(e2);
+  S.inv=keep;dirty();return {epicLocked:epicDrop.locked===true,commonLocked:S.inv[0].locked,overCap};}"""
+
+
+async def test_item_lock(browser):
+    page, errors = await open_game(browser)
+    await page.wait_for_timeout(500)
+    r = await page.evaluate(LOCK_SETUP)
+    await page.click('[data-tab=gear]')
+    first = await page.evaluate('S.inv[0].id')
+    await page.click(f'[data-a=lock][data-id="{first}"]')
+    await page.wait_for_timeout(200)
+    disabled = await page.is_disabled(f'[data-a=salv][data-id="{first}"]')
+    await page.evaluate('saveGame()')
+    await page.reload()
+    await page.wait_for_timeout(600)
+    after = await page.evaluate(f'(S.inv.find(i=>i.id==="{first}")||{{}}).locked')
+    await page.click('[data-tab=gear]')
+    disabled2 = await page.is_disabled(f'[data-a=salv][data-id="{first}"]')
+    # equip, then equip the old weapon back: the lock stays with the item
+    await page.click(f'[data-a=equip][data-id="{first}"]')
+    eq = await page.evaluate('S.equip.weapon.locked')
+    back = await page.evaluate(f'S.inv.find(i=>i.kind!=="shield"&&i.id!=="{first}").id')
+    await page.click(f'[data-a=equip][data-id="{back}"]')
+    kept = await page.evaluate(f'S.inv.find(i=>i.id==="{first}").locked')
+    ok = (r['epicLocked'] and r['commonLocked'] is False and r['overCap'] and disabled and after is True
+          and disabled2 and eq is True and kept is True)
+    check('item lock: toggles, survives reload, blocks salvage, kept through equip; Epics drop locked and fit a full bag',
+          ok and not errors, errors or dict(r=r, disabled=disabled, after=after, disabled2=disabled2, eq=eq, kept=kept))
+    await page.context.close()
+
+
+BULK_SETUP = """update=()=>{};S.equip.weapon=makeItem('greatsword',40,2);S.equip.shield=makeItem('shield',40,2);
+  const lk=makeItem('blunt',0,0);lk.locked=true;lk.id='LOCK';const up=makeItem('greatsword',90,2);up.id='UP';
+  S.inv=[lk,up];for(let k=0;k<6;k++)S.inv.push(makeItem(['blunt','shield','greatsword'][k%3],k,0));S.gold=0;dirty();"""
+
+
+async def test_bulk_salvage(browser):
+    page, errors = await open_game(browser)
+    await page.wait_for_timeout(500)
+    await page.evaluate(BULK_SETUP)
+    await page.click('[data-tab=gear]')
+    await page.click('[data-a=bulkAsk]')
+    text = await page.inner_text('#mcard')
+    want = await page.evaluate('({n:R.bulk.ids.length,g:R.bulk.gold,txt:fmt(R.bulk.gold)})')
+    await page.click('#mcard [data-a=closeModal]')
+    cancel = await page.evaluate('({n:S.inv.length,g:S.gold})')
+    await page.click('[data-a=bulkAsk]')
+    await page.click('#mcard [data-a=bulkDo]')
+    await page.wait_for_timeout(100)
+    after = await page.evaluate('({ids:S.inv.map(i=>i.id).sort(),g:S.gold})')
+    ok = (f"Salvage {want['n']} items for {want['txt']} gold?" in text and want['n'] == 6 and cancel == {'n': 8, 'g': 0}
+          and after['ids'] == ['LOCK', 'UP'] and abs(after['g'] - want['g']) < 1e-9)
+    await page.click('[data-a=bulkAsk]')
+    nothing = 'Nothing to salvage' in await page.inner_text('#mcard')
+    check('bulk salvage: keeps locked items and upgrades, exact gold, Cancel changes nothing',
+          ok and nothing and not errors, errors or dict(text=text, want=want, cancel=cancel, after=after, nothing=nothing))
     await page.context.close()
 
 
@@ -382,7 +488,8 @@ async def main():
         browser = await p.chromium.launch()
         for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
                      test_boss_timer, test_boss_bar, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
-                     test_v5_save_unchanged, test_cloud_save):
+                     test_v5_migrates_to_v6, test_training_marker, test_item_lock,
+                     test_bulk_salvage, test_cloud_save):
             try:
                 await test(browser)
             except Exception as e:
