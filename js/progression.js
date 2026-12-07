@@ -1,0 +1,34 @@
+// XP, mastery, item drops and offline progress.
+'use strict';
+
+// ================= PROGRESSION =================
+function addXp(a){S.xp+=a;while(S.xp>=xpNeed(S.level)){S.xp-=xpNeed(S.level);S.level++;toast(`Player level ${S.level}`);dirty();}}
+function addMastery(p,a){const m=S.mastery[p];m.xp+=a;
+ while(m.xp>=mNeed(m.lvl)){m.xp-=mNeed(m.lvl);m.lvl++;
+  if(msFor(p).includes(m.lvl))toast(`${PATHS[p].n} mastery ${m.lvl}: choose a mutation!`);dirty();}}
+function pendingPicks(){let n=0;for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])n++;return n;}
+function rollRarity(luck){let best=0;for(let k=0;k<(luck?2:1);k++){let r=Math.random()*100,acc=0;
+ for(let j=0;j<RAR.length;j++){acc+=RAR[j].w;if(r<acc){best=Math.max(best,j);break;}}}return best;}
+const salvageVal=it=>5*itemGrowth(it.ilvl)*RAR[it.rar].m;
+function giveItem(it){if(it.rar<S.autoSalv||S.inv.length>=INV_CAP){S.gold+=salvageVal(it);return false;}S.inv.push(it);R.newItems=(R.newItems||0)+1;return true;}
+function dropItem(i,boss){const kinds=['greatsword','blunt','shield'],it=makeItem(kinds[Math.random()*3|0],i,rollRarity(boss));
+ if(giveItem(it)&&it.rar>=2)toast(`${RAR[it.rar].n} ${KIND_NAME[it.kind]} found!`);if(tab==='gear')dirty();}
+
+// ================= OFFLINE =================
+function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
+ const i=Math.max(0,S.best),st=stats(),dps=st.dmg*st.aps*(1+st.crit*(st.critMult-1))*OFFLINE_EFF;
+ const kills=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_KPS)*sec);if(kills<1)return;
+ const g=kills*goldFor(i)*st.goldM,lv0=S.level,wk=S.equip.weapon.kind,m0={...Object.fromEntries(Object.keys(PATHS).map(p=>[p,S.mastery[p].lvl]))};
+ R.quiet=true;S.gold+=g;addXp(kills*xpFor(i)*st.xpM);addMastery(wk,kills*4);if(!twoHanded())addMastery('shield',kills*0.5);
+ let found=0,salv=0;const n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
+ for(let k=0;k<n;k++){const it=makeItem(['greatsword','blunt','shield'][Math.random()*3|0],i,rollRarity(false));if(giveItem(it))found++;else salv++;}
+ R.quiet=false;const h=Math.floor(sec/3600),mn=Math.floor(sec%3600/60);
+ const ml=Object.keys(PATHS).filter(p=>S.mastery[p].lvl>m0[p]).map(p=>`<div class="row"><span class="k">${PATHS[p].n} mastery</span><span class="v">${m0[p]} → ${S.mastery[p].lvl}</span></div>`).join('');
+ showModal(`<h2>While you were away</h2><p class="small">${h}h ${mn}m away · farmed stage ${Math.floor(i/10)+1}-${i%10+1} at ${OFFLINE_EFF*100}% efficiency${sec>=OFFLINE_CAP_S?' (8h cap reached)':''}</p>
+  <div class="row"><span class="k">Enemies defeated</span><span class="v">${fmt(kills)}</span></div>
+  <div class="row"><span class="k">Gold</span><span class="v">+${fmt(g)}</span></div>
+  <div class="row"><span class="k">Player level</span><span class="v">${lv0} → ${S.level}</span></div>${ml}
+  <div class="row"><span class="k">Items found</span><span class="v">${found}${salv?` (+${salv} auto-salvaged)`:''}</span></div>
+  <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Collect</button>`);
+ R.hero.hp=stats().hp;resetStage();dirty();}
+

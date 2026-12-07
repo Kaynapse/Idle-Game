@@ -1,0 +1,52 @@
+// Tuning numbers and content data: formulas, rarities, weapons, training, extra stats, mutations. Change balance here.
+'use strict';
+
+// ================= CONFIG (all tuning numbers live here) =================
+const SAVE_KEY='idleRpg_v0', ARENA=360, HERO_R=11;
+const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20, INV_CAP=30;
+const OFFLINE_CAP_S=8*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
+const DROP_CHANCE=0.03, PACK_EVERY=3.5, PACK_MIN=2, PACK_MAX=4, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
+// Two-handed weapons have no Shield tree, so their path gets twice the milestones (6 picks, like weapon + shield).
+const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;
+const RAR=[{n:'Common',c:'#b9b2a3',m:1,w:70},{n:'Uncommon',c:'#5fbf75',m:1.3,w:22},{n:'Rare',c:'#6fb2ff',m:1.7,w:7},{n:'Epic',c:'#b77cf0',m:2.3,w:1}];
+const WEP={greatsword:{n:'Greatsword',aps:1.2,mult:1.25,range:30,twoHand:true},blunt:{n:'Hammer',aps:0.8,mult:1.4,range:26}};
+const TWO_HAND_HP=0.6;// two-handed weapons carry 60% of a same-level shield's HP to make up for the empty slot
+const twoHanded=()=>!!WEP[S.equip.weapon.kind].twoHand;
+// Rarity rework: each rarity tier adds one random extra stat (affix). Affix values are fixed %, so they don't fade as item level rises.
+// Extra-stat ranges depend on rarity: r = [Uncommon, Rare, Epic] as [min, max]. Ranges overlap so a great Rare roll can beat a poor Epic one.
+const AFF={dmg:{n:'damage',r:[[.04,.08],[.06,.12],[.10,.18]]},aspd:{n:'attack speed',r:[[.03,.05],[.04,.08],[.07,.12]]},
+ crit:{n:'crit chance',r:[[.01,.03],[.01,.05],[.04,.09]]},cdmg:{n:'crit damage',r:[[.10,.20],[.15,.30],[.25,.45]]},
+ hp:{n:'max HP',r:[[.03,.07],[.05,.10],[.08,.15]]},block:{n:'block chance',r:[[.01,.03],[.02,.04],[.03,.06]]},
+ regen:{n:'HP regen/s',r:[[.003,.006],[.005,.01],[.008,.015]]},gold:{n:'gold found',r:[[.05,.10],[.08,.15],[.12,.25]]},
+ drop:{n:'item drop chance',r:[[.05,.12],[.10,.20],[.15,.30]]},xp:{n:'XP gained',r:[[.03,.07],[.05,.10],[.08,.15]]}};
+const affRoll=(key,rar)=>{const [lo,hi]=AFF[key].r[Math.max(1,rar)-1];return +(lo+Math.random()*(hi-lo)).toFixed(3);};
+const AFF_POOL={weapon:['dmg','aspd','crit','cdmg','hp','gold','xp','drop'],shield:['hp','block','regen','dmg','gold','drop']};
+function rollAffixes(kind,rar){const pool=[...AFF_POOL[kind==='shield'?'shield':'weapon']],a={};
+ for(let k=0;k<rar&&pool.length;k++){const key=pool.splice(Math.random()*pool.length|0,1)[0];a[key]=affRoll(key,rar);}
+ return a;}
+const affText=(k,v)=>`+${(v*100).toFixed(v<0.1&&k==='regen'?1:0)}% ${AFF[k].n}`;
+const KIND_NAME={greatsword:'Greatsword',blunt:'Hammer',shield:'Shield'};
+const PATHS={greatsword:{n:'Greatsword',g:'Damage dealt with a greatsword'},shield:{n:'Shield',g:'Damage blocked (needs a one-handed weapon)'},blunt:{n:'Blunt',g:'Damage dealt with a hammer'}};
+const MUT={
+ greatsword:{5:[['cleave','Cleave','Hits also strike enemies near the target for 50%.'],['gsSpeed','Swiftness','+25% attack speed.']],
+  15:[['bleed','Bleed','Crits make the enemy bleed for 60% of the hit over 3s.'],['lifeKill','Bloodthirst','Each kill heals 3% max HP.']],
+  30:[['whirl','Whirlwind','Every 10th attack hits all nearby enemies for 150%.'],['exec','Executioner','Hits kill normal enemies under 15% HP.']],
+  10:[['momentum','Momentum','Each kill: +3% attack speed for 4s, stacks 5 times.'],['heavy','Heavy Edge','+25% damage to enemies above 50% HP.']],
+  20:[['ironwill','Iron Will','Take 20% less damage while 3+ enemies are in reach.'],['secondwind','Second Wind','Dropping below 30% HP heals 20% max HP (every 30s).']],
+  25:[['frenzy','Blood Frenzy','Each kill: +2% damage until the stage ends, up to +30%.'],['guardbreak','Guardbreaker','Every 6th attack deals double damage and stuns 0.5s.']]},
+ shield:{5:[['shBlock','Guard','+10% block chance.'],['shHp','Stalwart','+25% max HP.']],
+  15:[['bash','Shield Bash','Blocking stuns the attacker for 1s.'],['thorns','Thorns','Blocking hits the attacker for 50% of your damage.']],
+  30:[['bulwark','Bulwark','Every 5th block releases a 200% shockwave.'],['fortress','Fortress','Immune to damage for 2s every 20s.']]},
+ blunt:{5:[['sunder','Sunder','Hit enemies take +15% damage for 3s.'],['knock','Knockback','Hits knock normal enemies back.']],
+  15:[['stun','Concussion','Hits have a 20% chance to stun for 1s.'],['punish','Punish','Every 4th hit stuns 0.5s; stunned enemies take +60%.']],
+  30:[['quake','Earthquake','Kills send out a 60% shockwave.'],['crusher','Crusher','Every 5th hit deals triple damage.']]}};
+// Scaling formulas
+// Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
+const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);
+const enemyHp=i=>12*1.10**i*1.5**chap(i), enemyDmg=i=>1.6*1.09**i*1.5**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
+const itemGrowth=il=>1.08**il, xpNeed=l=>30*1.25**(l-1), mNeed=l=>100*1.15**l;
+const TRAIN={str:{n:'Strength',d:'+10% damage per level',c0:15,g:1.6},vit:{n:'Vitality',d:'+10% max HP per level',c0:15,g:1.6},
+ haste:{n:'Haste',d:'+5% attack speed per level',c0:40,g:1.9,max:10},prec:{n:'Precision',d:'+1% crit chance per level',c0:30,g:1.75,max:25},
+ fer:{n:'Ferocity',d:'+10% crit damage per level',c0:30,g:1.7}};
+const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
+

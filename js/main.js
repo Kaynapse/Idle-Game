@@ -1,0 +1,19 @@
+// Game loop and boot. Loaded last.
+'use strict';
+
+// ================= LOOP =================
+let last=Date.now(),saveT=0,uiT=0;
+function frame(){const now=Date.now();let dt=(now-last)/1000;last=now;
+ if(dt>30){applyOffline(dt);dt=0;}// tab was in the background: treat as offline time
+ dt=Math.min(dt,0.25);while(dt>0){const s=Math.min(dt,0.05);update(s);dt-=s;}
+ draw();
+ if((uiT+=1)%2===0)updateHud();
+ if(isDirty)renderPanel();
+ if(now-saveT>10000){saveT=now;saveGame();}
+ requestAnimationFrame(frame);}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveGame();cloudSave(true);}else{last=Date.now()-Math.max(0,Date.now()-S.lastSave);if(DB)cloudCheck();}});
+addEventListener('pagehide',()=>{saveGame();cloudSave(true);});
+
+// ================= BOOT =================
+const away=(Date.now()-S.lastSave)/1000;
+R.hero.hp=stats().hp;resetStage();applyOffline(away);sizeCanvas();updateHud();renderPanel();requestAnimationFrame(frame);initCloud();
