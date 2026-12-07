@@ -4,6 +4,10 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.4 (2026-12-07)
+
+- **Build:** One-screen layout: the game always stays in view and the page never scrolls; only lists scroll inside the panel. On phones the arena is as large as fits above a panel of at least a third of the screen. On wide screens the game sits on the left and the tabs and panel on the right. Panels have sub-tabs (Hero: Stats / Training; Mastery: one path at a time, red dot where a mutation is waiting). Gear shows your equipped items in two lines, then filter, sort and auto-salvage in one row above the bag. A new ⚙ button holds the version, save status, Save now and Reset save (the footer is gone).
+
 ## v0.4.3 (2026-12-07)
 
 - **Tuning:** Boss fights last longer and the timer matters: boss HP ×38 of a normal enemy (was ×14), boss hit ×1 (was ×3), boss attacks every 2s (was 1.2s). Enemy damage grows slower (×1.08 per stage, ×1.42 per chapter; was ×1.09 and ×1.5), enemy HP grows a little faster (×1.11 per stage, was ×1.10). Hero max HP +5% per player level (was +3%).

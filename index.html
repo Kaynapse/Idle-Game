@@ -10,37 +10,47 @@
 </head>
 <body>
 <div id="app">
-  <div class="top">
+ <div class="game" id="game">
+  <div class="top" id="toprow">
     <span class="lvl" id="lvl">Lv 1</span>
     <div class="bar"><i id="xpbar"></i></div>
     <span class="gold" id="gold">0 g</span>
-    <button class="helpb" data-a="help" aria-label="Help">?</button>
+    <button class="iconb" data-a="help" aria-label="Help"><span>?</span></button>
+    <button class="iconb" data-a="settings" aria-label="Settings"><span>⚙</span></button>
   </div>
-  <div class="stage">
+  <div class="stage" id="stagerow">
     <h1 id="stagelbl">Stage 1-1</h1>
     <div class="bar st" id="stwrap"><i id="stbar"></i></div>
     <span id="sttxt" style="font-size:12px;color:var(--dim);white-space:nowrap">0/15</span>
   </div>
-  <div class="frame"><canvas id="cv" width="360" height="360"></canvas>
+  <div class="frame" id="frame"><canvas id="cv" width="360" height="360"></canvas>
     <div class="bossui" id="bossui" hidden><div class="bossbar"><i id="bossbar"></i><span class="hpnum" id="bosshp">HP</span></div><div class="bosstime" id="bosstime">1:00</div></div>
   </div>
-  <div class="ctl">
+  <div class="ctl" id="ctlrow">
     <button class="btn" id="prev" aria-label="Previous stage">◀</button>
     <div class="hpwrap"><div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><span class="hpnum" id="hptxt">HP</span></div></div>
     <button class="btn on" id="push">Auto-push</button>
     <button class="btn" id="next" aria-label="Next stage">▶</button>
   </div>
-
-  <div class="tabs">
+ </div>
+ <div class="side" id="side">
+  <div class="tabs" id="tabs">
     <button class="tab act" data-tab="hero">Hero</button>
     <button class="tab" data-tab="mastery">Mastery<span class="badge" id="mbadge" hidden></span></button>
     <button class="tab" data-tab="gear">Gear<span class="badge" id="gbadge" hidden></span></button>
   </div>
   <div class="panel" id="panel"></div>
-  <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap"><span class="small">Prototype v0.4.3 · Warrior only · <span id="sync">Connecting save…</span></span><button class="btn sm" data-a="save">Save now</button></div>
+ </div>
 </div>
 <div class="toasts" id="toasts"></div>
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
+<div class="modal" id="settings"><div class="card">
+  <h2>Settings</h2>
+  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.4 · Warrior only</span></div>
+  <div class="row"><span class="small" id="sync">Connecting save…</span><button class="btn" data-a="save">Save now</button></div>
+  <div class="row"><span class="small">Wipe all progress and start over.</span><button class="btn" data-a="wipe">Reset save</button></div>
+  <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeSettings">Close</button>
+</div></div>
 
 <script src="js/config.js"></script>
 <script src="js/save.js"></script>

@@ -16,7 +16,7 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 - Plain JavaScript, HTML and CSS. No framework, no bundler, no npm dependencies, no build step. Ask before adding any.
 - Classic `<script>` files sharing one global scope, loaded in the order listed in `index.html`. A new file goes into that list in the right place. No ES modules (they would break opening `index.html` directly).
 - Each JS file starts with a one-line comment saying what it holds, then `'use strict';`.
-- Mobile first: one portrait column, max 480px wide, touch targets at least 44px tall.
+- Mobile first: one portrait column, max 480px wide, touch targets at least 44px tall. The page never scrolls (one screen, 100dvh); only lists inside the panel do.
 - Content is data first: new mutations, extra stats, enemy types and similar go into `js/config.js` as entries, not as new engine code, wherever possible. All tuning numbers live in `config.js`.
 - All storage goes through `js/save.js`. Nothing else touches `localStorage` or the cloud.
 - Changing the save format needs a migration in `withDefaults()` in `js/state.js`, and a bump of `v` in `newState()`. Existing players must never lose progress.
@@ -30,7 +30,7 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 - A digit never rolls over on its own: after .9 add another digit (v0.4.9 → v0.4.9.1) until Martin decides on the next increment.
 - Small patches. One patch = one commit = one tag (`git tag v0.4.0`). Don't bundle unrelated changes.
 - Commit message: first line `vX.Y.Z: short summary`, then a few lines in plain words on what changed for the player.
-- Update the version in the footer of `index.html` ("Prototype vX.Y.Z") and in README.md ("Current build") in the same commit.
+- Update the version in the ⚙ settings modal in `index.html` ("Prototype vX.Y.Z") and in README.md ("Current build") in the same commit.
 - Add the patch to the top of `CHANGELOG.md` in the same commit, in its format. Only changes in this patch; never planned work.
 - Push commits and tags: `git push && git push --tags`.
 

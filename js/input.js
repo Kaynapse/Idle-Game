@@ -14,14 +14,16 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='wipe'){if(Date.now()-wipeArmed<3000){wipeGame();S=newState();R.hero.hp=stats().hp;resetStage();saveGame();cloudSave(true);toast('Save reset');}
   else{wipeArmed=Date.now();toast('Tap Reset save again within 3s to confirm');return;}}
  else if(a==='help'){$('mcard').classList.add('help');showModal(HELP_HTML);return;}
- else if(a==='bagFilter'){R.bagFilter=el.dataset.k;dirty();return;}
+ else if(a==='sub'){R.sub={...R.sub,[tab]:el.dataset.k};dirty();return;}
+ else if(a==='settings'){$('settings').classList.add('show');return;}
+ else if(a==='closeSettings'){$('settings').classList.remove('show');return;}
  else if(a==='pickSave'){$('modal').classList.remove('show');const r=R.pickRes;R.pickRes=null;if(r)r(el.dataset.k);return;}
  else if(a==='save'){manualSave();return;}
  else if(a==='closeModal'){$('modal').classList.remove('show');$('mcard').classList.remove('help');return;}
  saveGame();dirty();}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)onAction(el);});
 document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
- if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
+ if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='bagFilter')R.bagFilter=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
  dirty();});
 for(const t of document.querySelectorAll('.tab'))t.addEventListener('click',()=>{tab=t.dataset.tab;
  for(const o of document.querySelectorAll('.tab'))o.classList.toggle('act',o===t);dirty();});

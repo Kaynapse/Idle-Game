@@ -14,54 +14,54 @@ const affLine=it=>Object.keys(it.aff||{}).length?`<span class="aff">${Object.ent
 const isUpgrade=it=>compare(it).score>1.005;
 function delta(it){const c=compare(it),part=(x,n)=>{const p=(x-1)*100;return Math.abs(p)<0.5?'':`<span class="${p>0?'up':'down'}">${p>0?'+':''}${p.toFixed(0)}% ${n}</span>`;};
  return [part(c.d,'DPS'),part(c.t,'toughness')].filter(Boolean).join(' · ')||'<span class="small">same</span>';}
-function renderPanel(){const P=$('panel'),st=stats();
- if(tab==='hero'){
-  P.innerHTML=`<h3 class="sec">Warrior</h3>
-  <div class="row"><span class="k">Damage per hit</span><span class="v">${fmt(st.dmg)}</span></div>
-  <div class="row"><span class="k">Attacks per second</span><span class="v">${st.aps.toFixed(2)}</span></div>
-  <div class="row"><span class="k">Damage per second</span><span class="v">${fmt(st.dmg*st.aps)}</span></div>
-  <div class="row"><span class="k">Max HP</span><span class="v">${fmt(st.hp)}</span></div>
-  <div class="row"><span class="k">Block chance</span><span class="v">${st.two?'None (two-handed)':Math.round(st.block*100)+'%'}</span></div>
-  <div class="row"><span class="k">Crit chance</span><span class="v">${Math.round(st.crit*100)}%</span></div>
-  <div class="row"><span class="k">Crit damage</span><span class="v">×${st.critMult.toFixed(1)}</span></div>
-  <div class="row"><span class="k">HP regen</span><span class="v">${(st.regen*100).toFixed(1)}% per second</span></div>
-  ${st.goldM>1||st.xpM>1||st.dropM>1?`<div class="row"><span class="k">Gold / XP / drop bonus</span><span class="v">+${Math.round((st.goldM-1)*100)}% / +${Math.round((st.xpM-1)*100)}% / +${Math.round((st.dropM-1)*100)}%</span></div>`:''}
-  <div class="row"><span class="k">Targeting</span><span class="v">${S.equip.weapon.kind==='blunt'?'Toughest enemy':'Densest group'}</span></div>
-  <h3 class="sec">Training</h3>
-  ${Object.entries(TRAIN).map(([k,t])=>{const l=S.training[k],mx=t.max&&l>=t.max;return `<div class="row"><span><b>${t.n} ${l}${t.max?`/${t.max}`:''}</b><br><span class="small">${t.d}</span></span>
-   ${mx?'<span class="v">Max</span>':`<button class="btn sm" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join('')}
-  <h3 class="sec">Progress</h3>
-  <div class="row"><span class="k">Best stage cleared</span><span class="v">${S.best<0?'None':`${Math.floor(S.best/10)+1}-${S.best%10+1}`}</span></div>
-  <div class="row"><span class="k">Offline farming</span><span class="v">Best stage · ${OFFLINE_EFF*100}% · ${OFFLINE_CAP_S/3600}h cap</span></div>
-  <div class="row"><span class="small">Wipe all progress and start over.</span><button class="btn sm" data-a="wipe">Reset save</button></div>`;}
- else if(tab==='mastery'){
-  P.innerHTML=`<p class="small" style="margin-top:0">Each path levels from how you fight. At each milestone pick 1 of 2 mutations (Greatsword has 6 milestones, other paths 3). Weapon mutations work while that weapon is equipped. Resetting picks is free.</p>`+
-  Object.keys(PATHS).map(p=>{const m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p;
-   return `<div class="path ${on?'act':''}"><div class="ph"><h3 style="font-size:15px">${PATHS[p].n} <span class="small">${on?'· active':'· inactive'}</span></h3><b style="color:var(--gold)">Mastery ${m.lvl}</b></div>
-   <div class="small">${PATHS[p].g}</div><div class="bar" style="margin-top:6px"><i data-mbar="${p}"></i></div>
+// Sub-tabs (chips at the top of a panel); which one is open per tab is remembered while the page is open (not saved).
+const SUBS={hero:[['stats','Stats'],['training','Training']],mastery:Object.keys(PATHS).map(p=>[p,PATHS[p].n])};
+const activePath=()=>S.equip.weapon.kind;
+const subOf=t=>R.sub?.[t]||(t==='mastery'?activePath():SUBS[t]?.[0][0]);
+const pathPending=p=>msFor(p).some(ms=>S.mastery[p].lvl>=ms&&!S.picks[p][ms]);
+const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subOf(t)===k?'on':''}" data-a="sub" data-k="${k}">${n}${t==='mastery'&&pathPending(k)?'<i class="dot" aria-label="mutation to pick"></i>':''}</button>`).join('')}</div>`;
+const rowKV=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scroll');
+ R.scrollPos=R.scrollPos||{};if(old&&R.panelKey)R.scrollPos[R.panelKey]=old.scrollTop;// keep each list's scroll position across redraws
+ const sub=subOf(tab);let html='';
+ if(tab==='hero'){html=segHtml('hero')+'<div class="scroll">'+(sub==='stats'?
+  rowKV('Damage per hit',fmt(st.dmg))+rowKV('Attacks per second',st.aps.toFixed(2))+rowKV('Damage per second',fmt(st.dmg*st.aps))+rowKV('Max HP',fmt(st.hp))
+  +rowKV('Block chance',st.two?'None (two-handed)':Math.round(st.block*100)+'%')+rowKV('Crit chance',Math.round(st.crit*100)+'%')+rowKV('Crit damage','×'+st.critMult.toFixed(1))
+  +rowKV('HP regen',(st.regen*100).toFixed(1)+'% per second')
+  +(st.goldM>1||st.xpM>1||st.dropM>1?rowKV('Gold / XP / drop bonus',`+${Math.round((st.goldM-1)*100)}% / +${Math.round((st.xpM-1)*100)}% / +${Math.round((st.dropM-1)*100)}%`):'')
+  +rowKV('Targeting',S.equip.weapon.kind==='blunt'?'Toughest enemy':'Densest group')
+  +rowKV('Best stage cleared',S.best<0?'None':`${Math.floor(S.best/10)+1}-${S.best%10+1}`)
+  +rowKV('Offline farming',`Best stage · ${OFFLINE_EFF*100}% · ${OFFLINE_CAP_S/3600}h cap`)
+  :Object.entries(TRAIN).map(([k,t])=>{const l=S.training[k],mx=t.max&&l>=t.max;return `<div class="row"><span><b>${t.n} ${l}${t.max?`/${t.max}`:''}</b><br><span class="small">${t.d}</span></span>
+   ${mx?'<span class="v">Max</span>':`<button class="btn sm" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join(''))+'</div>';}
+ else if(tab==='mastery'){const p=sub,m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p;
+  html=segHtml('mastery')+`<div class="scroll"><div class="ph"><span class="small">${PATHS[p].g} · ${on?'active':'inactive'}</span><b style="color:var(--gold);white-space:nowrap">Mastery ${m.lvl}</b></div>
+   <div class="bar" style="margin-top:6px"><i data-mbar="${p}"></i></div>
    ${msFor(p).map(ms=>{const pk=S.picks[p][ms],ok=m.lvl>=ms;
     return `<div class="ms"><span class="small">Mastery ${ms}${ok?'':' · locked'}</span><div class="choices">${MUT[p][ms].map(([id,n,d])=>
      `<button class="choice ${pk===id?'picked':pk?'lost':ok?'ready':''}" ${ok&&!pk?`data-a="pick" data-p="${p}" data-ms="${ms}" data-id="${id}"`:'disabled'}><b>${n}</b>${d}</button>`).join('')}</div></div>`;}).join('')}
-   ${Object.keys(S.picks[p]).length?`<button class="btn sm" style="margin-top:8px" data-a="resetPicks" data-p="${p}">Reset picks (free)</button>`:''}</div>`;}).join('');}
+   ${Object.keys(S.picks[p]).length?`<button class="btn sm" style="margin-top:8px" data-a="resetPicks" data-p="${p}">Reset picks (free)</button>`:''}
+   <p class="small">Pick 1 of 2 mutations at each milestone. Weapon mutations work while that weapon is equipped.</p></div>`;}
  else{
   const F=R.bagFilter||'all',SO=R.bagSort||'best',sc=new Map(S.inv.map(it=>[it.id,compare(it).score]));
   const order=new Map(S.inv.map((it,i)=>[it.id,i]));
   const inv=S.inv.filter(it=>F==='all'||it.kind===F).sort((a,b)=>
    SO==='new'?order.get(b.id)-order.get(a.id):SO==='rarity'?b.rar-a.rar||b.ilvl-a.ilvl:SO==='ilvl'?b.ilvl-a.ilvl||b.rar-a.rar
    :sc.get(b.id)-sc.get(a.id));
-  const ups=S.inv.filter(isUpgrade).length,two=twoHanded();
-  P.innerHTML=`<h3 class="sec">Equipped</h3>${['weapon','shield'].map(sl=>{const it=S.equip[sl],off=sl==='shield'&&two;
-   return `<div class="item" style="${off?'opacity:.45':''}"><div class="nm"><b style="color:${RAR[it.rar].c}">${itemName(it)}</b><span class="small">${itemStats(it)}${off?' · unused with a two-handed weapon':''}</span>${affLine(it)}</div></div>`;}).join('')}
-  <div class="ph" style="margin-top:14px"><h3 class="sec" style="margin:0">Bag ${S.inv.length}/${INV_CAP}</h3><span class="small">${ups?`${ups} upgrade${ups>1?'s':''}`:''}</span></div>
-  <div class="chips">${[['all','All'],['greatsword','Greatswords'],['blunt','Hammers'],['shield','Shields']].map(([k,n])=>
-   `<button class="btn sm ${F===k?'on':''}" data-a="bagFilter" data-k="${k}">${n} ${k==='all'?S.inv.length:S.inv.filter(x=>x.kind===k).length}</button>`).join('')}</div>
-  <div class="opts"><label class="small">Sort <select data-set="bagSort">${[['best','Upgrades first'],['new','Newest'],['rarity','Rarity'],['ilvl','Item level']].map(([k,n])=>`<option value="${k}" ${SO===k?'selected':''}>${n}</option>`).join('')}</select></label>
-   <label class="small">Auto-salvage <select data-set="autoSalv">${[['0','Off'],['1','Commons'],['2','Uncommon and below'],['3','Rare and below']].map(([k,n])=>`<option value="${k}" ${String(S.autoSalv)===k?'selected':''}>${n}</option>`).join('')}</select></label>
+  const ups=S.inv.filter(isUpgrade).length,two=twoHanded(),opt=(cur,list)=>list.map(([k,n])=>`<option value="${k}" ${String(cur)===k?'selected':''}>${n}</option>`).join('');
+  html=`<div class="eq">${['weapon','shield'].map(sl=>{const it=S.equip[sl],off=sl==='shield'&&two,a=Object.entries(it.aff||{}).map(([k,v])=>affText(k,v)).join(' · ');
+   return `<div style="${off?'opacity:.45':''}"><b style="color:${RAR[it.rar].c}">${itemName(it)}</b> <span class="small">${off?'unused with a two-handed weapon':itemStats(it)}</span>${a&&!off?` <span class="aff" style="display:inline">${a}</span>`:''}</div>`;}).join('')}</div>
+  <div class="bagctl">
+   <select data-set="bagFilter" aria-label="Filter">${opt(F,[['all',`All ${S.inv.length}/${INV_CAP}`],...[['greatsword','Greatswords'],['blunt','Hammers'],['shield','Shields']].map(([k,n])=>[k,`${n} ${S.inv.filter(x=>x.kind===k).length}`])])}</select>
+   <select data-set="bagSort" aria-label="Sort">${opt(SO,[['best','Upgrades first'],['new','Newest'],['rarity','Rarity'],['ilvl','Item level']])}</select>
+   <select data-set="autoSalv" aria-label="Auto-salvage">${opt(S.autoSalv,[['0','Auto-salvage off'],['1','Auto-salvage commons'],['2','Auto-salvage uncommon and below'],['3','Auto-salvage rare and below']])}</select>
    <button class="btn sm" data-a="salvCommon">Salvage commons</button></div>
+  <div class="scroll">${ups?`<p class="small" style="margin:0">${ups} upgrade${ups>1?'s':''} in your bag</p>`:''}
   ${inv.length?inv.map(it=>`<div class="item"><div class="nm"><b style="color:${RAR[it.rar].c}">${itemName(it)}${isUpgrade(it)?' <span class="upb">▲ Upgrade</span>':''}</b><span class="small">${itemStats(it)}</span>${affLine(it)}<span class="small">${delta(it)}</span></div>
    <button class="btn sm" data-a="equip" data-id="${it.id}">Equip</button><button class="btn sm" data-a="salv" data-id="${it.id}">${fmt(salvageVal(it))} g</button></div>`).join('')
-   :`<p class="small">${S.inv.length?'Nothing here with this filter.':'Your bag is empty. Gear drops from enemies on main stages; bosses drop more.'}</p>`}`;
+   :`<p class="small">${S.inv.length?'Nothing here with this filter.':'Your bag is empty. Gear drops from enemies on main stages; bosses drop more.'}</p>`}</div>`;
   R.newItems=0;}
+ P.innerHTML=html;R.panelKey=tab+'/'+sub;const sc=P.querySelector('.scroll');if(sc)sc.scrollTop=R.scrollPos[R.panelKey]||0;
  isDirty=false;}
 function updateHud(){const st=stats(),h=R.hero;
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';

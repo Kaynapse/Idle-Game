@@ -5,6 +5,17 @@
 const cv=document.getElementById('cv'),cx=cv.getContext('2d');
 function sizeCanvas(){const dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth||360;cv.width=w*dpr;cv.height=w*dpr;cx.setTransform(w*dpr/ARENA,0,0,w*dpr/ARENA,0,0);}
 const sizeObs=new ResizeObserver(sizeCanvas);sizeObs.observe(cv);
+// One-screen layout: the arena is the largest square that fits. Phone: width, or the height left after the other rows and a
+// panel of at least 34% of the screen. Wide screens (game left, panel right): the column height, or the width left beside the panel.
+const WIDE_MQ=matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)'),SIDE_W=460;
+function fitLayout(){const el=id=>document.getElementById(id),app=el('app'),game=el('game'),cs=getComputedStyle(app),px=v=>parseFloat(v)||0;
+ const innerH=app.clientHeight-px(cs.paddingTop)-px(cs.paddingBottom),innerW=app.clientWidth-px(cs.paddingLeft)-px(cs.paddingRight);
+ const g=px(getComputedStyle(game).rowGap),rows=el('toprow').offsetHeight+el('stagerow').offsetHeight+el('ctlrow').offsetHeight+3*g;
+ const wide=WIDE_MQ.matches;let size;
+ if(wide)size=Math.min(innerH-rows,innerW-SIDE_W-px(cs.columnGap));
+ else size=Math.min(innerW,innerH-rows-px(cs.rowGap)-el('tabs').offsetHeight-px(getComputedStyle(el('side')).rowGap)-innerHeight*0.34);
+ size=Math.max(160,Math.floor(size));el('frame').style.width=el('frame').style.height=size+'px';game.style.width=wide?size+'px':'';}
+addEventListener('resize',fitLayout);if(document.fonts)document.fonts.ready.then(fitLayout);
 function draw(){const c=cx,h=R.hero;
  c.fillStyle='#1b1e24';c.fillRect(0,0,ARENA,ARENA);
  c.strokeStyle='#ffffff0a';c.lineWidth=1;for(let g=30;g<ARENA;g+=30){c.beginPath();c.moveTo(g,0);c.lineTo(g,ARENA);c.moveTo(0,g);c.lineTo(ARENA,g);c.stroke();}

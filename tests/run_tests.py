@@ -270,6 +270,65 @@ async def test_boss_balance(browser):
     await page.context.close()
 
 
+LAYOUT_FILL = '''()=>{S.level=24;S.gold=5e4;S.best=33;setIdx(33);S.mastery.greatsword.lvl=12;S.mastery.shield.lvl=6;
+  for(let k=0;k<30;k++)S.inv.push(makeItem(['greatsword','blunt','shield'][k%3],20+k%10,k%4));S.inv.length=30;dirty();}'''
+RECT = '''sel=>{const b=document.querySelector(sel).getBoundingClientRect();return {l:b.left,t:b.top,r:b.right,b:b.bottom,w:b.width,h:b.height};}'''
+
+
+async def test_layout(browser):
+    for w, h in ((390, 844), (360, 800), (1280, 800)):
+        phone = w < 820
+        ctx = await browser.new_context(viewport={'width': w, 'height': h})
+        page = await ctx.new_page()
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        await page.goto(GAME)
+        await page.wait_for_timeout(500)
+        await page.evaluate(LAYOUT_FILL)
+        scrolls = []
+        for tab, subs in (('hero', ('stats', 'training')), ('mastery', ('greatsword', 'shield', 'blunt')), ('gear', (None,))):
+            await page.click(f'[data-tab={tab}]')
+            for sub in subs:
+                if sub:
+                    await page.click(f'.seg [data-k={sub}]')
+                await page.wait_for_timeout(150)
+                if await page.evaluate('document.documentElement.scrollHeight>innerHeight||document.body.scrollHeight>innerHeight'):
+                    scrolls.append(f'{tab}/{sub}')
+        arena = await page.evaluate(RECT, '#cv')
+        panel = await page.evaluate(RECT, '#panel')
+        visible = arena['l'] >= 0 and arena['t'] >= 0 and arena['r'] <= w + 0.5 and arena['b'] <= h + 0.5
+        check(f'layout {w}x{h}: the page never scrolls, on every tab and sub-tab', not scrolls and not errors, errors or scrolls)
+        if phone:
+            check(f'layout {w}x{h}: arena fully visible and >= 260px, panel >= 200px tall',
+                  visible and arena['w'] >= 260 and panel['h'] >= 200, (arena, panel))
+        else:
+            side = arena['r'] <= panel['l'] and arena['t'] < panel['b'] and panel['t'] < arena['b']
+            check(f'layout {w}x{h}: arena fully visible, arena and panel side by side', visible and side, (arena, panel))
+        await ctx.close()
+
+
+async def test_settings(browser):
+    page, errors = await open_game(browser, seed(save_v5(12, 6, NOW)))
+    await page.wait_for_timeout(600)
+    await page.click('[data-a=settings]')
+    shown = await page.is_visible('#settings.show')
+    text = await page.inner_text('#settings')
+    await page.click('#settings [data-a=save]')
+    await page.wait_for_timeout(300)
+    saved = 'Saved' in await page.inner_text('#toasts')
+    await page.click('#settings [data-a=wipe]')
+    await page.click('#settings [data-a=wipe]')
+    await page.wait_for_timeout(300)
+    st = await page.evaluate('({best:S.best,level:S.level,toast:document.getElementById("toasts").innerText})')
+    await page.click('[data-a=closeSettings]')
+    closed = not await page.is_visible('#settings.show')
+    ok = (shown and 'Prototype v' in text and saved and st['best'] == -1 and st['level'] == 1
+          and 'Save reset' in st['toast'] and closed)
+    check('settings: opens from the gear button; Save now and Reset save work', ok and not errors,
+          errors or (shown, text[:60], saved, st, closed))
+    await page.context.close()
+
+
 async def test_v5_save_unchanged(browser):
     save = save_v5(15, 7, NOW, gold=1234)
     page, errors = await open_game(browser, seed(save))
@@ -315,7 +374,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
-                     test_boss_timer, test_boss_bar, test_enemy_roles, test_spawn_patterns, test_boss_balance,
+                     test_boss_timer, test_boss_bar, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
                      test_v5_save_unchanged, test_cloud_save):
             try:
                 await test(browser)
