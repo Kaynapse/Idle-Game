@@ -1,0 +1,43 @@
+# CLAUDE.md
+
+Rules for working on this repo. Read README.md for the file layout.
+
+## The game
+
+A tap-free idle RPG. The hero fights on his own in a box arena; the player never taps to attack. Design goals, in priority order:
+1. Every build is viable: no single "correct" weapon, mutation or stat path.
+2. Progression differs per player (mastery grows from how you fight, mutation picks, gear rolls).
+3. Active play and offline play are both worth it.
+
+Current state: Warrior-only prototype. Classes, dungeons and prestige come later (see the roadmap, kept outside this repo).
+
+## Tech rules
+
+- Plain JavaScript, HTML and CSS. No framework, no bundler, no npm dependencies, no build step. Ask before adding any.
+- Classic `<script>` files sharing one global scope, loaded in the order listed in `index.html`. A new file goes into that list in the right place. No ES modules (they would break opening `index.html` directly).
+- Each JS file starts with a one-line comment saying what it holds, then `'use strict';`.
+- Mobile first: one portrait column, max 480px wide, touch targets at least 44px tall.
+- Content is data first: new mutations, extra stats, enemy types and similar go into `js/config.js` as entries, not as new engine code, wherever possible. All tuning numbers live in `config.js`.
+- All storage goes through `js/save.js`. Nothing else touches `localStorage` or the cloud.
+- Changing the save format needs a migration in `withDefaults()` in `js/state.js`, and a bump of `v` in `newState()`. Existing players must never lose progress.
+- Offline progress is computed from timestamps, never from a running timer.
+- Cloud save uses the `claude` runtime object, which exists only when the game runs as a published Claude artifact. The code must keep working without it (device-only save).
+- Avoid bloat: no speculative abstractions, no code for features that aren't in the current patch.
+
+## Versions and commits
+
+- Fixes, tuning and small additions bump the last digit (v0.4.0 → v0.4.1). A new major system bumps the middle digit (v0.4.x → v0.5). v1.0 is the first release-ready build.
+- A digit never rolls over on its own: after .9 add another digit (v0.4.9 → v0.4.9.1) until Martin decides on the next increment.
+- Small patches. One patch = one commit = one tag (`git tag v0.4.0`). Don't bundle unrelated changes.
+- Commit message: first line `vX.Y.Z: short summary`, then a few lines in plain words on what changed for the player.
+- Update the version in the footer of `index.html` ("Prototype vX.Y.Z") and in README.md ("Current build") in the same commit.
+- Push commits and tags: `git push && git push --tags`.
+
+## Before committing
+
+- Open `index.html` in a browser (or a headless browser) and check: the game boots, the hero fights, no console errors, the Hero / Mastery / Gear tabs render, and an existing save from the previous version still loads.
+- For balance changes, run `python tools/balance_sim.py` (or a tuned copy) and check pacing before and after.
+
+## What stays outside this repo
+
+The changelog, roadmap, design doc, Game Data Reference and player research live in Claude Docs (links in README.md). Publishing the build to the play-test link is done from Claude chat. Don't create copies of those docs here unless asked.
