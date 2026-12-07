@@ -4,7 +4,8 @@
 // ================= CONFIG (all tuning numbers live here) =================
 const SAVE_KEY='idleRpg_v0', ARENA=360, HERO_R=11;
 const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20, INV_CAP=30;
-const OFFLINE_CAP_S=8*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
+const OFFLINE_CAP_S=24*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
+const BOSS_TIME_S=60;// a boss not beaten within this many seconds of game time counts as a fall
 const DROP_CHANCE=0.03, PACK_EVERY=3.5, PACK_MIN=2, PACK_MAX=4, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
 // Two-handed weapons have no Shield tree, so their path gets twice the milestones (6 picks, like weapon + shield).
 const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;

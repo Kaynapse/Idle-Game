@@ -4,6 +4,12 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.0 (2026-12-07)
+
+- **Design:** Offline progress now counts up to 24 hours away (was 8). Efficiency (65%) and the kill-rate cap are unchanged.
+- **Build:** Boss timer: every boss fight lasts at most 60s of game time. If the boss survives, it counts as a fall: a boss you've never beaten sends you back one stage into Farming, a boss you've beaten restarts.
+- **Build:** On boss stages, a big red boss HP bar sits across the top of the arena with the time left under it (red and pulsing under 10s). The blue stage bar is hidden on boss stages.
+
 ## v0.3.9.1 (2026-12-07)
 
 - **Code:** No gameplay change. The game is split into separate files (page, styles, and 10 scripts: config, save, state, combat, progression, render, ui, help, input, main) and lives on GitHub, tagged v0.3.9 and v0.3.9.1. Browser tests added (`tests/run_tests.py`). Saves are unaffected.

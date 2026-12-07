@@ -18,10 +18,12 @@
   </div>
   <div class="stage">
     <h1 id="stagelbl">Stage 1-1</h1>
-    <div class="bar st"><i id="stbar"></i></div>
+    <div class="bar st" id="stwrap"><i id="stbar"></i></div>
     <span id="sttxt" style="font-size:12px;color:var(--dim);white-space:nowrap">0/15</span>
   </div>
-  <div class="frame"><canvas id="cv" width="360" height="360"></canvas></div>
+  <div class="frame"><canvas id="cv" width="360" height="360"></canvas>
+    <div class="bossui" id="bossui" hidden><div class="bossbar"><i id="bossbar"></i><span class="hpnum" id="bosshp">HP</span></div><div class="bosstime" id="bosstime">1:00</div></div>
+  </div>
   <div class="ctl">
     <button class="btn" id="prev" aria-label="Previous stage">◀</button>
     <div class="hpwrap"><div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><span class="hpnum" id="hptxt">HP</span></div></div>
@@ -35,7 +37,7 @@
     <button class="tab" data-tab="gear">Gear<span class="badge" id="gbadge" hidden></span></button>
   </div>
   <div class="panel" id="panel"></div>
-  <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap"><span class="small">Prototype v0.3.9.1 · Warrior only · <span id="sync">Connecting save…</span></span><button class="btn sm" data-a="save">Save now</button></div>
+  <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap"><span class="small">Prototype v0.4.0 · Warrior only · <span id="sync">Connecting save…</span></span><button class="btn sm" data-a="save">Save now</button></div>
 </div>
 <div class="toasts" id="toasts"></div>
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>

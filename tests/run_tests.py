@@ -5,7 +5,7 @@
 Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m playwright install chromium
 Exits with code 1 if any test fails. Takes about a minute.
 """
-import asyncio, json, sys, time
+import asyncio, json, re, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -101,6 +101,71 @@ async def test_offline(browser):
     await page.context.close()
 
 
+async def test_offline_cap(browser):
+    # 30h away: only 24h counts. The hero easily out-kills stage 1-5, so kills sit at the kill-rate cap: 0.15/s * 24h.
+    page, errors = await open_game(browser, seed(save_v5(4, 3, NOW - 30 * 3600 * 1000)))
+    await page.wait_for_timeout(1500)
+    modal = await page.inner_text('#mcard') if await page.is_visible('#modal.show') else ''
+    kills24, kills30, cap = await page.evaluate(
+        '[fmt(Math.floor(OFFLINE_MAX_KPS*24*3600)),fmt(Math.floor(OFFLINE_MAX_KPS*30*3600)),OFFLINE_CAP_S]')
+    ok = (cap == 24 * 3600 and '24h 0m away' in modal and '24h cap reached' in modal
+          and kills24 in modal and kills30 not in modal)
+    check('offline: 30h away gives exactly 24h of progress, modal shows the 24h cap', ok and not errors,
+          errors or f'modal={modal[:120]!r} expected kills {kills24}')
+    await page.click('[data-a=closeModal]')
+    hero = await page.inner_text('#panel')
+    check('offline: Hero tab shows the 24h cap', '24h cap' in hero, hero[-200:])
+    await page.context.close()
+
+
+# Weak, unkillable hero: the boss can never die and neither can he, so only the timer can end the fight.
+BOSS_SETUP = 'S.equip.weapon.val=1e-6;R.hero.immune=1e9;'
+STEP = '(s)=>{for(let k=0;k<s*20;k++)update(0.05);}'
+
+
+async def boss_case(browser, best):
+    save = save_v5(best, 3, NOW)
+    save.update(stage=10, autoPush=True)
+    page, errors = await open_game(browser, seed(save))
+    await page.wait_for_timeout(800)
+    r = await page.evaluate(f'''()=>{{const step={STEP};{BOSS_SETUP}resetStage();R.hero.immune=1e9;
+      step(59);const at59={{stage:S.stage,t:R.bossT}};
+      step(2);const boss=R.enemies.find(e=>e.boss);
+      return {{at59,stage:S.chapter+'-'+S.stage,push:S.autoPush,t:R.bossT,
+        bossFull:!boss||boss.hp===boss.max,toast:document.getElementById('toasts').innerText}};}}''')
+    await page.context.close()
+    return r, errors
+
+
+async def test_boss_timer(browser):
+    r, err = await boss_case(browser, 8)  # boss 1-10 never cleared
+    ok = (r['at59']['stage'] == 10 and r['stage'] == '1-9' and r['push'] is False
+          and "Time's up! The chapter 1 boss survived." in r['toast'])
+    check('boss timer: never-cleared boss sends you back one stage in Farming', ok and not err, err or r)
+    r, err = await boss_case(browser, 9)  # boss 1-10 already cleared
+    ok = (r['at59']['stage'] == 10 and r['stage'] == '1-10' and r['push'] is True and r['t'] > 55
+          and r['bossFull'] and "Time's up!" in r['toast'])
+    check('boss timer: already-cleared boss restarts the stage', ok and not err, err or r)
+
+
+async def test_boss_bar(browser):
+    save = save_v5(9, 3, NOW)
+    save.update(stage=10, autoPush=False)
+    page, errors = await open_game(browser, seed(save))
+    await page.wait_for_timeout(1000)
+    vis = lambda s: page.is_visible(s)
+    shown = await vis('#bossui') and not await vis('#stwrap') and not await vis('#sttxt')
+    t = await page.inner_text('#bosstime')
+    hp = await page.inner_text('#bosshp')
+    check('boss bar: visible with timer on a boss stage, stage bar hidden',
+          shown and re.fullmatch(r'\d:\d\d', t) and 'HP' in hp and not errors, errors or (shown, t, hp))
+    await page.evaluate('setIdx(0)')
+    await page.wait_for_timeout(300)
+    hidden = not await vis('#bossui') and await vis('#stwrap') and await vis('#sttxt')
+    check('boss bar: hidden on a normal stage', hidden and not errors, errors or hidden)
+    await page.context.close()
+
+
 CLOUD_MOCK = ("window.__sets=[];window.claude={use:async n=>n==='user'?{id:async()=>'u1'}:n==='db'?"
               "{doc:p=>({get:async()=>({exists:true,data:()=>window.__cloud}),set:async d=>{window.__sets.push(d)}})}:null};")
 
@@ -134,7 +199,8 @@ async def test_cloud_save(browser):
 async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
-        for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_cloud_save):
+        for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
+                     test_boss_timer, test_boss_bar, test_cloud_save):
             try:
                 await test(browser)
             except Exception as e:

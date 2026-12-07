@@ -4,7 +4,7 @@
 // ================= RUNTIME (not saved) =================
 const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:180,y:180,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0},
  enemies:[],fx:[],kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
-function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.bossSpawned=false;R.hero.target=null;R.hero.x=R.hero.y=ARENA/2;
+function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=R.hero.y=ARENA/2;
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
 
@@ -83,7 +83,9 @@ function damageHero(e){const h=R.hero,st=stats();
 
 function update(dt){const h=R.hero,st=stats();
  R.spawnT-=dt;
- if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;}
+ if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;R.bossT=BOSS_TIME_S;}
+ // Boss timer runs on game time; when it hits 0 with the boss alive the attempt fails like a death.
+ else if(R.bossSpawned&&!R.clear&&R.enemies.some(e=>e.boss&&!e.dead)&&(R.bossT-=dt)<=0){R.bossT=0;R.timeUp=true;}
  if(!R.enemies.length&&R.spawnT>0.8)R.spawnT=0.8;// arena empty: next pack comes quickly
  const cap=5+Math.min(S.chapter,5)-R.enemies.length;if(R.spawnT<=0&&cap>0){spawnPack(cap);R.spawnT=PACK_EVERY*(0.8+Math.random()*0.4);}
  h.hp=Math.min(st.hp,h.hp+st.hp*st.regen*dt);
@@ -116,9 +118,11 @@ function update(dt){const h=R.hero,st=stats();
  for(const e of L){e.x=Math.max(e.r,Math.min(ARENA-e.r,e.x));e.y=Math.max(e.r,Math.min(ARENA-e.r,e.y));}
  R.enemies=L.filter(e=>!e.dead);
  for(const f of R.fx){f.life-=dt;if(f.k==='t')f.y-=28*dt;}R.fx=R.fx.filter(f=>f.life>0);
- if(R.death){R.death=false;R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
-  if(i>S.best){const back=Math.max(0,i-1);toast(`You fell at ${lbl(i)}. Back to ${lbl(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}
-  else{toast(`You fell at ${lbl(i)}. Restarting the stage.`);resetStage();}// already-cleared stage: no step back
+ // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.
+ if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;R.death=R.timeUp=R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
+  if(up)toast(`Time's up! The chapter ${S.chapter} boss survived.`);
+  if(i>S.best){const back=Math.max(0,i-1);if(!up)toast(`You fell at ${lbl(i)}. Back to ${lbl(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}
+  else{if(!up)toast(`You fell at ${lbl(i)}. Restarting the stage.`);resetStage();}// already-cleared stage: no step back
   dirty();}
  else if(R.clear){R.clear=false;const i=stageIdx();S.best=Math.max(S.best,i);
   if(isBoss())toast(`Boss of chapter ${S.chapter} defeated!`);

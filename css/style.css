@@ -26,6 +26,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stage{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .stage h1{font-size:17px;white-space:nowrap}
 .frame{border:3px solid var(--iron);border-radius:10px;box-shadow:0 0 0 1px #000,0 8px 24px #0008;overflow:hidden;background:#000}
+.frame{position:relative}
+.bossui{position:absolute;top:8px;left:8px;right:8px;pointer-events:none}.bossui[hidden],#stwrap[hidden],#sttxt[hidden]{display:none}
+.bossbar{position:relative;height:22px;background:#000b;border:1px solid #000;border-radius:6px;overflow:hidden;box-shadow:0 2px 6px #0008}
+.bossbar>i{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(#e0574c,#a8372e)}
+.bosstime{text-align:center;margin-top:3px;font-size:14px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;font-variant-numeric:tabular-nums}
+.bosstime.urgent{color:#ff5a4e;animation:timePulse .6s ease-in-out infinite alternate}@keyframes timePulse{to{transform:scale(1.18)}}
 canvas{display:block;width:100%;aspect-ratio:1/1;touch-action:manipulation}
 .ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
 .btn{min-height:44px;padding:0 14px;background:var(--iron);border:1px solid var(--line);border-radius:8px}

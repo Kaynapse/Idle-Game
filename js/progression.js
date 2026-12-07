@@ -24,7 +24,7 @@ function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
  for(let k=0;k<n;k++){const it=makeItem(['greatsword','blunt','shield'][Math.random()*3|0],i,rollRarity(false));if(giveItem(it))found++;else salv++;}
  R.quiet=false;const h=Math.floor(sec/3600),mn=Math.floor(sec%3600/60);
  const ml=Object.keys(PATHS).filter(p=>S.mastery[p].lvl>m0[p]).map(p=>`<div class="row"><span class="k">${PATHS[p].n} mastery</span><span class="v">${m0[p]} → ${S.mastery[p].lvl}</span></div>`).join('');
- showModal(`<h2>While you were away</h2><p class="small">${h}h ${mn}m away · farmed stage ${Math.floor(i/10)+1}-${i%10+1} at ${OFFLINE_EFF*100}% efficiency${sec>=OFFLINE_CAP_S?' (8h cap reached)':''}</p>
+ showModal(`<h2>While you were away</h2><p class="small">${h}h ${mn}m away · farmed stage ${Math.floor(i/10)+1}-${i%10+1} at ${OFFLINE_EFF*100}% efficiency${sec>=OFFLINE_CAP_S?` (${OFFLINE_CAP_S/3600}h cap reached)`:''}</p>
   <div class="row"><span class="k">Enemies defeated</span><span class="v">${fmt(kills)}</span></div>
   <div class="row"><span class="k">Gold</span><span class="v">+${fmt(g)}</span></div>
   <div class="row"><span class="k">Player level</span><span class="v">${lv0} → ${S.level}</span></div>${ml}

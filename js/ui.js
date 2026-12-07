@@ -32,7 +32,7 @@ function renderPanel(){const P=$('panel'),st=stats();
    ${mx?'<span class="v">Max</span>':`<button class="btn sm" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join('')}
   <h3 class="sec">Progress</h3>
   <div class="row"><span class="k">Best stage cleared</span><span class="v">${S.best<0?'None':`${Math.floor(S.best/10)+1}-${S.best%10+1}`}</span></div>
-  <div class="row"><span class="k">Offline farming</span><span class="v">Best stage · ${OFFLINE_EFF*100}% · 8h cap</span></div>
+  <div class="row"><span class="k">Offline farming</span><span class="v">Best stage · ${OFFLINE_EFF*100}% · ${OFFLINE_CAP_S/3600}h cap</span></div>
   <div class="row"><span class="small">Wipe all progress and start over.</span><button class="btn sm" data-a="wipe">Reset save</button></div>`;}
  else if(tab==='mastery'){
   P.innerHTML=`<p class="small" style="margin-top:0">Each path levels from how you fight. At each milestone pick 1 of 2 mutations (Greatsword has 6 milestones, other paths 3). Weapon mutations work while that weapon is equipped. Resetting picks is free.</p>`+
@@ -66,8 +66,11 @@ function renderPanel(){const P=$('panel'),st=stats();
 function updateHud(){const st=stats(),h=R.hero;
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  $('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${isBoss()?(stageIdx()>S.best?' · Boss':` · Boss loot ${Math.max(0,BOSS_DAILY-bossUsed(stageIdx()))}/${BOSS_DAILY}`):''}`;
- const boss=R.enemies.find(e=>e.boss);
- if(isBoss()){$('stbar').style.width=(boss?boss.hp/boss.max*100:100)+'%';$('sttxt').textContent=boss?fmt(boss.hp)+' HP':'';}
+ // Boss stages: big boss HP bar + timer over the arena instead of the stage bar
+ const bs=isBoss();$('bossui').hidden=!bs;$('stwrap').hidden=bs;$('sttxt').hidden=bs;
+ if(bs){const boss=R.enemies.find(e=>e.boss),hp=boss?Math.max(0,boss.hp):0,t=Math.ceil(R.bossT);
+  $('bossbar').style.width=(boss?hp/boss.max*100:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)} HP`:'';
+  $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',R.bossT<10);}
  else{$('stbar').style.width=(R.kills/KILLS_PER_STAGE*100)+'%';$('sttxt').textContent=`${R.kills}/${KILLS_PER_STAGE}`;}
  $('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
  $('push').classList.toggle('on',S.autoPush);$('push').textContent=S.autoPush?'Auto-push':'Farming';

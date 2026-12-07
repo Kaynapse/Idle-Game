@@ -7,6 +7,7 @@ const HELP_HTML=`<h2>How it works</h2>
 <li><b>Auto-push</b> moves on after each clear. <b>Farming</b> repeats the stage. Use ◀ ▶ to pick any stage you've reached.</li>
 <li>Each new chapter is a big step up. If you hit a wall, farm for gear and training, then push again.</li>
 <li>Die on a new stage: you go back one stage and start farming. Die on a stage you've cleared: it restarts.</li>
+<li>Bosses must be beaten within ${BOSS_TIME_S}s; running out of time counts as a fall.</li>
 <li>Bosses give full loot on the first kill and ${BOSS_DAILY} more times each per day.</li></ul></details>
 <details><summary>Gear</summary><ul><li><b>Item level</b> is the stage an item dropped on. Higher item level means stronger base stats.</li>
 <li><b>Rarity</b> boosts base stats and adds extra stats: Uncommon 1, Rare 2, Epic 3. Extra stats never weaken as you progress.</li>
@@ -17,7 +18,7 @@ const HELP_HTML=`<h2>How it works</h2>
 <details><summary>Mastery and mutations</summary><ul><li>Each weapon path levels up as you fight with it. Shield mastery grows by blocking (one-handed weapons only).</li>
 <li>At certain mastery levels you pick 1 of 2 mutations. Weapon mutations work while that weapon is equipped.</li>
 <li>Resetting your picks is free for now.</li></ul></details>
-<details><summary>While you're away</summary><p>Your hero keeps farming your best cleared stage at reduced speed, for up to 8 hours. You'll get a summary when you return.</p></details>
+<details><summary>While you're away</summary><p>Your hero keeps farming your best cleared stage at reduced speed, for up to ${OFFLINE_CAP_S/3600} hours. You'll get a summary when you return.</p></details>
 <details><summary>Saving</summary><p>The game saves automatically, and syncs to your Claude account when cloud save is on. Use <b>Save now</b> before switching devices.</p></details>
 <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Close</button>`;
 
