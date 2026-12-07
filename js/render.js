@@ -10,6 +10,11 @@ function draw(){const c=cx,h=R.hero;
  c.strokeStyle='#ffffff0a';c.lineWidth=1;for(let g=30;g<ARENA;g+=30){c.beginPath();c.moveTo(g,0);c.lineTo(g,ARENA);c.moveTo(0,g);c.lineTo(ARENA,g);c.stroke();}
  const grd=c.createRadialGradient(180,180,40,180,180,260);grd.addColorStop(0,'#d8b25a10');grd.addColorStop(1,'#00000070');c.fillStyle=grd;c.fillRect(0,0,ARENA,ARENA);
  for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
+ // Warning markers for a ring/burst about to appear: faint red on the ground, under the enemies
+ if(R.pending){const P=R.pending,sp=P.spots,k=1-P.t/SPAWN_PATTERNS[P.key].warn;c.globalAlpha=0.25+0.35*k;c.strokeStyle='#e0574c';c.fillStyle='#e0574c22';c.lineWidth=2;
+  if(P.key==='burst'){const mx=sp.reduce((a,s)=>a+s.x,0)/sp.length,my=sp.reduce((a,s)=>a+s.y,0)/sp.length;c.beginPath();c.arc(mx,my,38,0,7);c.fill();c.stroke();}
+  else for(const s of sp){c.beginPath();c.arc(s.x,s.y,ENEMY_ROLES[s.role].r+3,0,7);c.fill();c.stroke();}
+  c.globalAlpha=1;}
  for(const e of R.enemies){
   c.fillStyle='#0006';c.beginPath();c.ellipse(e.x,e.y+e.r*0.8,e.r,e.r*0.4,0,0,7);c.fill();
   const ro=roleOf(e),ea=Math.atan2(h.y-e.y,h.x-e.x);

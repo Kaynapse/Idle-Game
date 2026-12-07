@@ -50,6 +50,15 @@ const ENEMY_ROLES={
  rusher: {hp:0.75,dmg:0.7, spd:[70,80],atk:0.8,r:7, pack:[2,3],prog:1,  slot:1,  loot:0.8, drop:0.8,from:10,w:25,fill:'#d9532b',line:'#000',   lw:1.5,speedLines:true},
  brute:  {hp:3,   dmg:2,   spd:[20,24],atk:1.8,r:14,pack:[1,1],prog:2,  slot:1,  loot:2.5, drop:2,  from:20,w:10,fill:'#4a4038',line:'#120d09',lw:3.5,noKnock:true,stunMul:0.5},
  swarmer:{hp:0.4, dmg:0.35,spd:[44,52],atk:1.0,r:6, pack:[5,8],prog:0.5,slot:0.5,loot:0.35,drop:0.3,from:30,w:15,fill:'#8fae3a',line:'#000',   lw:1.2}};
+// Spawn patterns: how a wave arrives. w = weight among unlocked patterns, from = first stage index, wait = multiplier on the time
+// to the next wave (big waves buy a longer pause, so enemies and stage progress per minute stay level), warn = seconds of red ground
+// markers before the enemies appear. Boss stages use packs only. A wave that doesn't fit the free arena cap becomes a normal pack.
+const SPAWN_PATTERNS={
+ pack:  {w:60,from:0, wait:1},
+ pincer:{w:20,from:4, wait:2},// two packs from opposite edges at once
+ ring:  {w:12,from:10,wait:2.5,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:140},// evenly around the hero
+ burst: {w:8, from:20,wait:2,  warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// big swarm from a corner (alt until swarmers unlock)
+const EMPTY_WAVE_S=0.8;// arena empty: the next wave comes after this many seconds × the last pattern's wait
 // Scaling formulas
 // Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
 const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);

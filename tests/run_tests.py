@@ -172,7 +172,7 @@ async def test_enemy_roles(browser):
     # Which roles can roll at each stage index (400 rolls each); also spawn real packs and check each is one role.
     seen = await page.evaluate('''()=>{const out={};for(const i of [5,9,10,19,20,29,30,45]){setIdx(i);const s=new Set();
         for(let k=0;k<400;k++)s.add(pickRole());out[i]=[...s].sort().join(',');}
-      setIdx(30);let mixed=0;for(let k=0;k<100;k++){R.enemies=[];spawnPack(20);if(new Set(R.enemies.map(e=>e.role)).size!==1)mixed++;}
+      setIdx(30);let mixed=0;for(let k=0;k<100;k++){if(new Set(rollPack().map(s=>s.role)).size!==1)mixed++;}
       out.mixed=mixed;return out;}''')
     exp = {'5': 'grunt', '9': 'grunt', '10': 'grunt,rusher', '19': 'grunt,rusher', '20': 'brute,grunt,rusher',
            '29': 'brute,grunt,rusher', '30': 'brute,grunt,rusher,swarmer', '45': 'brute,grunt,rusher,swarmer'}
@@ -196,6 +196,52 @@ async def test_enemy_roles(browser):
     print('     HP / gold per progress point by first stage index:', avg)
     check('roles: HP and gold per progress point stay within +/-10% of grunts',
           all(0.9 <= v <= 1.1 for pair in avg.values() for v in pair), avg)
+    await page.context.close()
+
+
+async def test_spawn_patterns(browser):
+    page, errors = await open_game(browser)
+    await page.wait_for_timeout(500)
+    seen = await page.evaluate('''()=>{const out={};for(const i of [3,4,8,10,18,20,45]){setIdx(i);const s=new Set();
+        for(let k=0;k<400;k++)s.add(pickWeighted(SPAWN_PATTERNS));out[i]=[...s].sort().join(',');}return out;}''')
+    exp = {'3': 'pack', '4': 'pack,pincer', '8': 'pack,pincer', '10': 'pack,pincer,ring', '18': 'pack,pincer,ring',
+           '20': 'burst,pack,pincer,ring', '45': 'burst,pack,pincer,ring'}
+    check('patterns: none appear before their first stage', all(seen[k] == v for k, v in exp.items()) and not errors,
+          errors or seen)
+    ring = await page.evaluate('''()=>{setIdx(10);R.hero.x=R.hero.y=180;const sp=rollWave('ring'),n=sp.length;
+        const d=sp.map(s=>Math.hypot(s.x-180,s.y-180)),gaps=sp.map((s,k)=>((sp[(k+1)%n].a-s.a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI));
+        const even=n>=6&&n<=8&&d.every(x=>Math.abs(x-140)<0.01)&&gaps.every(g=>Math.abs(g-2*Math.PI/n)<1e-6)
+          &&new Set(sp.map(s=>s.role)).size===1&&['grunt','rusher'].includes(sp[0].role);
+        let inside=true;for(const [x,y] of [[15,15],[345,20],[180,345],[12,200]]){R.hero.x=x;R.hero.y=y;
+          for(const key of ['ring','burst','pincer','pack'])for(const s of rollWave(key)){const r=ENEMY_ROLES[s.role].r;
+            if(s.x<r||s.y<r||s.x>ARENA-r||s.y>ARENA-r)if(key==='ring'||key==='burst')inside=false;}}
+        return {even,inside};}''')
+    check('patterns: ring spawns evenly around the hero, ring/burst always inside the arena',
+          ring['even'] and ring['inside'] and not errors, errors or ring)
+    # 10 min of game time on 4-5 with a hero that can't kill or die: the arena fills up, so the cap is really tested.
+    cap = await page.evaluate('''()=>{S.autoPush=false;setIdx(34);S.equip.weapon.val=1e-9;const lim=5+Math.min(S.chapter,5);
+        let worst=0;const used={};for(let k=0;k<12000;k++){R.hero.immune=1e9;update(0.05);
+          const s=R.enemies.reduce((a,e)=>a+(e.boss?1:roleOf(e).slot),0)+(R.pending?slotsOf(R.pending.spots):0);
+          worst=Math.max(worst,s);if(R.lastWave)used[R.lastWave]=(used[R.lastWave]||0)+1;R.lastWave=null;}
+        // and with an instant-kill hero, so the big patterns fire often
+        for(let k=0;k<12000;k++){update(0.05);const s=R.enemies.reduce((a,e)=>a+roleOf(e).slot,0);worst=Math.max(worst,s);
+          if(R.lastWave)used[R.lastWave]=(used[R.lastWave]||0)+1;R.lastWave=null;for(const e of R.enemies)e.dead=true;R.enemies=[];}
+        return {worst,lim,used};}''')
+    check('patterns: the arena cap is never exceeded', cap['worst'] <= cap['lim'] and len(cap['used']) == 4 and not errors,
+          errors or cap)
+    boss = await page.evaluate('''()=>{S.autoPush=false;setIdx(29);S.equip.weapon.val=1e-9;const used=new Set();
+        for(let k=0;k<6000;k++){R.hero.immune=1e9;R.bossT=1e9;update(0.05);if(R.lastWave)used.add(R.lastWave);R.lastWave=null;
+          for(const e of R.enemies)if(!e.boss)e.dead=true;R.enemies=R.enemies.filter(e=>!e.dead);}
+        return {stage:S.stage,used:[...used]};}''')
+    check('patterns: boss stages only use packs', boss['stage'] == 10 and boss['used'] == ['pack'] and not errors,
+          errors or boss)
+    warn = await page.evaluate('''()=>{const out={};const W=Object.fromEntries(Object.entries(SPAWN_PATTERNS).map(([k,p])=>[k,p.w]));
+        for(const key of ['ring','burst']){for(const k in SPAWN_PATTERNS)SPAWN_PATTERNS[k].w=k===key?1:0;
+          setIdx(34);R.enemies=[];R.spawnT=0;update(0.05);const marked=!!R.pending&&R.pending.key===key&&R.enemies.length===0;draw();
+          let t=0;while(!R.enemies.length&&t<3){update(0.05);t+=0.05;}out[key]={marked,t:+t.toFixed(2),n:R.enemies.length};}
+        for(const k in W)SPAWN_PATTERNS[k].w=W[k];return out;}''')
+    ok = all(w['marked'] and 0.5 <= w['t'] <= 0.7 and w['n'] > 0 for w in warn.values())
+    check('patterns: ring/burst show markers first, enemies appear ~0.6s later', ok and not errors, errors or warn)
     await page.context.close()
 
 
@@ -244,7 +290,8 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
-                     test_boss_timer, test_boss_bar, test_enemy_roles, test_v5_save_unchanged, test_cloud_save):
+                     test_boss_timer, test_boss_bar, test_enemy_roles, test_spawn_patterns,
+                     test_v5_save_unchanged, test_cloud_save):
             try:
                 await test(browser)
             except Exception as e:
