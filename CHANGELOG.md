@@ -4,6 +4,11 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.3 (2026-12-07)
+
+- **Tuning:** Boss fights last longer and the timer matters: boss HP ×38 of a normal enemy (was ×14), boss hit ×1 (was ×3), boss attacks every 2s (was 1.2s). Enemy damage grows slower (×1.08 per stage, ×1.42 per chapter; was ×1.09 and ×1.5), enemy HP grows a little faster (×1.11 per stage, was ×1.10). Hero max HP +5% per player level (was +3%).
+- **Build:** Boss stages have at most 3 other enemies next to the boss. Waves overlap: the next one comes quickly once 2 or fewer enemies are left, so the arena no longer empties between waves. Boss numbers now live in one table in the game's settings.
+
 ## v0.4.2 (2026-12-07)
 
 - **Build:** Spawn patterns. Besides the usual pack, waves can now be a pincer (two packs from opposite edges, from 1-5), a ring of 6–8 grunts or rushers around the hero (from 2-1) or a burst of 10–14 swarmers from a corner (from 3-1; rushers until swarmers unlock). Rings and bursts are announced by faint red ground markers 0.6s before they appear. Boss stages keep normal packs.

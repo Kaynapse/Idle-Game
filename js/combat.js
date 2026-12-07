@@ -33,13 +33,14 @@ function rollWave(key){const P=SPAWN_PATTERNS[key],h=R.hero;
 function spawnWave(capLeft){let key=isBoss()?'pack':pickWeighted(SPAWN_PATTERNS),spots=rollWave(key);
  if(key!=='pack'&&slotsOf(spots)>capLeft+1e-9){key='pack';spots=rollPack();}// doesn't fit: normal pack instead
  if(key==='pack'){let room=capLeft;spots=spots.filter(s=>(room-=ENEMY_ROLES[s.role].slot)>=-1e-9);}// a pack shrinks to fit, as before
+ if(isBoss())spots=spots.slice(0,Math.max(0,BOSS.adds-R.enemies.filter(e=>!e.boss).length));// boss fights: at most BOSS.adds others
  const P=SPAWN_PATTERNS[key];R.waveWait=P.wait;R.spawnT=PACK_EVERY*(0.8+Math.random()*0.4)*P.wait;R.lastWave=key;
  if(P.warn)R.pending={t:P.warn,key,spots};// red markers first, enemies after the warning
  else spots.forEach(placeSpot);}
 const placeSpot=s=>spawnEnemy(false,s.x,s.y,s.role);
 function spawnEnemy(boss,sx,sy,role='grunt'){const i=stageIdx(),[ex,ey]=edgePoint(),x=sx??ex,y=sy??ey,ro=ENEMY_ROLES[role];
- const hp=enemyHp(i)*(boss?14:ro.hp)*(0.9+Math.random()*0.2);
- R.enemies.push({x,y,r:boss?20:ro.r,hp,max:hp,dmg:enemyDmg(i)*(boss?3:ro.dmg),spd:boss?28:ro.spd[0]+Math.random()*(ro.spd[1]-ro.spd[0]),boss,role,
+ const hp=enemyHp(i)*(boss?BOSS.hp:ro.hp)*(0.9+Math.random()*0.2);
+ R.enemies.push({x,y,r:boss?BOSS.r:ro.r,hp,max:hp,dmg:enemyDmg(i)*(boss?BOSS.dmg:ro.dmg),spd:boss?BOSS.spd:ro.spd[0]+Math.random()*(ro.spd[1]-ro.spd[0]),boss,role,
   atkCd:1,stun:0,sunder:0,bleed:0,bleedT:0,vx:0,vy:0,hue:boss?285:Math.random()*30,dead:false});}
 // All enemy stuns go through here so role resistance (stunMul) applies everywhere.
 function stunEnemy(e,s){e.stun=Math.max(e.stun,s*(e.boss?1:roleOf(e).stunMul??1));}
@@ -84,7 +85,7 @@ function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.w
  if(act('greatsword','cleave'))for(const e of R.enemies)if(e!==t&&!e.dead&&Math.hypot(e.x-tx,e.y-ty)<CLEAVE_R)hit(e,dmg*0.5,{});
  if(act('greatsword','whirl')&&h.attacks%10===0)aoe(h.x,h.y,90,st.dmg*1.5,{});}
 function kill(e,o){e.dead=true;const i=stageIdx(),st=stats(),ro=roleOf(e);
- S.gold+=goldFor(i)*(e.boss?15:ro.loot)*st.goldM;addXp(xpFor(i)*(e.boss?10:ro.loot)*st.xpM);
+ S.gold+=goldFor(i)*(e.boss?BOSS.gold:ro.loot)*st.goldM;addXp(xpFor(i)*(e.boss?BOSS.xp:ro.loot)*st.xpM);
  if(e.boss){const first=i>S.best,used=bossUsed(i);
   if(first||used<BOSS_DAILY){if(!first)S.bossDay.c[i]=used+1;dropItem(i,true);if(Math.random()<0.5)dropItem(i,true);}
   else if(Math.random()<DROP_CHANCE*2*st.dropM)dropItem(i,false);}// after the daily limit: 2x normal drop chance
@@ -114,7 +115,7 @@ function update(dt){const h=R.hero,st=stats();
  if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;R.bossT=BOSS_TIME_S;}
  // Boss timer runs on game time; when it hits 0 with the boss alive the attempt fails like a death.
  else if(R.bossSpawned&&!R.clear&&R.enemies.some(e=>e.boss&&!e.dead)&&(R.bossT-=dt)<=0){R.bossT=0;R.timeUp=true;}
- if(!R.enemies.length&&!R.pending&&R.spawnT>EMPTY_WAVE_S*R.waveWait)R.spawnT=EMPTY_WAVE_S*R.waveWait;// arena empty: next wave comes quickly
+ if(R.enemies.length<=WAVE_LOW_N&&!R.pending&&R.spawnT>EMPTY_WAVE_S*R.waveWait)R.spawnT=EMPTY_WAVE_S*R.waveWait;// few left: next wave comes quickly, so waves overlap
  const cap=5+Math.min(S.chapter,5)-R.enemies.reduce((a,e)=>a+(e.boss?1:roleOf(e).slot),0);if(R.spawnT<=0&&!R.pending&&cap>0)spawnWave(cap);
  h.hp=Math.min(st.hp,h.hp+st.hp*st.regen*dt);
  // HP bar animation: the red bar glides to the real value; the pale trail holds briefly after a hit, then drains to it
@@ -139,7 +140,7 @@ function update(dt){const h=R.hero,st=stats();
   e.moving=false;if(e.stun>0){e.stun-=dt;continue;}
   const dx=h.x-e.x,dy=h.y-e.y,d=Math.hypot(dx,dy)||1,md=e.r+HERO_R;
   if(d>md){e.x+=dx/d*e.spd*dt;e.y+=dy/d*e.spd*dt;e.moving=true;}
-  if((e.atkCd-=dt)<=0&&d<=md+3){e.atkCd=e.boss?1.2:roleOf(e).atk;damageHero(e);}}
+  if((e.atkCd-=dt)<=0&&d<=md+3){e.atkCd=e.boss?BOSS.atk:roleOf(e).atk;damageHero(e);}}
  const L=R.enemies;// keep enemies from stacking
  for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++){const p=L[a],q=L[b],dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1,o=p.r+q.r-d;
   if(o>0){const k=o/d/2;p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k;}}

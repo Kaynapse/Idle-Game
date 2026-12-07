@@ -39,7 +39,7 @@ function botTick(){
  if(cur&&(i!==cur.idx||S.best>=cur.idx)){cur.cleared=S.best>=cur.idx;cur.dur=+(__t-cur.t0).toFixed(1);cur.end=cur.cleared?'kill':(lastMsg.startsWith("Time")?'timeout':'death');__log.push(cur);cur=null;}
  if(!cur&&isBoss()&&i>S.best){const b=R.enemies.find(e=>e.boss);if(b){const st=stats();
   cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
-   ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/1.2*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};}}}
+   ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};}}}
 window.__run=secs=>{const end=__t+secs;let acc=0;while(__t<end){update(0.05);__t+=0.05;acc+=0.05;if(acc>=1){acc=0;botTick();}}
  return {t:__t,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level};};
 """

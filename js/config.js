@@ -58,11 +58,15 @@ const SPAWN_PATTERNS={
  pincer:{w:20,from:4, wait:2},// two packs from opposite edges at once
  ring:  {w:12,from:10,wait:2.5,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:140},// evenly around the hero
  burst: {w:8, from:20,wait:2,  warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// big swarm from a corner (alt until swarmers unlock)
-const EMPTY_WAVE_S=0.8;// arena empty: the next wave comes after this many seconds × the last pattern's wait
+const EMPTY_WAVE_S=0.8, WAVE_LOW_N=2;// with WAVE_LOW_N or fewer enemies left, the next wave comes after EMPTY_WAVE_S × the last pattern's wait
+// Chapter boss, relative to a normal enemy of the stage. atk = seconds between hits, spd px/s, r size, gold/xp loot multipliers,
+// adds = most other enemies on screen during a boss fight.
+const BOSS={hp:38,dmg:1,atk:2,spd:28,r:20,gold:15,xp:10,adds:3};
+const HERO_HP_PER_LVL=0.05;// +5% max HP per player level
 // Scaling formulas
 // Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
 const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);
-const enemyHp=i=>12*1.10**i*1.5**chap(i), enemyDmg=i=>1.6*1.09**i*1.5**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
+const enemyHp=i=>12*1.11**i*1.5**chap(i), enemyDmg=i=>1.6*1.08**i*1.42**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
 const itemGrowth=il=>1.08**il, xpNeed=l=>30*1.25**(l-1), mNeed=l=>100*1.15**l;
 const TRAIN={str:{n:'Strength',d:'+10% damage per level',c0:15,g:1.6},vit:{n:'Vitality',d:'+10% max HP per level',c0:15,g:1.6},
  haste:{n:'Haste',d:'+5% attack speed per level',c0:40,g:1.9,max:10},prec:{n:'Precision',d:'+1% crit chance per level',c0:30,g:1.75,max:25},

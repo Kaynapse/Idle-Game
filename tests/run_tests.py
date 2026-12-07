@@ -245,6 +245,31 @@ async def test_spawn_patterns(browser):
     await page.context.close()
 
 
+async def test_boss_balance(browser):
+    page, errors = await open_game(browser)
+    await page.wait_for_timeout(500)
+    b = await page.evaluate('''()=>{S.autoPush=false;setIdx(39);update(0.05);const b=R.enemies.find(e=>e.boss),i=stageIdx();
+        const r={hpOk:b.max>=enemyHp(i)*BOSS.hp*0.9&&b.max<=enemyHp(i)*BOSS.hp*1.1,dmgOk:b.dmg===enemyDmg(i)*BOSS.dmg,
+          spd:b.spd===BOSS.spd,r:b.r===BOSS.r};
+        R.hero.immune=1e9;b.x=R.hero.x+5;b.y=R.hero.y;b.atkCd=0;b.stun=0;update(0.05);r.atk=Math.abs(b.atkCd-BOSS.atk)<0.06;
+        const old=BOSS.hp;BOSS.hp=2;setIdx(39);update(0.05);const b2=R.enemies.find(e=>e.boss);r.edit=b2.max<=enemyHp(i)*2.2;BOSS.hp=old;
+        return r;}''')
+    check('boss: stats come from the BOSS table', all(b.values()) and not errors, errors or b)
+    adds = await page.evaluate('''()=>{S.autoPush=false;setIdx(39);S.equip.weapon.val=1e-9;let most=0,seen=0;
+        for(let k=0;k<6000;k++){R.hero.immune=1e9;R.bossT=1e9;update(0.05);const n=R.enemies.filter(e=>!e.boss).length;
+          most=Math.max(most,n);seen+=n;}return {most,seen,stage:S.stage};}''')
+    check('boss: never more than 3 adds on a boss stage', adds['most'] <= 3 and adds['seen'] > 0 and adds['stage'] == 10
+          and not errors, errors or adds)
+    # Overlapping waves: with 2 enemies left the next wave comes within ~EMPTY_WAVE_S; with 3 left it waits.
+    wave = await page.evaluate('''()=>{const out={};for(const left of [2,3]){S.autoPush=false;setIdx(5);S.equip.weapon.val=1e-9;
+        R.enemies=[];R.pending=null;R.waveWait=1;for(let k=0;k<left;k++){spawnEnemy(false,20+k*20,20,'grunt');R.enemies.at(-1).stun=1e9;}
+        R.spawnT=PACK_EVERY;let t=0;while(R.enemies.length<=left&&!R.pending&&t<2){R.hero.immune=1e9;update(0.05);t+=0.05;}
+        out[left]=+t.toFixed(2);}return out;}''')
+    check('waves: a new wave arrives while 2 enemies are still alive', wave['2'] <= 0.9 and wave['3'] >= 2 and not errors,
+          errors or wave)
+    await page.context.close()
+
+
 async def test_v5_save_unchanged(browser):
     save = save_v5(15, 7, NOW, gold=1234)
     page, errors = await open_game(browser, seed(save))
@@ -290,7 +315,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
-                     test_boss_timer, test_boss_bar, test_enemy_roles, test_spawn_patterns,
+                     test_boss_timer, test_boss_bar, test_enemy_roles, test_spawn_patterns, test_boss_balance,
                      test_v5_save_unchanged, test_cloud_save):
             try:
                 await test(browser)
