@@ -285,7 +285,7 @@ async def test_layout(browser):
         await page.goto(GAME)
         await page.wait_for_timeout(500)
         await page.evaluate(LAYOUT_FILL)
-        scrolls = []
+        scrolls, sideways = [], []
         for tab, subs in (('hero', ('stats', 'training')), ('mastery', ('greatsword', 'shield', 'blunt')), ('gear', (None,))):
             await page.click(f'[data-tab={tab}]')
             for sub in subs:
@@ -294,10 +294,17 @@ async def test_layout(browser):
                 await page.wait_for_timeout(150)
                 if await page.evaluate('document.documentElement.scrollHeight>innerHeight||document.body.scrollHeight>innerHeight'):
                     scrolls.append(f'{tab}/{sub}')
+                # Nothing may scroll sideways: not the page, and no element inside it.
+                side = await page.evaluate('''()=>{const bad=[];if(document.documentElement.scrollWidth>innerWidth)bad.push('page');
+                    for(const el of document.querySelectorAll('#app *')){const o=getComputedStyle(el).overflowX;
+                      if((o==='auto'||o==='scroll')&&el.scrollWidth>el.clientWidth+1)bad.push(el.className||el.tagName);}return bad;}''')
+                if side:
+                    sideways.append(f'{tab}/{sub}: {side}')
         arena = await page.evaluate(RECT, '#cv')
         panel = await page.evaluate(RECT, '#panel')
         visible = arena['l'] >= 0 and arena['t'] >= 0 and arena['r'] <= w + 0.5 and arena['b'] <= h + 0.5
         check(f'layout {w}x{h}: the page never scrolls, on every tab and sub-tab', not scrolls and not errors, errors or scrolls)
+        check(f'layout {w}x{h}: nothing scrolls sideways', not sideways, sideways)
         if phone:
             check(f'layout {w}x{h}: arena fully visible and >= 260px, panel >= 200px tall',
                   visible and arena['w'] >= 260 and panel['h'] >= 200, (arena, panel))

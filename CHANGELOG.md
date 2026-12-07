@@ -4,6 +4,10 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.5 (2026-12-07)
+
+- **Fix:** Nothing scrolls sideways on phones any more. The Gear tab's filter, sort and auto-salvage controls now sit in two rows at the top of the bag list instead of one row that scrolled sideways. The Shield mastery view no longer sticks out a few pixels to the side.
+
 ## v0.4.4 (2026-12-07)
 
 - **Build:** One-screen layout: the game always stays in view and the page never scrolls; only lists scroll inside the panel. On phones the arena is as large as fits above a panel of at least a third of the screen. On wide screens the game sits on the left and the tabs and panel on the right. Panels have sub-tabs (Hero: Stats / Training; Mastery: one path at a time, red dot where a mutation is waiting). Gear shows your equipped items in two lines, then filter, sort and auto-salvage in one row above the bag. A new ⚙ button holds the version, save status, Save now and Reset save (the footer is gone).

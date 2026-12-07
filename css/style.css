@@ -60,8 +60,10 @@ canvas{display:block;width:100%;height:100%;aspect-ratio:1/1;touch-action:manipu
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blood);margin-left:5px;vertical-align:2px}
 .eq{flex:none;display:flex;flex-direction:column;gap:2px}
 .eq div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
-.bagctl{flex:none;display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
-.bagctl select,.bagctl .btn{flex:none;min-height:44px;margin:0}
+/* Gear controls wrap (2 rows) at the top of the bag list; nothing on the page may scroll sideways */
+.bagctl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+.bagctl select{width:100%;min-height:44px;margin:0}
+.salvrow{grid-column:1/-1;display:flex;gap:6px}.salvrow select{flex:1}.salvrow .btn{flex:none;min-height:44px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffffff0d}
 .row:last-child{border-bottom:0}
 .k{color:var(--dim)}.v{font-weight:600;text-align:right;white-space:nowrap}

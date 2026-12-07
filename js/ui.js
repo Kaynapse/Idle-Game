@@ -35,7 +35,7 @@ function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scrol
   :Object.entries(TRAIN).map(([k,t])=>{const l=S.training[k],mx=t.max&&l>=t.max;return `<div class="row"><span><b>${t.n} ${l}${t.max?`/${t.max}`:''}</b><br><span class="small">${t.d}</span></span>
    ${mx?'<span class="v">Max</span>':`<button class="btn sm" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join(''))+'</div>';}
  else if(tab==='mastery'){const p=sub,m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p;
-  html=segHtml('mastery')+`<div class="scroll"><div class="ph"><span class="small">${PATHS[p].g} · ${on?'active':'inactive'}</span><b style="color:var(--gold);white-space:nowrap">Mastery ${m.lvl}</b></div>
+  html=segHtml('mastery')+`<div class="scroll"><div class="ph"><span class="small">${PATHS[p].g} · ${on?'active':'inactive'}</span><b style="color:var(--gold);white-space:nowrap;flex:none">Mastery ${m.lvl}</b></div>
    <div class="bar" style="margin-top:6px"><i data-mbar="${p}"></i></div>
    ${msFor(p).map(ms=>{const pk=S.picks[p][ms],ok=m.lvl>=ms;
     return `<div class="ms"><span class="small">Mastery ${ms}${ok?'':' · locked'}</span><div class="choices">${MUT[p][ms].map(([id,n,d])=>
@@ -51,12 +51,12 @@ function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scrol
   const ups=S.inv.filter(isUpgrade).length,two=twoHanded(),opt=(cur,list)=>list.map(([k,n])=>`<option value="${k}" ${String(cur)===k?'selected':''}>${n}</option>`).join('');
   html=`<div class="eq">${['weapon','shield'].map(sl=>{const it=S.equip[sl],off=sl==='shield'&&two,a=Object.entries(it.aff||{}).map(([k,v])=>affText(k,v)).join(' · ');
    return `<div style="${off?'opacity:.45':''}"><b style="color:${RAR[it.rar].c}">${itemName(it)}</b> <span class="small">${off?'unused with a two-handed weapon':itemStats(it)}</span>${a&&!off?` <span class="aff" style="display:inline">${a}</span>`:''}</div>`;}).join('')}</div>
-  <div class="bagctl">
+  <div class="scroll"><div class="bagctl">
    <select data-set="bagFilter" aria-label="Filter">${opt(F,[['all',`All ${S.inv.length}/${INV_CAP}`],...[['greatsword','Greatswords'],['blunt','Hammers'],['shield','Shields']].map(([k,n])=>[k,`${n} ${S.inv.filter(x=>x.kind===k).length}`])])}</select>
    <select data-set="bagSort" aria-label="Sort">${opt(SO,[['best','Upgrades first'],['new','Newest'],['rarity','Rarity'],['ilvl','Item level']])}</select>
-   <select data-set="autoSalv" aria-label="Auto-salvage">${opt(S.autoSalv,[['0','Auto-salvage off'],['1','Auto-salvage commons'],['2','Auto-salvage uncommon and below'],['3','Auto-salvage rare and below']])}</select>
-   <button class="btn sm" data-a="salvCommon">Salvage commons</button></div>
-  <div class="scroll">${ups?`<p class="small" style="margin:0">${ups} upgrade${ups>1?'s':''} in your bag</p>`:''}
+   <div class="salvrow"><select data-set="autoSalv" aria-label="Auto-salvage new drops">${opt(S.autoSalv,[['0','Auto-salvage off'],['1','Auto: Common'],['2','Auto: ≤ Uncommon'],['3','Auto: ≤ Rare']])}</select>
+   <button class="btn sm" data-a="salvCommon">Salvage commons</button></div></div>
+  ${ups?`<p class="small" style="margin:0">${ups} upgrade${ups>1?'s':''} in your bag</p>`:''}
   ${inv.length?inv.map(it=>`<div class="item"><div class="nm"><b style="color:${RAR[it.rar].c}">${itemName(it)}${isUpgrade(it)?' <span class="upb">▲ Upgrade</span>':''}</b><span class="small">${itemStats(it)}</span>${affLine(it)}<span class="small">${delta(it)}</span></div>
    <button class="btn sm" data-a="equip" data-id="${it.id}">Equip</button><button class="btn sm" data-a="salv" data-id="${it.id}">${fmt(salvageVal(it))} g</button></div>`).join('')
    :`<p class="small">${S.inv.length?'Nothing here with this filter.':'Your bag is empty. Gear drops from enemies on main stages; bosses drop more.'}</p>`}</div>`;
