@@ -61,7 +61,7 @@
   <nav class="tabs" id="tabs">
     <button class="tab" data-tab="hero"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c1-5 4.5-7 8-7s7 2 8 7"/></svg>Hero<span class="badge goldb" id="hbadge" hidden>▲</span></button>
     <button class="tab" data-tab="mastery"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Mastery<span class="badge" id="mbadge" hidden></span></button>
-    <button class="tab" data-tab="gear"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Gear<span class="badge" id="gbadge" hidden></span></button>
+    <button class="tab" data-tab="gear"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Gear<span class="badge okb" id="gbadge" aria-label="upgrades in your bag" hidden></span></button>
     <span class="tab locked" aria-label="Locked, coming later"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Soon</span>
     <span class="tab locked" aria-label="Locked, coming later"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Soon</span>
   </nav>
@@ -71,7 +71,8 @@
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
 <div class="modal" id="settings"><div class="card">
   <h2>Settings</h2>
-  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.8 · Warrior only</span></div>
+  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.9 · Warrior only</span></div>
+  <div class="row"><span class="small">Auto-salvage new drops</span><select id="autosalv" data-set="autoSalv" aria-label="Auto-salvage new drops"><option value="0">Off</option><option value="1">Common</option><option value="2">Up to Uncommon</option><option value="3">Up to Rare</option></select></div>
   <div class="row"><span class="small" id="sync">Connecting save…</span><button class="btn" data-a="save">Save now</button></div>
   <div class="row"><span class="small">Wipe all progress and start over.</span><button class="btn" data-a="wipe">Reset save</button></div>
   <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeSettings">Close</button>

@@ -116,12 +116,6 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .seg button{flex:1;min-height:44px;background:none;border:1px solid transparent;border-radius:7px;color:var(--dim);font-weight:600;position:relative}
 .seg button.on{background:var(--iron);border-color:var(--gold);color:var(--gold)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blood);margin-left:5px;vertical-align:2px}
-.eq{flex:none;display:flex;flex-direction:column;gap:2px}
-.eq div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
-/* Gear controls wrap (2 rows) at the top of the bag list; nothing on the page may scroll sideways */
-.bagctl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
-.bagctl select{width:100%;min-height:44px;margin:0}
-.salvrow{grid-column:1/-1;display:flex;gap:6px}.salvrow select{flex:1}.salvrow .btn{flex:none;min-height:44px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffffff0d}
 .row:last-child{border-bottom:0}
 .k{color:var(--dim)}.v{font-weight:600;text-align:right;white-space:nowrap}
@@ -139,17 +133,53 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .choice.lost{opacity:.4}
 .choice.ready{border-color:var(--blood);animation:pulse 1.4s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 3px #c8473d55}}
-.item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff0d}
-.item{flex-wrap:wrap}.item .nm{flex:1 1 200px}
-.acts{display:flex;gap:6px;margin-left:auto}.acts .btn{min-height:44px}.lockb{width:44px;padding:0}
-.item .nm b{display:block;font-size:13px}
 .up{color:var(--ok)}.down{color:var(--blood)}
 .aff{display:block;font-size:12px;color:#d9c48a}
-.item .nm .small{display:block}
-.upb{font-size:11px;color:#1b1608;background:var(--ok);border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:1px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-.opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
-select{font:inherit;font-size:13px;min-height:36px;background:var(--iron);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:4px}
+.upb{flex:none;font-size:11px;font-weight:700;color:#10210f;background:var(--ok);border-radius:6px;padding:2px 6px}
+.eqb{flex:none;font-size:11px;font-weight:700;color:var(--ink);background:var(--iron);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.badge.okb{background:var(--ok);color:#10210f}
+/* Stats: "base X · gear +Y" under rows that gear affects */
+.gl{display:block;font-size:11px;color:var(--dim)}
+/* Gear sheet: equipped tiles + what gear adds, filter chips, the bag as a 5-column grid, bottom bar */
+.eqrow{flex:none;display:flex;gap:10px;align-items:center}
+.gadds{flex:1;display:flex;flex-direction:column;gap:2px;font-size:12px;overflow:hidden}
+.gadds .aff{font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chips{flex:none;display:flex;flex-wrap:wrap;column-gap:6px}
+.chip{min-height:44px;padding:6px 0;background:none;border:0;display:flex;align-items:center;position:relative}
+.chip>span{height:32px;padding:0 10px;border-radius:16px;background:var(--iron);border:1px solid var(--line);font-size:12px;display:flex;align-items:center;white-space:nowrap}
+.chip.on>span{background:#3b3420;border-color:var(--gold);color:var(--gold)}
+.chip.sort{margin-left:auto;cursor:pointer}.chip.sort>span{width:38px;justify-content:center;padding:0}
+.chip.sort select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.hint{flex:none;margin:0}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:8px 8px 8px 4px}
+.tile{position:relative;aspect-ratio:1;min-height:44px;padding:0;border-radius:8px;border:2px solid var(--rc);background:color-mix(in srgb,var(--rc) 12%,transparent);
+ color:var(--rc);display:grid;place-items:center}
+.tile.fresh{box-shadow:0 0 0 2px var(--stone),0 0 0 4px #ece6d8bb}
+.tile.sel{border:3px solid #e2574c;box-shadow:0 0 0 2px #e2574c55;background:#c8473d40}
+.tile:disabled{opacity:.35;cursor:default}
+.til{position:absolute;right:3px;bottom:1px;font-size:10px;font-weight:700;color:var(--ink);text-shadow:0 1px 2px #000}
+.tup{position:absolute;left:3px;top:1px;font-size:11px;font-weight:700;color:var(--ok)}
+.tlk{position:absolute;right:3px;top:2px;color:var(--ink);display:flex}
+.tck{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;background:#e2574c;border:2px solid var(--stone);display:grid;place-items:center}
+.eqrow .tile{width:56px;height:56px;flex:none}
+.tile.unused{border:2px dashed var(--line);background:none;color:#55524b;font-size:10px;text-align:center;line-height:1.3}
+.bagbar{flex:none;display:flex;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--iron)}
+.bagbar>.small{flex:1}.bagbar .btn{font-weight:600}.bagbar .btn.red{flex:1}
+.btn.red{background:var(--blood);border-color:var(--blood);color:#fff;font-weight:700}
+/* Item card */
+.card.icard{display:flex;flex-direction:column;gap:12px;padding:16px;max-height:90vh;overflow-y:auto}
+.ihead{display:flex;gap:12px;align-items:center}
+.ihead .tile{width:60px;height:60px;flex:none;border-radius:10px}
+.iname{flex:1}.iname h2{font-size:17px;margin:0}
+.istats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+.iaff{display:flex;flex-direction:column;gap:2px;color:#d9c48a}
+.cmp{background:var(--bg);border-radius:10px;padding:10px;display:flex;justify-content:space-around;gap:8px}
+.icard p.small{margin:-4px 0 0}
+.iacts{display:flex;gap:8px}.iacts .btn{min-height:48px}.iacts .gold{flex:1}.iacts .lockb{width:52px;flex:none;display:grid;place-items:center}
+.iacts .btn:last-child:not(.gold):not(.lockb){flex:1}
+.lockb[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.btn.link{align-self:center;min-height:44px;background:none;border:0;color:var(--dim);font-size:12px;text-decoration:underline}
+select{font:inherit;font-size:13px;min-height:44px;background:var(--iron);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:4px}
 .toasts{position:fixed;bottom:calc(var(--nav-h) + 8px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:11;width:min(440px,92vw);pointer-events:none}
 .toast{background:#000d;border:1px solid var(--gold);color:var(--ink);padding:8px 12px;border-radius:8px;font-size:13px;animation:fade 3s forwards}
 @keyframes fade{0%{opacity:0;transform:translateY(-6px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}

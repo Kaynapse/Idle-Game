@@ -13,9 +13,9 @@ const HELP_HTML=`<h2>How it works</h2>
 <li>Bosses give full loot on the first kill and ${BOSS_DAILY} more times each per day.</li></ul></details>
 <details><summary>Gear</summary><ul><li><b>Item level</b> is the stage an item dropped on. Higher item level means stronger base stats.</li>
 <li><b>Rarity</b> boosts base stats and adds extra stats: Uncommon 1, Rare 2, Epic 3. Extra stats never weaken as you progress.</li>
-<li>The Gear tab compares each item with what you wear: <b>DPS</b> is damage per second, <b>toughness</b> is how much damage you can take (HP and block).</li>
+<li>Tap an item in the Gear tab to see it. Its card compares it with what you wear: <b>DPS</b> is damage per second, <b>toughness</b> is how much damage you can take (HP and block). A green ▲ marks an upgrade; a light ring marks an item you haven't opened yet.</li>
 <li><b>Greatswords</b> are two-handed: more damage and their own HP, but no shield. <b>Hammers</b> are one-handed and pair with your shield.</li>
-<li>Salvage items you don't need for gold, or set Auto-salvage to do it for you.</li></ul></details>
+<li>Tap <b>Salvage</b> under the bag to select items and turn them into gold. Lock (padlock) items you want to keep: locked items can't be salvaged. Auto-salvage for new drops is in ⚙ Settings.</li></ul></details>
 <details><summary>Training</summary><p>Spend gold in the Hero tab on permanent upgrades. Some have a maximum level.</p></details>
 <details><summary>Mastery and mutations</summary><ul><li>Each weapon path levels up as you fight with it. Shield mastery grows by blocking (one-handed weapons only).</li>
 <li>At certain mastery levels you pick 1 of 2 mutations. Weapon mutations work while that weapon is equipped.</li>

@@ -4,6 +4,17 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9 (2026-12-08)
+
+- **Build:** Gear as a grid. The Gear menu shows your equipped weapon and shield as tiles (the shield shows "unused" with a two-hander), what your gear adds (damage, HP, extra stats), filter chips (All, Swords, Hammers, Shields), a ⇅ sort button, and the bag as a 5-column grid of item tiles: rarity frame, item level, a green ▲ for upgrades, a padlock for locked items.
+- **Build:** Item card: tap any item (equipped ones too) to see its stats, extra stats and how it compares with what you wear (DPS and toughness), with Equip, Lock and Salvage. It tells you when a weapon would make your shield unused. Equipped items show Lock only.
+- **Build:** Salvage mode: tap Salvage under the bag, then tap items or use the quick chips (Commons, Uncommons, Rares, Not upgrades, Clear) to select them. The red button shows the count and gold and salvages right away. Locked items can't be selected; upgrades only by hand. Replaces the old Salvage… pop-up.
+- **Build:** New items get a light ring until you open their card (saved, so it covers items found offline too).
+- **Build:** Hero › Stats shows under each stat gear affects how much is your base and how much comes from gear.
+- **Build:** The Gear tab badge now counts upgrades in your bag (green), not every new item. Auto-salvage moved to ⚙ Settings.
+- **Fix:** Swapping gear no longer heals you: your current HP stays the same, capped at the new max HP.
+- **Code:** Save format v7 (new-item flag); older saves load with every item counted as seen.
+
 ## v0.4.8 (2026-12-08)
 
 - **Build:** Menus over the arena (phones). Hero, Mastery and Gear open as a sheet that slides up over the arena while the fight keeps running underneath. Close it with the same tab, the ✕, a tap on the combat strip, or a swipe down (from the header, or from a list that is scrolled to the top). Wide screens keep the menu as the right-hand panel.

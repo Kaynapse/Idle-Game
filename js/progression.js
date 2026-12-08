@@ -11,7 +11,7 @@ function rollRarity(luck){let best=0;for(let k=0;k<(luck?2:1);k++){let r=Math.ra
  for(let j=0;j<RAR.length;j++){acc+=RAR[j].w;if(r<acc){best=Math.max(best,j);break;}}}return best;}
 const salvageVal=it=>5*itemGrowth(it.ilvl)*RAR[it.rar].m;
 // Auto-salvage (Rare and below at most) and a full bag turn drops into gold; an Epic always goes into the bag, even past the cap.
-function giveItem(it){if(it.rar<S.autoSalv||(S.inv.length>=INV_CAP&&it.rar<3)){S.gold+=salvageVal(it);return false;}S.inv.push(it);R.newItems=(R.newItems||0)+1;return true;}
+function giveItem(it){if(it.rar<S.autoSalv||(S.inv.length>=INV_CAP&&it.rar<3)){S.gold+=salvageVal(it);return false;}it.fresh=true;S.inv.push(it);return true;}// fresh = new, until its card is opened
 function dropItem(i,boss){const kinds=['greatsword','blunt','shield'],it=makeItem(kinds[Math.random()*3|0],i,rollRarity(boss));
  if(giveItem(it)&&it.rar>=2)toast(`${RAR[it.rar].n} ${KIND_NAME[it.kind]} found!`);if(panelShown()&&tab==='gear')dirty();}
 

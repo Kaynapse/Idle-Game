@@ -8,26 +8,34 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='pick'){S.picks[el.dataset.p][el.dataset.ms]=el.dataset.id;toast('Mutation chosen: '+el.querySelector('b').textContent);}
  else if(a==='resetPicks'){S.picks[el.dataset.p]={};toast(PATHS[el.dataset.p].n+' picks reset');}
  else if(a==='equip'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const it=S.inv[i],slot=it.kind==='shield'?'shield':'weapon';
-  const ratio=R.hero.hp/stats().hp;S.inv[i]=S.equip[slot];S.equip[slot]=it;R.hero.hp=ratio*stats().hp;R.hero.target=null;}
- else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}}
- else if(a==='lock'){const it=S.inv.find(x=>x.id===el.dataset.id);if(it)it.locked=!it.locked;}
- else if(a==='bulkAsk'){askBulkSalvage();return;}
- else if(a==='bulkDo'){$('modal').classList.remove('show');const ids=new Set(R.bulk?.ids||[]);R.bulk=null;
-  for(const it of S.inv)if(ids.has(it.id)&&!it.locked)S.gold+=salvageVal(it);S.inv=S.inv.filter(it=>!(ids.has(it.id)&&!it.locked));}
+  delete it.fresh;S.inv[i]=S.equip[slot];S.equip[slot]=it;R.hero.hp=Math.min(R.hero.hp,stats().hp);R.hero.target=null;// swapping never heals
+  closeCard();}
+ else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}closeCard();}
+ else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);if(R.card===it.id)openCard(it.id);}}
+ else if(a==='card'){openCard(el.dataset.id);return;}
+ else if(a==='filter'){R.bagFilter=el.dataset.k;dirty();return;}
+ // Salvage mode: tap tiles or quick chips to select, then the red button salvages right away (it is the confirmation)
+ else if(a==='salvMode'){R.salv=new Set();showTabs();return;}
+ else if(a==='salvCancel'){R.salv=null;showTabs();return;}
+ else if(a==='salvSel'){const it=findItem(el.dataset.id);if(!R.salv||!it||it.locked)return;R.salv.has(it.id)?R.salv.delete(it.id):R.salv.add(it.id);dirty();return;}
+ else if(a==='salvChip'){if(!R.salv)return;const k=el.dataset.k;if(k==='x')R.salv.clear();
+  else{const g=salvGroup(k),on=salvChipOn(k);for(const it of g)on?R.salv.delete(it.id):R.salv.add(it.id);}dirty();return;}
+ else if(a==='salvDo'){if(!R.salv)return;const {list,gold}=salvPicked();if(!list.length)return;const ids=new Set(list.map(it=>it.id));
+  S.gold+=gold;S.inv=S.inv.filter(it=>!ids.has(it.id));R.salv=null;showTabs();toast(`Salvaged ${list.length} item${list.length>1?'s':''} for ${fmt(gold)} g`);}
  else if(a==='wipe'){if(Date.now()-wipeArmed<3000){wipeGame();S=newState();R.hero.hp=stats().hp;resetStage();saveGame();cloudSave(true);toast('Save reset');}
   else{wipeArmed=Date.now();toast('Tap Reset save again within 3s to confirm');return;}}
  else if(a==='closeSheet'){closeSheet();return;}
- else if(a==='help'){$('mcard').classList.add('help');showModal(HELP_HTML);return;}
+ else if(a==='help'){showModal(HELP_HTML,'help');return;}
  else if(a==='sub'){R.sub={...R.sub,[tab]:el.dataset.k};dirty();return;}
- else if(a==='settings'){$('settings').classList.add('show');return;}
+ else if(a==='settings'){$('autosalv').value=S.autoSalv;$('settings').classList.add('show');return;}
  else if(a==='closeSettings'){$('settings').classList.remove('show');return;}
  else if(a==='pickSave'){$('modal').classList.remove('show');const r=R.pickRes;R.pickRes=null;if(r)r(el.dataset.k);return;}
  else if(a==='save'){manualSave();return;}
- else if(a==='closeModal'){$('modal').classList.remove('show');$('mcard').classList.remove('help');return;}
+ else if(a==='closeModal'){closeCard();$('modal').classList.remove('show');return;}
  saveGame();dirty();}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)onAction(el);});
 document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
- if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='bagFilter')R.bagFilter=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
+ if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
  dirty();});
 for(const t of document.querySelectorAll('.tab[data-tab]'))t.addEventListener('click',()=>{
  if(!WIDE_MQ.matches)panelOpen=!(panelOpen&&tab===t.dataset.tab);tab=t.dataset.tab;showTabs();});
