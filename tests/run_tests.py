@@ -1070,13 +1070,142 @@ async def test_cloud_save(browser):
     shown, up, err = await cloud_case(browser, save_v5(-1, 1, NOW - 30e3), save_v5(25, 18, NOW - 600e3), None)
     check('cloud: newer fresh-device save never overwrites cloud progress', not shown and up == '25' and not err, (shown, up, err))
 
+REFUSE_MOCK = ("window.__sets=[];window.claude={use:async n=>n==='user'?{id:async()=>'u1'}:n==='db'?"
+               "{doc:p=>({get:async()=>({exists:false}),set:async d=>{throw {code:'not_granted'}}})}:null};")
+SIGNED_OUT_MOCK = "window.claude={use:async n=>n==='user'?{id:async()=>null}:{doc:()=>({})}};"
+WARN_STATE = ("({warn:!!document.querySelector('#mcard.devwarn')&&document.getElementById('modal').classList.contains('show'),"
+              "chip:!document.getElementById('devonly').hidden,sync:document.getElementById('sync').textContent})")
+
+
+async def test_device_only_warning(browser):
+    page, errors = await open_game(browser, REFUSE_MOCK)
+    await page.wait_for_function("document.querySelector('#mcard.devwarn')", timeout=5000)
+    w = await page.evaluate(WARN_STATE)
+    text = await page.inner_text('#mcard')
+    await page.click('[data-a=deviceOk]')
+    closed = not await page.is_visible('#modal.show')
+    await page.reload()
+    await booted(page)
+    await page.wait_for_timeout(1500)
+    w2 = await page.evaluate(WARN_STATE)
+    check('device only: cloud refused shows the warning once with the chip; dismissed it stays gone after a reload',
+          w['warn'] and w['chip'] and 'may be lost' in text and 'Contributor access' in text and closed
+          and not w2['warn'] and w2['chip'], (w, closed, w2))
+    check('device only: no page errors (refused)', not errors, errors)
+    await page.context.close()
+
+    page, errors = await open_game(browser, SIGNED_OUT_MOCK)
+    await page.wait_for_function("document.querySelector('#mcard.devwarn')", timeout=5000)
+    w = await page.evaluate(WARN_STATE)
+    check('device only: signed out of Claude shows the warning and chip', w['warn'] and w['chip'] and not errors, (w, errors))
+    await page.context.close()
+
+    page, errors = await open_game(browser, CLOUD_MOCK + f"window.__cloud=null;localStorage.setItem('{KEY}_deviceOnlySeen','1');")
+    await page.wait_for_function('window.__sets.length', timeout=5000)
+    await page.wait_for_timeout(800)
+    w = await page.evaluate(WARN_STATE)
+    rearmed = await page.evaluate(f"localStorage.getItem('{KEY}_deviceOnlySeen')===null")
+    check('device only: no warning and no chip when cloud save works; a working cloud re-arms the warning',
+          not w['warn'] and not w['chip'] and 'Cloud save on' in w['sync'] and rearmed and not errors, (w, rearmed, errors))
+    await page.context.close()
+
+    page, errors = await open_game(browser)  # opened as a plain file: chip only, no popup
+    await page.wait_for_timeout(1000)
+    w = await page.evaluate(WARN_STATE)
+    check('device only: no Claude runtime gets the chip but no popup', not w['warn'] and w['chip'] and not errors, (w, errors))
+    await page.context.close()
+
+
+FREEZE = "update=()=>{};"  # stop the fight so the save stays still while it is compared
+SNAP = "(()=>{const x=JSON.parse(JSON.stringify(S));delete x.lastSave;return JSON.stringify(x)})()"
+
+
+async def load_code(page, code):
+    await page.click('[data-a=settings]')
+    await page.click('#settings [data-a=codeLoad]')
+    await page.fill('#codein', code)
+    await page.click('[data-a=codeRead]')
+    await page.wait_for_timeout(200)
+
+
+async def test_save_code(browser):
+    page, errors = await open_game(browser, seed(save_v5(12, 6, NOW, gold=777)))
+    await page.evaluate(FREEZE)
+    await page.wait_for_timeout(200)
+    before = await page.evaluate(SNAP)
+    code = await page.evaluate('saveCode()')
+    await page.evaluate('S.gold=1;S.best=-1;S.level=1;S.inv=[]')
+    await load_code(page, code)
+    confirm = await page.inner_text('#mcard')
+    await page.click('[data-a=codeDo]')
+    after = await page.evaluate(SNAP)
+    check('save code: export then import gives back the same save, after a confirm that names what it replaces',
+          code.startswith('IR1:') and before == after and 'replaces your current progress' in confirm and 'Best stage 2-3' in confirm,
+          (code[:12], confirm[:120], before[:200], after[:200]))
+
+    cancelled = await page.evaluate("(async()=>{const s=JSON.stringify(S);await new Promise(r=>setTimeout(r,0));return s})()")
+    await load_code(page, code)
+    await page.click('#mcard [data-a=closeModal]')
+    check('save code: Cancel on the confirm changes nothing', await page.evaluate('JSON.stringify(S)') == cancelled
+          and await page.evaluate('R.codeSave') is None)
+
+    plain = 'IR0:' + __import__('base64').b64encode(json.dumps(json.loads(await page.evaluate('JSON.stringify(S)'))).encode()).decode()
+    ok_plain = await page.evaluate(f"readCode({json.dumps(plain)}).then(x=>!!x&&x.best===S.best)")
+    ok_wrap = await page.evaluate("saveCode().then(c=>readCode(c.replace(/(.{40})/g,'$1\\n '))).then(x=>!!x)")
+    check('save code: uncompressed codes and codes with line breaks read fine', ok_plain and ok_wrap, (ok_plain, ok_wrap))
+
+    b = lambda t: __import__('base64').b64encode(t.encode()).decode()
+    bad = ['', 'hello', 'IR1:@@@@', 'IR1:' + code[4:40], code[:-12], 'IR0:' + b('not json'), 'IR0:' + b('{"v":9}'),
+           'IR0:' + b('[1,2]'), 'IR0:' + b(json.dumps({**save_v5(5, 3, NOW), 'v': 99})), 'IR2:' + code[4:]]
+    held = await page.evaluate(SNAP)
+    res = await page.evaluate(f"Promise.all({json.dumps(bad)}.map(c=>readCode(c))).then(a=>a.map(x=>x===null))")
+    await load_code(page, 'IR1:garbage==')
+    ui = await page.evaluate("({toast:document.getElementById('toasts').innerText,box:!!document.getElementById('codein'),codeSave:R.codeSave})")
+    check('save code: broken codes are rejected and nothing changes', all(res) and "isn't valid" in ui['toast'] and ui['box']
+          and ui['codeSave'] is None and await page.evaluate(SNAP) == held, (res, ui))
+
+    old = save_v5(25, 18, NOW - 86400e3, gold=4321)
+    old['inv'] = [{'id': 'c', 'kind': 'blunt', 'ilvl': 3, 'rar': 3, 'aff': {}, 'val': 20}]
+    await page.click('#mcard [data-a=closeModal]')
+    await load_code(page, 'IR0:' + b(json.dumps(old)))
+    await page.click('[data-a=codeDo]')
+    m = await page.evaluate("({v:S.v,best:S.best,gold:S.gold,locked:S.inv[0].locked,bagRows:S.bagRows,seen:S.seenNotes,"
+                            "fresh:Date.now()-S.lastSave<5000,toast:document.getElementById('toasts').innerText})")
+    check('save code: an older (v5) code migrates to the current save with no offline reward',
+          m['v'] == 9 and m['best'] == 25 and m['gold'] == 4321 and m['locked'] is True and m['bagRows'] == 0 and m['fresh']
+          and 'Save code loaded' in m['toast'], m)
+
+    await page.click('[data-a=settings]')
+    await page.click('#settings [data-a=codeCopy]')
+    await page.wait_for_timeout(2500)
+    shown = await page.evaluate("(()=>{const t=document.getElementById('codeout');return t?t.value:null})()")
+    copied = 'copied' in await page.inner_text('#toasts')
+    valid = shown is None or await page.evaluate(f"readCode({json.dumps(shown)}).then(x=>!!x)")
+    check('save code: Copy code copies, or shows the code to copy by hand when the clipboard is blocked', (copied or shown) and valid,
+          (copied, (shown or '')[:20]))
+    check('save code: no page errors', not errors, errors)
+    await page.context.close()
+
+    ctx = await browser.new_context(viewport={'width': 360, 'height': 640})
+    page = await ctx.new_page()
+    await page.goto(GAME)
+    await booted(page)
+    await page.click('[data-a=settings]')
+    box = await page.evaluate("(()=>{const r=document.querySelector('#settings .card').getBoundingClientRect();"
+                              "const b=[...document.querySelectorAll('#settings [data-a^=code]')].map(e=>e.getBoundingClientRect());"
+                              "return {top:r.top,bottom:r.bottom,right:r.right,sw:document.documentElement.scrollWidth,"
+                              "h:Math.min(...b.map(x=>x.height)),inside:b.every(x=>x.right<=r.right&&x.left>=r.left)}})()")
+    check('save code: Settings with the backup row fits a 360x640 phone', box['top'] >= 0 and box['bottom'] <= 640
+          and box['right'] <= 360 and box['sw'] <= 360 and box['h'] >= 44 and box['inside'], box)
+    await ctx.close()
+
 
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
-         test_cleanup1, test_cloud_save)
+         test_cleanup1, test_device_only_warning, test_save_code, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

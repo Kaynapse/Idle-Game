@@ -3,11 +3,13 @@
 
 // ================= SAVE / LOAD (the one place that touches storage) =================
 // Local copy on this device + cloud copy tied to your Claude account (newest save wins).
-let DB=null,UID=null,syncHold=true,cloudBusy=false,lastCloud=0;
+let DB=null,UID=null,syncHold=true,cloudBusy=false,lastCloud=0,hasRuntime=false,cloudOk=false;
+const WARN_KEY=SAVE_KEY+'_deviceOnlySeen';
 function saveGame(){if(syncHold)return;try{S.lastSave=Date.now();localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}cloudSave(false);}
 async function cloudSave(force){if(!DB||syncHold||cloudBusy)return false;const now=Date.now();if(!force&&now-lastCloud<30000)return false;
- cloudBusy=true;lastCloud=now;let ok=false;try{await DB.doc('data/users/'+UID+'/save').set({json:JSON.stringify(S),lastSave:S.lastSave});ok=true;}
- catch(e){if(e&&['invalid_argument','not_granted','revoked'].includes(e.code)){DB=null;$('sync').textContent='Saved on this device only (cloud save not available for your access level)';}}
+ cloudBusy=true;lastCloud=now;let ok=false;try{await DB.doc('data/users/'+UID+'/save').set({json:JSON.stringify(S),lastSave:S.lastSave});ok=true;
+  if(!cloudOk){cloudOk=true;try{localStorage.removeItem(WARN_KEY);}catch(e){}}}// a working cloud re-arms the device-only warning
+ catch(e){if(e&&['invalid_argument','not_granted','revoked'].includes(e.code)){DB=null;saveMode('Saved on this device only (cloud save not available for your access level)');}}
  cloudBusy=false;return ok;}
 async function manualSave(){if(syncHold){toast('Still syncing, try again in a moment');return;}
  saveGame();if(!DB){toast('Saved on this device');return;}
@@ -29,11 +31,46 @@ function askSave(c,cts){return new Promise(res=>{R.pickRes=res;
  showModal(`<h2>Two different saves</h2><p class="small">This device and your cloud save don't match. Pick the one to keep; the other will be replaced.</p>
   <div class="row"><span><b>This device</b><br>${saveSummary(S,S.lastSave)}</span><button class="btn gold" data-a="pickSave" data-k="local">Keep</button></div>
   <div class="row"><span><b>Cloud save</b><br>${saveSummary(c,cts)}</span><button class="btn" data-a="pickSave" data-k="cloud">Keep</button></div>`);});}
-async function initCloud(){try{if(typeof claude==='undefined'||!claude.use)throw 0;
+// Save status in Settings, the "Device only" chip, and a one-time warning when the Claude app has no cloud save for this player
+// (signed out, or View access). Opening the file directly (no Claude runtime) only gets the chip. The warning comes back if the cloud
+// works again and is later lost.
+function saveMode(msg){$('sync').textContent=msg;$('devonly').hidden=!!DB;
+ try{if(DB||!hasRuntime||localStorage.getItem(WARN_KEY))return;}catch(e){return;}
+ (function show(){if($('modal').classList.contains('show')){setTimeout(show,500);return;}// wait for any open popup (away summary)
+  if(DB)return;showModal(`<h2>⚠ Device-only save</h2><p class="small">Your progress is only saved in this browser and may be lost. Sign in to Claude, or ask the game's owner for Contributor access, to keep it.</p>
+   <p class="small">Tip: Copy save code in ⚙ Settings backs up your progress.</p><button class="btn gold" style="width:100%;margin-top:12px" data-a="deviceOk">Got it</button>`,'devwarn');})();}
+function deviceOnlySeen(){try{localStorage.setItem(WARN_KEY,'1');}catch(e){}}
+async function initCloud(){try{if(typeof claude==='undefined'||!claude.use)throw 0;hasRuntime=true;
   const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=user?await user.id():null;
   if(db&&id){DB=db;UID=id;}}catch(e){}
- $('sync').textContent=DB?'Cloud save on · synced across your devices':'Saved on this device only';
+ saveMode(DB?'Cloud save on · synced across your devices':'Saved on this device only');
  if(DB)await cloudCheck();else{syncHold=false;saveGame();}}
+// Save codes: the whole save as text (deflate + base64 when the browser can compress, plain base64 otherwise), to back it up
+// or move it. A code is checked and migrated through withDefaults() before it can replace anything.
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s);};
+const zip=async(u,T)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer());
+async function saveCode(){const u=new TextEncoder().encode(JSON.stringify(S));
+ return typeof CompressionStream==='function'?'IR1:'+b64(await zip(u,CompressionStream)):'IR0:'+b64(u);}
+async function readCode(code){try{const m=/^IR([01]):([A-Za-z0-9+/=]+)$/.exec(String(code).replace(/\s+/g,''));if(!m)return null;
+  let u=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));if(m[1]==='1')u=await zip(u,DecompressionStream);
+  const x=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(u));
+  if(!x||typeof x!=='object'||!Number.isInteger(x.v)||x.v<1||x.v>newState().v||typeof x.level!=='number'||typeof x.gold!=='number'
+   ||!x.equip||!x.equip.weapon||!x.equip.shield||!Array.isArray(x.inv))return null;
+  return withDefaults(x);}catch(e){return null;}}
+async function copySaveCode(){const c=await saveCode();
+ let ok=false;try{ok=await within(navigator.clipboard.writeText(c).then(()=>true),2000);}catch(e){}
+ if(ok){toast('Save code copied');return;}
+ // Clipboard blocked (common inside the Claude app): show the code selected so it can be copied by hand
+ showModal(`<h2>Save code</h2><p class="small">Copy this code and keep it somewhere safe.</p><textarea class="codebox" id="codeout" readonly aria-label="Save code">${c}</textarea>
+  <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Done</button>`);
+ const t=$('codeout');t.focus();t.select();try{if(document.execCommand('copy'))toast('Save code copied');}catch(e){}}
+function askSaveCode(){showModal(`<h2>Load save code</h2><p class="small">Paste a save code below.</p><textarea class="codebox" id="codein" aria-label="Save code" autocomplete="off" spellcheck="false"></textarea>
+ <div class="btnrow"><button class="btn" data-a="closeModal">Cancel</button><button class="btn gold" data-a="codeRead">Load</button></div>`);}
+async function checkSaveCode(){const x=await readCode($('codein').value);if(!x){toast("That save code isn't valid");return;}R.codeSave=x;
+ showModal(`<h2>Load this save?</h2><p class="small">This replaces your current progress.</p><div class="row"><span>${saveSummary(x,x.lastSave)}</span></div>
+  <div class="btnrow"><button class="btn" data-a="closeModal">Cancel</button><button class="btn gold" data-a="codeDo">Replace</button></div>`);}
+function loadSaveCode(){const x=R.codeSave;R.codeSave=null;if(!x)return;$('modal').classList.remove('show');
+ x.lastSave=Date.now();adoptState(x);saveGame();cloudSave(true);toast('Save code loaded');}// no offline reward for the time since the code was made
 function loadGame(){try{const r=localStorage.getItem(SAVE_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
 function wipeGame(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
 

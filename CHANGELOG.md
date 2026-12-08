@@ -4,6 +4,12 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9.8 (2026-12-08)
+
+- **Build:** When the game runs in Claude without cloud save (signed out, or View access), a one-time notice warns that progress is only saved in this browser and how to keep it. ⚙ Settings shows a ⚠ Device only tag next to the save status whenever cloud save is off. The notice returns only if cloud save works again and is later lost.
+- **Build:** ⚙ Settings › Back up your save: Copy code puts the whole save on the clipboard as a compressed text code (or shows it to copy by hand when the clipboard is blocked); Load code takes a pasted code, shows its best stage and level, and replaces progress only after a confirm.
+- **Design:** Save codes are checked before use, and older codes migrate like old saves. Loading a code gives no offline reward for the time since it was made.
+
 ## v0.4.9.7 (2026-12-08)
 
 - **Build:** Calmer rarity palette (Common #7d786e, Uncommon #5e9a6b, Rare #5f8ec4, Epic #8f6fc4) with lighter versions for item names; used on tiles, the item card, found messages, loot orbs and the hero's gear trim.

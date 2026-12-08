@@ -22,6 +22,6 @@ const HELP_HTML=`<h2>How it works</h2>
 <li>At certain mastery levels you pick 1 of 2 mutations. Weapon mutations work while that weapon is equipped.</li>
 <li>Resetting your picks is free for now.</li></ul></details>
 <details><summary>While you're away</summary><p>Your hero keeps farming your best cleared stage at reduced speed, for up to ${OFFLINE_CAP_S/3600} hours. You'll get a summary when you return.</p></details>
-<details><summary>Saving</summary><p>The game saves automatically, and syncs to your Claude account when cloud save is on. Use <b>Save now</b> before switching devices.</p></details>
+<details><summary>Saving</summary><p>The game saves automatically, and syncs to your Claude account when cloud save is on. Use <b>Save now</b> before switching devices. <b>Copy code</b> in ⚙ Settings gives you your whole save as text: keep it as a backup, or load it in another browser.</p></details>
 <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Close</button>`;
 

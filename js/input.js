@@ -33,7 +33,12 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='closeSettings'){$('settings').classList.remove('show');return;}
  else if(a==='pickSave'){$('modal').classList.remove('show');const r=R.pickRes;R.pickRes=null;if(r)r(el.dataset.k);return;}
  else if(a==='save'){manualSave();return;}
- else if(a==='closeModal'){closeCard();$('modal').classList.remove('show');return;}
+ else if(a==='codeCopy'){$('settings').classList.remove('show');copySaveCode();return;}
+ else if(a==='codeLoad'){$('settings').classList.remove('show');askSaveCode();return;}
+ else if(a==='codeRead'){checkSaveCode();return;}
+ else if(a==='codeDo'){loadSaveCode();return;}
+ else if(a==='deviceOk'){deviceOnlySeen();$('modal').classList.remove('show');return;}
+ else if(a==='closeModal'){closeCard();R.codeSave=null;$('modal').classList.remove('show');return;}
  saveGame();dirty();}
 document.addEventListener('click',e=>{if(e.target.id==='modal'&&R.card){closeCard();return;}// a tap outside the item card closes it
  const el=e.target.closest('[data-a]');if(el)onAction(el);});

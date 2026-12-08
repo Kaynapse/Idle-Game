@@ -86,6 +86,7 @@ const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.9.8',["A one-time warning when your progress is only saved in this browser, plus a ⚠ Device only tag in ⚙ Settings","Copy code in ⚙ Settings gives you your whole save as text to keep as a backup","Load code brings a save back, in this or another browser"]],
  ['0.4.9.7',["Calmer rarity colours on items, cards, messages and loot orbs","Item tiles: dark with a rarity strip; NEW tag on items you haven't opened","Item card closes with a round ✕ (or tap outside)","How to play moved into ⚙ Settings; new cog icon"]],
  ['0.4.9.6',["Rare and Epic orbs glow where they dropped for a moment before flying to you","Epic drops flash the arena again"]],
  ['0.4.9.5',["Loot beams and the Epic flash are gone: drops are just orbs now","Item found messages now show at the top of the arena, under the boss bar"]],
