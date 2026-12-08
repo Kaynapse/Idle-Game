@@ -4,6 +4,14 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9.9 (2026-12-08)
+
+- **Build:** Hero › Stats redesigned: Offense (a gold Damage per second card, then Damage per hit, Attacks per second, Crit chance, Crit damage, Targeting), Defense (Max HP, Block, Regen) and Bonuses (Gold, XP, Drops as separate tiles). Each tile shows one total; the "base · gear" lines are gone.
+- **Build:** Tap a stat tile to open its breakdown (Without gear, From gear in green), which adds up to the total; one open at a time, tap again to close.
+- **Build:** Hero › Training: each training is a card with a level badge and "+X% per level · now +Y%"; the buy button is solid gold with ▲ when affordable, dark grey when not, and an outlined Max pill when maxed.
+- **Design:** Damage per second on the Stats tab now includes crits, matching the DPS on item cards.
+- **Design:** "Best stage cleared" and "Offline farming" rows removed from Stats (offline rules are in How to play).
+
 ## v0.4.9.8 (2026-12-08)
 
 - **Build:** When the game runs in Claude without cloud save (signed out, or View access), a one-time notice warns that progress is only saved in this browser and how to keep it. ⚙ Settings shows a ⚠ Device only tag next to the save status whenever cloud save is off. The notice returns only if cloud save works again and is later lost.

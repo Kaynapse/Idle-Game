@@ -96,26 +96,37 @@ const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subO
 const affordableTrain=()=>Object.keys(TRAIN).filter(k=>!(TRAIN[k].max&&S.training[k]>=TRAIN[k].max)&&S.gold>=trainCost(k,S.training[k]));
 function trainMarker(){const A=affordableTrain(),seen=new Set([...(R.trainSeen||[])].filter(k=>A.includes(k)));
  if(panelShown()&&tab==='hero'&&subOf('hero')==='training')A.forEach(k=>seen.add(k));R.trainSeen=seen;return A.some(k=>!seen.has(k));}
-const rowKV=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
-const pc=x=>Math.round(x*100)+'%',sgn=(x,f)=>(x<-1e-9?'−':'+')+f(Math.abs(x));
-// A Stats row for a stat gear affects: the total, and under it "base X · gear +Y" (base = starter gear, see baseEquip).
-function rowG(k,f,key,gf=f,unit=''){const st=stats(),b=stats(baseEquip());let t,bv,g;
- if(Array.isArray(key)){t=key.map(x=>st[x]);bv=key.map(x=>b[x]);g=f(t.map((x,i)=>x-bv[i]+1));}// multipliers: gear adds on top of 1
- else{t=st[key];bv=b[key];g=sgn(t-bv,gf);}
- return `<div class="row" data-stat="${[].concat(key).join(',')}"><span class="k">${k}<span class="gl">base ${f(bv)} · gear ${g}</span></span><span class="v">${f(t)}${unit}</span></div>`;}
+const pc=x=>Math.round(x*100)+'%',sgn=(x,f)=>(x<-1e-9?'−':'+')+f(Math.abs(x)),trim1=x=>+x.toFixed(1);
+// Hero › Stats: tiles in three groups. Tap a tile to open its breakdown: a list of sources that add up to the total.
+// Only "Without gear" and "From gear" for now (without gear = starter gear, see baseEquip); training, mastery and
+// similar can be added later as more entries in statSources() without changing the layout.
+// v: value from a stats() result · f: shown total · d: shown part (sign added)
+const bonus=k=>({v:st=>st[k]-1,f:x=>'+'+pc(x),d:pc});
+const STAT_T={dps:{n:'Damage per second',v:dpsOf,f:fmt},dmg:{n:'Damage per hit',f:fmt},aps:{n:'Attacks per second',f:x=>x.toFixed(2)},
+ crit:{n:'Crit chance',f:pc},critMult:{n:'Crit damage',f:x=>'×'+x.toFixed(1),d:x=>x.toFixed(1)},
+ hp:{n:'Max HP',f:fmt},block:{n:'Block',f:pc},regen:{n:'Regen',f:x=>trim1(x*100)+'%/s'},
+ goldM:{n:'Gold',...bonus('goldM')},xpM:{n:'XP',...bonus('xpM')},dropM:{n:'Drops',...bonus('dropM')}};
+const statVal=(k,st)=>(STAT_T[k].v||(x=>x[k]))(st);
+function statSources(k){const t=statVal(k,stats()),b=statVal(k,stats(baseEquip()));return[{n:'Without gear',v:b},{n:'From gear',v:t-b,gear:true}];}
+function statTile(k,cls=''){const s=STAT_T[k],t=statVal(k,stats()),open=R.statOpen===k;
+ const parts=open?`<span class="sbd">${statSources(k).map(p=>`<span class="${p.gear?'gear':''}"><span>${p.n}</span><b data-v="${p.v}">${p.gear?sgn(p.v,s.d||s.f):s.f(p.v)}</b></span>`).join('')}</span>`:'';
+ return `<button class="stile ${cls}${open?' open':''}" data-a="stat" data-k="${k}" data-total="${t}" aria-expanded="${open}">${open||cls
+  ?`<span class="shd"><span class="sl">${s.n}</span><span class="sv">${s.f(t)}</span></span>`:`<span class="sv">${s.f(t)}</span><span class="sl">${s.n}</span>`}${parts}</button>`;}
+const plainTile=(v,n)=>`<div class="stile plain"><span class="sv">${v}</span><span class="sl">${n}</span></div>`;
+function statsHtml(){const two=twoHanded();
+ return `<p class="sgrp">Offense</p>${statTile('dps','head')}<div class="sgrid">${['dmg','aps','crit','critMult'].map(k=>statTile(k)).join('')}${plainTile(S.equip.weapon.kind==='blunt'?'Toughest':'Densest','Targeting')}</div>
+  <p class="sgrp">Defense</p><div class="sgrid c3">${statTile('hp')}${two?plainTile('—','Block'):statTile('block')}${statTile('regen')}</div>
+  <p class="sgrp">Bonuses</p><div class="sgrid c3">${['goldM','xpM','dropM'].map(k=>statTile(k)).join('')}</div>
+  <p class="small shint">Tap a stat to see where it comes from</p>`;}
+// Hero › Training: one card per training (level badge, effect per level and in total, buy button).
+function trainCard(k){const t=TRAIN[k],l=S.training[k],c=trainCost(k,l);
+ return `<div class="tcard" data-k="${k}"><div class="tinfo"><span class="tname"><b>${t.n}</b><span class="lvb">Lv ${l}${t.max?'/'+t.max:''}</span></span>
+  <span class="small">${t.d} · <span class="nw">now +${trim1(t.p*l*100)}%</span></span></div>
+  ${t.max&&l>=t.max?'<span class="maxp">Max</span>':`<button class="btn buy tbuy" data-a="train" data-k="${k}" data-cost="${c}" data-label="${fmt(c)}">${fmt(c)}</button>`}</div>`;}
 function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'),st=stats(),old=P.querySelector('.scroll');
  R.scrollPos=R.scrollPos||{};if(old&&R.panelKey)R.scrollPos[R.panelKey]=old.scrollTop;// keep each list's scroll position across redraws
  const sub=subOf(tab);let html='';
- if(tab==='hero'){html=segHtml('hero')+'<div class="scroll">'+(sub==='stats'?
-  rowG('Damage per hit',fmt,'dmg')+rowG('Attacks per second',x=>x.toFixed(2),'aps')+rowKV('Damage per second',fmt(st.dmg*st.aps))+rowG('Max HP',fmt,'hp')
-  +(st.two?rowKV('Block chance','None (two-handed)'):rowG('Block chance',pc,'block'))+rowG('Crit chance',pc,'crit')+rowG('Crit damage',x=>'×'+x.toFixed(1),'critMult',x=>x.toFixed(1))
-  +rowG('HP regen',x=>(x*100).toFixed(1)+'%','regen',undefined,' per second')
-  +(st.goldM>1||st.xpM>1||st.dropM>1?rowG('Gold / XP / drop bonus',m=>m.map(x=>`+${Math.round((x-1)*100)}%`).join(' / '),['goldM','xpM','dropM']):'')
-  +rowKV('Targeting',S.equip.weapon.kind==='blunt'?'Toughest enemy':'Densest group')
-  +rowKV('Best stage cleared',S.best<0?'None':`${Math.floor(S.best/10)+1}-${S.best%10+1}`)
-  +rowKV('Offline farming',`Best stage · ${OFFLINE_EFF*100}% · ${OFFLINE_CAP_S/3600}h cap`)
-  :Object.entries(TRAIN).map(([k,t])=>{const l=S.training[k],mx=t.max&&l>=t.max;return `<div class="row"><span><b>${t.n} ${l}${t.max?`/${t.max}`:''}</b><br><span class="small">${t.d}</span></span>
-   ${mx?'<span class="v">Max</span>':`<button class="btn sm buy" data-a="train" data-k="${k}" data-cost="${trainCost(k,l)}" data-label="${fmt(trainCost(k,l))} g">${fmt(trainCost(k,l))} g</button>`}</div>`;}).join(''))+'</div>';}
+ if(tab==='hero')html=segHtml('hero')+'<div class="scroll">'+(sub==='stats'?statsHtml():Object.keys(TRAIN).map(trainCard).join(''))+'</div>';
  else if(tab==='mastery'){const p=sub,m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p;
   html=segHtml('mastery')+`<div class="scroll"><div class="ph"><span class="small">${PATHS[p].g} · ${on?'active':'inactive'}</span><b style="color:var(--gold);white-space:nowrap;flex:none">Mastery ${m.lvl}</b></div>
    <div class="bar" style="margin-top:6px"><i data-mbar="${p}"></i></div>

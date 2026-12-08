@@ -79,13 +79,15 @@ const HERO_HP_PER_LVL=0.05;// +5% max HP per player level
 const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);
 const enemyHp=i=>12*1.11**i*1.5**chap(i), enemyDmg=i=>1.6*1.08**i*1.42**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
 const itemGrowth=il=>1.08**il, xpNeed=l=>30*1.25**(l-1), mNeed=l=>100*1.15**l;
-const TRAIN={str:{n:'Strength',d:'+10% damage per level',c0:15,g:1.6},vit:{n:'Vitality',d:'+10% max HP per level',c0:15,g:1.6},
- haste:{n:'Haste',d:'+5% attack speed per level',c0:40,g:1.9,max:10},prec:{n:'Precision',d:'+1% crit chance per level',c0:30,g:1.75,max:25},
- fer:{n:'Ferocity',d:'+10% crit damage per level',c0:30,g:1.7}};
+// p = effect per level (0.1 = +10%), shown on the Training card as the total so far
+const TRAIN={str:{n:'Strength',d:'+10% damage per level',p:0.1,c0:15,g:1.6},vit:{n:'Vitality',d:'+10% max HP per level',p:0.1,c0:15,g:1.6},
+ haste:{n:'Haste',d:'+5% attack speed per level',p:0.05,c0:40,g:1.9,max:10},prec:{n:'Precision',d:'+1% crit chance per level',p:0.01,c0:30,g:1.75,max:25},
+ fer:{n:'Ferocity',d:'+10% crit damage per level',p:0.1,c0:30,g:1.7}};
 const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.9.9',["Hero › Stats is grouped into Offense, Defense and Bonuses, with one big tile per stat","Tap a stat to see how much comes from your gear","Damage per second now counts crits (same number as on item cards)","Training: each upgrade is a card showing its level and total bonus; gold button when you can afford it"]],
  ['0.4.9.8',["A one-time warning when your progress is only saved in this browser, plus a ⚠ Device only tag in ⚙ Settings","Copy code in ⚙ Settings gives you your whole save as text to keep as a backup","Load code brings a save back, in this or another browser"]],
  ['0.4.9.7',["Calmer rarity colours on items, cards, messages and loot orbs","Item tiles: dark with a rarity strip; NEW tag on items you haven't opened","Item card closes with a round ✕ (or tap outside)","How to play moved into ⚙ Settings; new cog icon"]],
  ['0.4.9.6',["Rare and Epic orbs glow where they dropped for a moment before flying to you","Epic drops flash the arena again"]],

@@ -145,7 +145,6 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .eqb{flex:none;font-size:11px;font-weight:700;color:var(--ink);background:var(--iron);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 .badge.okb{background:var(--ok);color:#10210f}
 /* Stats: "base X · gear +Y" under rows that gear affects */
-.gl{display:block;font-size:11px;color:var(--dim)}
 /* Gear sheet: equipped tiles + what gear adds, filter chips, the bag as a 5-column grid, bottom bar */
 .eqrow{flex:none;display:flex;gap:10px;align-items:center}
 .gadds{flex:1;display:flex;flex-direction:column;gap:2px;font-size:12px;overflow:hidden}
@@ -198,6 +197,22 @@ select{font:inherit;font-size:13px;min-height:44px;background:var(--iron);color:
 .card .row .btn{flex:none}
 .flag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:700;white-space:nowrap;vertical-align:1px}.flag[hidden]{display:none}
 .flag.warn{color:#e3a64a;background:#3a2c15;border:1px solid #e3a64a88}
+.sgrp{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#a89a74;margin:12px 0 6px}.sgrp:first-child{margin-top:4px}
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sgrid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.stile{width:100%;min-height:44px;background:#22252c;border:1px solid #2f333c;border-radius:12px;padding:10px;text-align:left;color:var(--ink);font:inherit;display:flex;flex-direction:column;gap:2px;min-width:0}
+.stile .sv{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stile .sl{font-size:11px;color:var(--dim)}
+.stile.open{grid-column:1/-1;border-color:var(--gold)}
+.stile .shd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.stile .shd .sl{font-size:12px}
+.stile.head{margin-bottom:8px;padding:12px}.stile.head .sv{font-size:26px;color:#f0d48a}
+.sbd{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px}.sbd>span{display:flex;justify-content:space-between}.sbd>span>span{color:var(--dim)}.sbd b{font-weight:600}.sbd .gear b{color:#6fbf80}
+.shint{text-align:center;margin:12px 0 4px}
+.tcard{display:flex;align-items:center;gap:10px;background:#22252c;border:1px solid #2f333c;border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.tinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.tname{display:flex;align-items:center;gap:8px}.tname b{font-size:14px}
+.lvb{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--iron);color:var(--gold);font-weight:700;white-space:nowrap}
+.btn.tbuy{flex:none;min-width:92px;border-radius:10px;font-weight:700}.btn.tbuy:disabled{opacity:1;color:var(--dim);background:#22252c}
+.btn.buy.tbuy.afford{background:var(--gold);border-color:var(--gold);color:#1b1608}
+.nw{white-space:nowrap}
+.maxp{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);color:var(--dim);display:flex;align-items:center;font-weight:600}
 .row .btns{flex:none;display:flex;gap:6px}
 .codebox{display:block;width:100%;height:110px;resize:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:16px/1.3 ui-monospace,monospace;word-break:break-all}
 #codeout{font-size:12px}

@@ -14,6 +14,7 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);if(R.card===it.id)openCard(it.id);}}
  else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;S.bagRows++;toast(`Bag expanded to ${invCap()} slots`);}
  else if(a==='card'){openCard(el.dataset.id);return;}
+ else if(a==='stat'){R.statOpen=R.statOpen===el.dataset.k?null:el.dataset.k;dirty();return;}// one breakdown open at a time
  else if(a==='filter'){R.bagFilter=el.dataset.k;dirty();return;}
  // Salvage mode: tap tiles or quick chips to select, then the red button salvages right away (it is the confirmation)
  else if(a==='salvMode'){R.salv=new Set();showTabs();return;}

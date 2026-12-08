@@ -126,12 +126,8 @@ async def test_offline_cap(browser):
           and kills24 in modal and kills30 not in modal)
     check('offline: 30h away gives exactly 24h of progress, modal shows the 24h cap', ok and not errors,
           errors or f'modal={modal[:120]!r} expected kills {kills24}')
-    await page.click('[data-a=closeModal]')
-    await page.click('[data-tab=hero]')
-    await page.click('.seg [data-k=stats]')
-    await page.wait_for_timeout(200)
-    hero = await page.inner_text('#panel')
-    check('offline: Hero tab shows the 24h cap', '24h cap' in hero, hero[-200:])
+    help_ = await page.evaluate('HELP_HTML')
+    check('offline: How to play names the 24h cap', 'up to 24 hours' in help_, help_[-300:])
     await page.context.close()
 
 
@@ -404,7 +400,7 @@ async def test_layout(browser):
         await page.evaluate(LAYOUT_FILL)
         await page.wait_for_timeout(150)
         full = await page.evaluate(RECT, '#cv')  # phone: no panel open yet, the arena gets the space
-        scrolls, sideways = [], []
+        scrolls, sideways, hero_fit = [], [], []
         inside = lambda b: b['l'] >= 0 and b['t'] >= 0 and b['r'] <= w + 0.5 and b['b'] <= h + 0.5
         for tab, subs in (('hero', ('stats', 'training')), ('mastery', ('greatsword', 'shield', 'blunt')), ('gear', (None, 'salv'))):
             await page.click(f'[data-tab={tab}]')
@@ -423,6 +419,16 @@ async def test_layout(browser):
                       if((o==='auto'||o==='scroll')&&el.scrollWidth>el.clientWidth+1)bad.push(el.className||el.tagName);}return bad;}''')
                 if side:
                     sideways.append(f'{tab}/{sub}: {side}')
+                if tab == 'hero':  # tiles and buy buttons: touch-sized and inside the panel (with a breakdown open too)
+                    if sub == 'stats':
+                        await page.click('[data-a=stat][data-k=aps]')
+                        await page.wait_for_timeout(100)
+                    hero_fit.append(await page.evaluate('''(()=>{const p=document.querySelector('#panel .scroll').getBoundingClientRect();
+                      const els=[...document.querySelectorAll('#panel .stile,#panel .tbuy,#panel .tcard')];
+                      return {n:els.length,minh:Math.min(...els.map(e=>e.getBoundingClientRect().height)),
+                        out:els.filter(e=>{const r=e.getBoundingClientRect();return r.left<p.left-0.5||r.right>p.right+0.5}).length}})()'''))
+        check(f'layout {w}x{h}: Hero stats tiles and training cards fit the panel, all at least 44px tall',
+              len(hero_fit) == 2 and all(x['n'] >= 5 and x['minh'] >= 44 and not x['out'] for x in hero_fit), hero_fit)
         bar = await page.evaluate(RECT, '.bagbar')
         tiles = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile')].map(t=>t.getBoundingClientRect().width)")
         cols = await page.evaluate("getComputedStyle(document.querySelector('.grid')).gridTemplateColumns.split(' ').length")
@@ -734,31 +740,92 @@ def _num(t):
     return float(m.group()) * mult
 
 
-async def test_stats_split(browser):
+STATS_SETUP = """update=()=>{};S.level=1;const w=makeItem('blunt',40,2);w.aff={crit:0.05,gold:0.1};S.equip.weapon=w;
+  const s=makeItem('shield',40,2);s.aff={hp:0.08};S.equip.shield=s;dirty();"""
+OPEN_TILES = "[...document.querySelectorAll('#panel .stile.open')].map(t=>t.dataset.k)"
+
+
+async def test_stats_tiles(browser):
     page, errors = await open_game(browser)
-    await page.evaluate("""update=()=>{};S.level=1;const w=makeItem('blunt',40,2);w.aff={crit:0.05,gold:0.1};S.equip.weapon=w;
-      const s=makeItem('shield',40,2);s.aff={hp:0.08};S.equip.shield=s;dirty();""")
+    await page.evaluate(STATS_SETUP)
     await page.click('[data-tab=hero]')
     await page.click('.seg [data-k=stats]')
     await page.wait_for_timeout(150)
-    rows = await page.evaluate('''[...document.querySelectorAll('#panel .row[data-stat]')].map(r=>({k:r.dataset.stat,
-      gl:r.querySelector('.gl').textContent,v:r.querySelector('.v').textContent}))''')
-    bad = []
-    for r in rows:
-        if ',' in r['k']:
-            continue
-        b, g = r['gl'].removeprefix('base ').split(' · gear ')
-        t, bv, gv = _num(r['v']), _num(b), _num(g)
-        if abs(bv + gv - t) > max(0.011, 0.02 * abs(t)):  # displayed values are rounded
-            bad.append(r)
-    by = {r['k']: r for r in rows}
-    keys = [r['k'] for r in rows]
-    ok = (keys == ['dmg', 'aps', 'hp', 'block', 'crit', 'critMult', 'regen', 'goldM,xpM,dropM'] and not bad
-          and by['crit']['gl'] == 'base 5% · gear +5%' and by['crit']['v'] == '10%'
-          and by['goldM,xpM,dropM']['gl'] == 'base +0% / +0% / +0% · gear +10% / +0% / +0%'
-          and await page.locator('#panel .row').count() == 12)  # same rows as before: no new ones
-    check('stats: rows gear affects show "base X · gear +Y" and they add up to the total; no new rows',
-          ok and not errors, errors or dict(rows=rows, bad=bad))
+    lay = await page.evaluate("""(()=>{const g=[...document.querySelectorAll('#panel .sgrp')].map(e=>e.textContent);
+      const tiles=[...document.querySelectorAll('#panel .stile')].map(t=>({k:t.dataset.k||null,l:t.querySelector('.sl').textContent,
+        v:t.querySelector('.sv').textContent,fs:getComputedStyle(t.querySelector('.sv')).fontSize,ls:getComputedStyle(t.querySelector('.sl')).fontSize,
+        tag:t.tagName}));return {g,tiles,head:getComputedStyle(document.querySelector('.stile.head .sv')).color,
+        hint:document.querySelector('#panel .shint').textContent,old:document.querySelectorAll('#panel .gl,#panel .row').length}})()""")
+    labels = [t['l'] for t in lay['tiles']]
+    by = {t['l']: t for t in lay['tiles']}
+    ok = (lay['g'] == ['Offense', 'Defense', 'Bonuses'] and labels == ['Damage per second', 'Damage per hit', 'Attacks per second',
+          'Crit chance', 'Crit damage', 'Targeting', 'Max HP', 'Block', 'Regen', 'Gold', 'XP', 'Drops']
+          and all(t['fs'] == '18px' and t['ls'] == '11px' for t in lay['tiles'] if t['l'] != 'Damage per second')
+          and lay['head'] == 'rgb(240, 212, 138)' and lay['hint'] == 'Tap a stat to see where it comes from' and lay['old'] == 0
+          and by['Targeting']['v'] == 'Toughest' and by['Targeting']['tag'] == 'DIV' and by['Crit chance']['v'] == '10%'
+          and by['Gold']['v'] == '+10%' and by['XP']['v'] == '+0%'
+          and await page.evaluate("Math.abs(+document.querySelector('.stile.head').dataset.total-dpsOf(stats()))<1e-6"))
+    check('stats: Offense / Defense / Bonuses groups with a gold DPS card and 18px tiles; no "base · gear" lines',
+          ok, lay)
+
+    bad, seen = [], []
+    for k in ('dps', 'dmg', 'aps', 'crit', 'critMult', 'hp', 'block', 'regen', 'goldM', 'xpM', 'dropM'):
+        await page.click(f'[data-a=stat][data-k={k}]')
+        await page.wait_for_timeout(60)
+        r = await page.evaluate(f"""(()=>{{const t=document.querySelector('.stile[data-k={k}]');return {{open:{OPEN_TILES},
+          total:+t.dataset.total,parts:[...t.querySelectorAll('.sbd>span')].map(p=>({{n:p.children[0].textContent,v:+p.querySelector('b').dataset.v,
+          t:p.querySelector('b').textContent,c:getComputedStyle(p.querySelector('b')).color}})),
+          wide:t.getBoundingClientRect().width>=t.parentElement.getBoundingClientRect().width-1,
+          border:getComputedStyle(t).borderTopColor}}}})()""")
+        seen.append(r['open'])
+        names = [p['n'] for p in r['parts']]
+        if (r['open'] != [k] or names != ['Without gear', 'From gear'] or abs(sum(p['v'] for p in r['parts']) - r['total']) > 1e-9 * max(1, r['total'])
+                or r['parts'][1]['c'] != 'rgb(111, 191, 128)' or not r['parts'][1]['t'].startswith(('+', '−'))
+                or not r['wide'] or r['border'] != 'rgb(216, 178, 90)'):
+            bad.append((k, r))
+    check('stats: tapping a tile opens it full width with "Without gear" + "From gear" adding up to the total; one open at a time',
+          not bad, bad[:2])
+    await page.click('[data-a=stat][data-k=dropM]')
+    await page.wait_for_timeout(60)
+    closed = await page.evaluate(OPEN_TILES)
+    gear_part = await page.evaluate("statSources('crit')[1].v")
+    check('stats: tapping the open tile again closes it; crit gear part is the +5% from the weapon',
+          closed == [] and abs(gear_part - 0.05) < 1e-9, (closed, gear_part))
+
+    await page.evaluate("S.equip.weapon=makeItem('greatsword',40,1);dirty();")
+    await page.wait_for_timeout(150)
+    blk = await page.evaluate("(()=>{const t=[...document.querySelectorAll('.stile')].find(t=>t.querySelector('.sl').textContent==='Block');"
+                              "return {v:t.querySelector('.sv').textContent,tag:t.tagName,tg:document.querySelector('.stile.plain .sv').textContent}})()")
+    check('stats: with a two-hander Block shows "—" and does not open; Targeting says Densest',
+          blk == {'v': '—', 'tag': 'DIV', 'tg': 'Densest'} and not errors, (blk, errors))
+    await page.context.close()
+
+
+async def test_training_cards(browser):
+    page, errors = await open_game(browser)
+    await page.evaluate("update=()=>{};S.training={str:22,vit:0,haste:10,prec:18,fer:3};"
+                        "S.gold=trainCost('str',22)+1;dirty();")  # Strength affordable, Precision not, Haste maxed
+    await page.click('[data-tab=hero]')
+    await page.click('.seg [data-k=training]')
+    await page.wait_for_timeout(250)
+    cards = await page.evaluate("""[...document.querySelectorAll('#panel .tcard')].map(c=>{const b=c.querySelector('.tbuy'),m=c.querySelector('.maxp');
+      return {k:c.dataset.k,lv:c.querySelector('.lvb').textContent,line:c.querySelector('.tinfo .small').textContent,
+        btn:b?{t:b.textContent,dis:b.disabled,bg:getComputedStyle(b).backgroundColor}:null,max:m?m.textContent:null}})""")
+    by = {c['k']: c for c in cards}
+    gold = 'rgb(216, 178, 90)'
+    ok = ([c['k'] for c in cards] == ['str', 'vit', 'haste', 'prec', 'fer']
+          and by['str']['lv'] == 'Lv 22' and by['str']['line'] == '+10% damage per level · now +220%'
+          and by['haste']['lv'] == 'Lv 10/10' and by['haste']['max'] == 'Max' and by['haste']['btn'] is None
+          and by['prec']['lv'] == 'Lv 18/25' and by['prec']['line'] == '+1% crit chance per level · now +18%'
+          and by['fer']['line'] == '+10% crit damage per level · now +30%' and by['vit']['line'].endswith('now +0%')
+          and by['str']['btn']['t'].startswith('▲ ') and not by['str']['btn']['dis'] and by['str']['btn']['bg'] == gold
+          and by['prec']['btn']['dis'] and not by['prec']['btn']['t'].startswith('▲') and by['prec']['btn']['bg'] != gold
+          and ' g' not in by['prec']['btn']['t'])
+    check('training: cards show the level badge, effect "now +X%", and gold ▲ / grey / Max buttons', ok, cards)
+    await page.click('[data-a=train][data-k=str]')
+    await page.wait_for_timeout(150)
+    after = await page.evaluate("({l:S.training.str,lv:document.querySelector('.tcard[data-k=str] .lvb').textContent})")
+    check('training: buying from a card levels up and redraws it', after == {'l': 23, 'lv': 'Lv 23'} and not errors, (after, errors))
     await page.context.close()
 
 
@@ -1203,7 +1270,7 @@ async def test_save_code(browser):
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
-         test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
+         test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
          test_cleanup1, test_device_only_warning, test_save_code, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
