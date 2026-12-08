@@ -4,6 +4,10 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9.4 (2026-12-08)
+
+- **Tuning:** Loot beams: the pillar is now an upside-down cone (narrow at the drop spot, widening and fading upward), about half as bright, and the same height for Rare and Epic.
+
 ## v0.4.9.3 (2026-12-08)
 
 - **Build:** Loot beams: a dropped item flies from where the enemy died to the hero as a glowing orb in its rarity colour, ending in a burst. Rare drops show a light pillar first; Epics a taller pillar and a short arena flash. Auto-salvaged drops fly grey and turn into "+X g". A boss's second drop starts a moment later beside the first. At most 8 in flight; offline drops show nothing. With reduced motion, only a ring on the hero.

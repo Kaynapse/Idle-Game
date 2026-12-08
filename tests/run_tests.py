@@ -938,14 +938,14 @@ async def test_loot_beams(browser):
       return {l,left:R.loot.length,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[0].c),inv:S.inv.length};}""")
     check('loot: a drop flies an orb in its rarity colour that ends in a burst on the hero within 1s',
           c == {'l': [{'pil': 0, 'c': '#b9b2a3'}], 'left': 0, 'ring': True, 'inv': 1}, c)
-    e = await page.evaluate("""()=>{R.fx=[];drop(3);const l=R.loot[0],o={pil:l.pil,ph:l.ph,flash:R.flash>0};step(0.2);o.flashGone=R.flash===0;
+    e = await page.evaluate("""()=>{R.fx=[];drop(3);const l=R.loot[0],o={pil:l.pil,flash:R.flash>0};step(0.2);o.flashGone=R.flash===0;
       o.still=R.loot.length;step(0.8);o.left=R.loot.length;o.ring=R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c);
       o.toast=document.getElementById('toasts').textContent;return o;}""")
-    check('loot: an Epic shows a tall pillar, a short arena flash and a toast, then lands',
-          e['pil'] == 0.5 and e['ph'] == 110 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0
+    check('loot: an Epic shows a beam, a short arena flash and a toast, then lands',
+          e['pil'] == 0.5 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0
           and e['ring'] and 'Epic' in e['toast'] and 'found!' in e['toast'], e)
-    r = await page.evaluate("()=>{drop(2);const l=R.loot[0];return {pil:l.pil,ph:l.ph,flash:R.flash};}")
-    check('loot: a Rare shows a shorter pillar and no flash', r == {'pil': 0.5, 'ph': 55, 'flash': 0}, r)
+    r = await page.evaluate("()=>{drop(2);const l=R.loot[0];return {pil:l.pil,flash:R.flash};}")
+    check('loot: a Rare shows the same beam and no flash', r == {'pil': 0.5, 'flash': 0}, r)
     await page.evaluate('step(1.2);R.fx=[];')
     sv = await page.evaluate("""()=>{S.autoSalv=2;const g=S.gold,n=S.inv.length;drop(1);const l=R.loot[0],o={c:l.c,paid:S.gold>g,kept:S.inv.length>n};
       step(0.5);const t=R.fx.find(f=>f.k==='t');o.text=t&&t.t;o.tc=t&&t.c;o.ring=R.fx.some(f=>f.k==='r');S.autoSalv=0;return o;}""")

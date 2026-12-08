@@ -70,7 +70,7 @@ function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
  if(REDUCED_MQ.matches){fxRing(R.hero.x,R.hero.y,L.burstR,c);return;}// no flying or flash: just a ring on the hero
  if(kept&&it.rar===3)R.flash=L.flash;
  if(R.loot.length>=L.max){end();return;}
- R.loot.push({x:x+n*L.offset,y,c,t:-n*L.stagger,pil:kept&&it.rar>=2?L.pillar:0,ph:L.pillarH[it.rar],end});}
+ R.loot.push({x:x+n*L.offset,y,c,t:-n*L.stagger,pil:kept&&it.rar>=2?L.pillar:0,end});}
 function hit(e,dmg,o={}){if(e.dead)return;
  if(e.sunder>0)dmg*=1.15;
  if(o.src!=='shield'&&act('greatsword','heavy')&&e.hp>e.max*0.5)dmg*=1.25;
