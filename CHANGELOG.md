@@ -4,6 +4,16 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.91 (2026-12-08)
+
+- **Build:** Mastery tab is an icon tree: path chips with mastery levels (dot when a pick waits), a compact header with "Next at N", and one row per milestone with its two mutations as icon nodes. Edge colours show chosen (green), available (yellow), not chosen (faded) and locked (dim dashed). Tap a node to read it in the card below; available picks have a Choose button, with Reset picks (free) beside it. A waiting pick is preselected.
+- **Build:** Every mutation has its own line icon, stored with the mutation in config.js.
+- **Build:** How to play rewritten as six short topics with icons (Fighting, Gear, Training, Mastery, While you are away, Saving), one open at a time, with a ‹ Settings button back.
+- **Build:** Settings redesigned: icon rows for How to play, What's new, a Sound switch (saved; no sound yet) and Auto-salvage; a save card with the cloud status, how long ago it saved, Save now and the save codes; version and an outlined Reset save at the bottom; ✕ to close.
+- **Build:** The offline summary shows the time away, the farmed stage, tiles for Gold, Levels, Enemies defeated and Mastery gained, items found as rarity chips with auto-salvaged ones and their gold, and a big Collect button.
+- **Fix:** How to play no longer mentions the old new-item ring.
+- **Code:** Save format v10 (sound setting). Versions now count v0.4.91, v0.4.92 …
+
 ## v0.4.9.9 (2026-12-08)
 
 - **Build:** Hero › Stats redesigned: Offense (a gold Damage per second card, then Damage per hit, Attacks per second, Crit chance, Crit damage, Targeting), Defense (Max HP, Block, Regen) and Bonuses (Gold, XP, Drops as separate tiles). Each tile shows one total; the "base · gear" lines are gone.

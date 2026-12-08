@@ -38,20 +38,34 @@ function rollAffixes(kind,rar){const pool=[...AFF_POOL[kind==='shield'?'shield':
  return a;}
 const affText=(k,v)=>`+${(v*100).toFixed(v<0.1&&k==='regen'?1:0)}% ${AFF[k].n}`;
 const KIND_NAME={greatsword:'Greatsword',blunt:'Hammer',shield:'Shield'};
-const PATHS={greatsword:{n:'Greatsword',g:'Damage dealt with a greatsword'},shield:{n:'Shield',g:'Damage blocked (needs a one-handed weapon)'},blunt:{n:'Blunt',g:'Damage dealt with a hammer'}};
+// src = where mastery XP comes from (Mastery tab header)
+const PATHS={greatsword:{n:'Greatsword',src:'From greatsword damage'},shield:{n:'Shield',src:'From blocked damage (one-handed weapons only)'},blunt:{n:'Blunt',src:'From hammer damage'}};
+// Mutations per path and milestone: [id, name, description, icon]. icon = the inside of a 24×24 stroke SVG (line icon).
 const MUT={
- greatsword:{5:[['cleave','Cleave','Hits also strike enemies near the target for 50%.'],['gsSpeed','Swiftness','+25% attack speed.']],
-  15:[['bleed','Bleed','Crits make the enemy bleed for 60% of the hit over 3s.'],['lifeKill','Bloodthirst','Each kill heals 3% max HP.']],
-  30:[['whirl','Whirlwind','Every 10th attack hits all nearby enemies for 150%.'],['exec','Executioner','Hits kill normal enemies under 15% HP.']],
-  10:[['momentum','Momentum','Each kill: +3% attack speed for 4s, stacks 5 times.'],['heavy','Heavy Edge','+25% damage to enemies above 50% HP.']],
-  20:[['ironwill','Iron Will','Take 20% less damage while 3+ enemies are in reach.'],['secondwind','Second Wind','Dropping below 30% HP heals 20% max HP (every 30s).']],
-  25:[['frenzy','Blood Frenzy','Each kill: +2% damage until the stage ends, up to +30%.'],['guardbreak','Guardbreaker','Every 6th attack deals double damage and stuns 0.5s.']]},
- shield:{5:[['shBlock','Guard','+10% block chance.'],['shHp','Stalwart','+25% max HP.']],
-  15:[['bash','Shield Bash','Blocking stuns the attacker for 1s.'],['thorns','Thorns','Blocking hits the attacker for 50% of your damage.']],
-  30:[['bulwark','Bulwark','Every 5th block releases a 200% shockwave.'],['fortress','Fortress','Immune to damage for 2s every 20s.']]},
- blunt:{5:[['sunder','Sunder','Hit enemies take +15% damage for 3s.'],['knock','Knockback','Hits knock normal enemies back.']],
-  15:[['stun','Concussion','Hits have a 20% chance to stun for 1s.'],['punish','Punish','Every 4th hit stuns 0.5s; stunned enemies take +60%.']],
-  30:[['quake','Earthquake','Kills send out a 60% shockwave.'],['crusher','Crusher','Every 5th hit deals triple damage.']]}};
+ greatsword:{5:[['cleave','Cleave','Hits also strike enemies near the target for 50%.','<path d="M4 16c4-8 12-10 16-8"/><path d="M15 5l5 3-3 5"/>'],
+   ['gsSpeed','Swiftness','+25% attack speed.','<path d="M5 6l6 6-6 6M12 6l6 6-6 6"/>']],
+  10:[['momentum','Momentum','Each kill: +3% attack speed for 4s, stacks 5 times.','<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/>'],
+   ['heavy','Heavy Edge','+25% damage to enemies above 50% HP.','<path d="M12 3v14M6 11l6 6 6-6"/><path d="M5 21h14"/>']],
+  15:[['bleed','Bleed','Crits make the enemy bleed for 60% of the hit over 3s.','<path d="M12 3c3 4.5 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 3-6.5 6-11z"/>'],
+   ['lifeKill','Bloodthirst','Each kill heals 3% max HP.','<path d="M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"/>']],
+  20:[['ironwill','Iron Will','Take 20% less damage while 3+ enemies are in reach.','<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'],
+   ['secondwind','Second Wind','Dropping below 30% HP heals 20% max HP (every 30s).','<path d="M3 9h12a3 3 0 1 0-3-3M3 15h16a3 3 0 1 1-3 3"/>']],
+  25:[['frenzy','Blood Frenzy','Each kill: +2% damage until the stage ends, up to +30%.','<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 2 3 4"/>'],
+   ['guardbreak','Guardbreaker','Every 6th attack deals double damage and stuns 0.5s.','<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 6l-2 5h4l-2 5"/>']],
+  30:[['whirl','Whirlwind','Every 10th attack hits all nearby enemies for 150%.','<path d="M12 12a2 2 0 1 0 2 2M12 12a5 5 0 1 1-5 5M12 12a8 8 0 1 0 8-8"/>'],
+   ['exec','Executioner','Hits kill normal enemies under 15% HP.','<path d="M5 19L19 5M14 5h5v5"/><path d="M5 14l5 5"/>']]},
+ shield:{5:[['shBlock','Guard','+10% block chance.','<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'],
+   ['shHp','Stalwart','+25% max HP.','<path d="M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"/><path d="M12 9v6M9 12h6"/>']],
+  15:[['bash','Shield Bash','Blocking stuns the attacker for 1s.','<path d="M10 4l6 2.2v5c0 4-2.7 6.4-6 7.3-3.3-.9-6-3.3-6-7.3v-5z"/><path d="M19 8l3-1M19 12h3M19 16l3 1"/>'],
+   ['thorns','Thorns','Blocking hits the attacker for 50% of your damage.','<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>']],
+  30:[['bulwark','Bulwark','Every 5th block releases a 200% shockwave.','<path d="M3 20h18M4 20V8h16v12"/><path d="M4 12h16M4 16h16M9 8v4M15 8v4M12 12v4M9 16v4M15 16v4"/>'],
+   ['fortress','Fortress','Immune to damage for 2s every 20s.','<path d="M4 21V8h3v3h3V8h4v3h3V8h3v13z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>']]},
+ blunt:{5:[['sunder','Sunder','Hit enemies take +15% damage for 3s.','<path d="M4 4h16v16H4z"/><path d="M12 4l-2 5 4 3-3 4 1 4"/>'],
+   ['knock','Knockback','Hits knock normal enemies back.','<circle cx="17" cy="12" r="3"/><path d="M3 12h9M9 8l4 4-4 4"/>']],
+  15:[['stun','Concussion','Hits have a 20% chance to stun for 1s.','<path d="M12 4l1.5 3 3.3.5-2.4 2.3.6 3.2-3-1.6-3 1.6.6-3.2-2.4-2.3 3.3-.5z"/><path d="M5 18l1 2M19 18l-1 2M12 19v2"/>'],
+   ['punish','Punish','Every 4th hit stuns 0.5s; stunned enemies take +60%.','<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>']],
+  30:[['quake','Earthquake','Kills send out a 60% shockwave.','<path d="M2 17h5l2-5 3 7 3-10 2 8h5"/><path d="M4 22h16"/>'],
+   ['crusher','Crusher','Every 5th hit deals triple damage.','<path d="M5 4h12v6H5z"/><path d="M11 10v11"/>']]}};
 // Enemy roles. hp/dmg/loot(gold+XP)/drop are multipliers on the base enemy (grunt). spd = [min,max] px/s, atk = seconds between hits,
 // r = size, pack = [min,max] per pack, prog = stage progress per kill, slot = share of the on-screen cap, from = first stage index
 // (one new role per chapter for now), w = spawn weight among unlocked roles. noKnock / stunMul: crowd-control resistance.
@@ -87,6 +101,7 @@ const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.91',["Mastery is a tree of icons: tap one to read it, then choose it","How to play is six short topics, one open at a time","Settings is cleaner: Sound switch (for later), Auto-salvage, save status with how long ago it saved","The While you were away summary shows gold, levels, enemies, mastery and the items you found by rarity"]],
  ['0.4.9.9',["Hero › Stats is grouped into Offense, Defense and Bonuses, with one big tile per stat","Tap a stat to see how much comes from your gear","Damage per second now counts crits (same number as on item cards)","Training: each upgrade is a card showing its level and total bonus; gold button when you can afford it"]],
  ['0.4.9.8',["A one-time warning when your progress is only saved in this browser, plus a ⚠ Device only tag in ⚙ Settings","Copy code in ⚙ Settings gives you your whole save as text to keep as a backup","Load code brings a save back, in this or another browser"]],
  ['0.4.9.7',["Calmer rarity colours on items, cards, messages and loot orbs","Item tiles: dark with a rarity strip; NEW tag on items you haven't opened","Item card closes with a round ✕ (or tap outside)","How to play moved into ⚙ Settings; new cog icon"]],

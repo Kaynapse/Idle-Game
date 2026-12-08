@@ -111,7 +111,7 @@ async def test_offline(browser):
     page, errors = await open_game(browser, seed(save_v5(4, 3, NOW - 3 * 3600 * 1000)))
     modal = await page.inner_text('#mcard') if await page.is_visible('#modal.show') else ''
     gold = await page.evaluate('S.gold')
-    check('offline progress after 3h away', 'While you were away' in modal and gold > 0 and not errors,
+    check('offline progress after 3h away', 'while you were away' in modal.lower() and gold > 0 and not errors,
           errors or f'modal={modal[:40]!r} gold={gold}')
     await page.context.close()
 
@@ -122,7 +122,7 @@ async def test_offline_cap(browser):
     modal = await page.inner_text('#mcard') if await page.is_visible('#modal.show') else ''
     kills24, kills30, cap = await page.evaluate(
         '[fmt(Math.floor(OFFLINE_MAX_KPS*24*3600)),fmt(Math.floor(OFFLINE_MAX_KPS*30*3600)),OFFLINE_CAP_S]')
-    ok = (cap == 24 * 3600 and '24h 0m away' in modal and '24h cap reached' in modal
+    ok = (cap == 24 * 3600 and '24h 0m' in modal and '24h cap reached' in modal
           and kills24 in modal and kills30 not in modal)
     check('offline: 30h away gives exactly 24h of progress, modal shows the 24h cap', ok and not errors,
           errors or f'modal={modal[:120]!r} expected kills {kills24}')
@@ -897,7 +897,7 @@ async def test_whats_new(browser):
     await page.wait_for_timeout(250)
     dot = await page.is_visible('#ndot')
     await page.click('[data-a=settings]')
-    version = await page.inner_text('#settings .row .v')
+    version = await page.inner_text('#version')
     dot2 = await page.is_visible('#ndot2')
     await page.click('[data-a=notes]')
     await page.wait_for_selector('#modal.show')
@@ -988,7 +988,7 @@ async def test_v8_migrates_to_v9(browser):
     save['inv'] = [{'id': 'n', 'kind': 'blunt', 'ilvl': 5, 'rar': 1, 'aff': {}, 'val': 20, 'locked': False}]
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate('({v:S.v,rows:S.bagRows,cap:invCap(),inv:S.inv,best:S.best,level:S.level,seen:S.seenNotes})')
-    ok = (st['v'] == 9 and st['rows'] == 0 and st['cap'] == 30 and st['inv'] == save['inv'] and st['best'] == 15
+    ok = (st['v'] == 10 and st['rows'] == 0 and st['cap'] == 30 and st['inv'] == save['inv'] and st['best'] == 15
           and st['level'] == 7 and st['seen'] == '0.4.9.1')
     check('v8 save migrates to v9: starts with 0 extra bag rows (30 slots), nothing else changed', ok and not errors, errors or st)
     await page.context.close()
@@ -1096,7 +1096,7 @@ async def test_cleanup1(browser):
     # "?" is gone from the top strip; How to play is the first row in Settings and opens help
     q = await page.evaluate("({top:!!document.querySelector('#toprow [data-a=help]'),cog:document.querySelectorAll('#toprow [data-a=settings] svg path').length})")
     await page.click('[data-a=settings]')
-    first = await page.evaluate("document.querySelector('#settings .row [data-a]').dataset.a")
+    first = await page.evaluate("document.querySelector('#settings .slist [data-a]').dataset.a")
     await page.click('#settings [data-a=help]')
     await page.wait_for_timeout(100)
     h = await page.evaluate("({help:document.getElementById('mcard').classList.contains('help'),modal:document.getElementById('modal').classList.contains('show'),settings:document.getElementById('settings').classList.contains('show')})")
@@ -1239,7 +1239,7 @@ async def test_save_code(browser):
     m = await page.evaluate("({v:S.v,best:S.best,gold:S.gold,locked:S.inv[0].locked,bagRows:S.bagRows,seen:S.seenNotes,"
                             "fresh:Date.now()-S.lastSave<5000,toast:document.getElementById('toasts').innerText})")
     check('save code: an older (v5) code migrates to the current save with no offline reward',
-          m['v'] == 9 and m['best'] == 25 and m['gold'] == 4321 and m['locked'] is True and m['bagRows'] == 0 and m['fresh']
+          m['v'] == 10 and m['best'] == 25 and m['gold'] == 4321 and m['locked'] is True and m['bagRows'] == 0 and m['fresh']
           and 'Save code loaded' in m['toast'], m)
 
     await page.click('[data-a=settings]')
@@ -1266,13 +1266,193 @@ async def test_save_code(browser):
           and box['right'] <= 360 and box['sw'] <= 360 and box['h'] >= 44 and box['inside'], box)
     await ctx.close()
 
+TREE = """(()=>{const rows=[...document.querySelectorAll('#panel .mrow')].map(r=>({ms:+r.dataset.ms,row:r.className.replace('mrow ',''),
+  lvl:r.querySelector('.mlvl').textContent,nodes:[...r.querySelectorAll('.mnode')].map(n=>({id:n.dataset.id,st:n.className.replace('mnode ','')}))}));
+  const c=document.querySelector('#panel .mcard');return {rows,card:{cls:c.className,name:c.querySelector('.mct b')?.textContent,
+  sub:c.querySelector('.mct .small')?.textContent,desc:c.querySelector('.mcd')?.textContent,
+  btns:[...c.querySelectorAll('button')].map(b=>b.dataset.a+':'+b.textContent)},
+  chips:[...document.querySelectorAll('.seg button')].map(b=>({t:b.textContent,dot:!!b.querySelector('.dot')})),
+  meta:document.querySelector('.mmeta').textContent,lv:document.querySelector('.mlv').textContent}})()"""
+
+
+async def test_mastery_tree(browser):
+    page, errors = await open_game(browser)
+    await page.evaluate("update=()=>{};S.mastery.greatsword={lvl:17,xp:0};S.mastery.shield={lvl:3,xp:0};S.picks.greatsword={5:'cleave'};dirty();")
+    await page.click('[data-tab=mastery]')
+    await page.wait_for_timeout(150)
+    t = await page.evaluate(TREE)
+    st = {r['ms']: (r['row'], [n['st'] for n in r['nodes']]) for r in t['rows']}
+    desc = await page.evaluate("MUT.greatsword[10][0][2]")
+    ok = (st == {5: ('done', ['chosen', 'lost']), 10: ('ready', ['avail sel', 'avail']), 15: ('ready', ['avail', 'avail']),
+                 20: ('locked', ['locked', 'locked']), 25: ('locked', ['locked', 'locked']), 30: ('locked', ['locked', 'locked'])}
+          and [r['lvl'] for r in t['rows']] == ['5', '10', '15', '20', '25', '30']
+          and t['chips'] == [{'t': 'Greatsword 17', 'dot': True}, {'t': 'Shield 3', 'dot': False}, {'t': 'Blunt 0', 'dot': False}]
+          and t['lv'] == '17' and t['meta'] == 'From greatsword damage · activeNext at 20'
+          and t['card']['name'] == 'Momentum' and t['card']['sub'] == 'Mastery 10 · pick 1 of 2' and t['card']['desc'] == desc
+          and t['card']['btns'] == ['pick:Choose Momentum', 'resetPicks:Reset picks (free)'] and 'avail' in t['card']['cls'])
+    check('mastery tree: chosen / not chosen / available / locked per milestone; a waiting pick is preselected with Choose', ok, t)
+
+    await page.click('.mnode[data-id=secondwind]')
+    await page.wait_for_timeout(80)
+    lk = (await page.evaluate(TREE))['card']
+    full = await page.evaluate("MUT.greatsword[20][1][2]")
+    await page.click('.mnode[data-id=gsSpeed]')
+    await page.wait_for_timeout(80)
+    lost = (await page.evaluate(TREE))['card']
+    check('mastery tree: tapping any node shows its full description; locked and not-chosen ones have no Choose',
+          lk['desc'] == full and lk['sub'] == 'Mastery 20 · locked' and lk['btns'] == ['resetPicks:Reset picks (free)']
+          and lost['sub'] == 'Mastery 5 · not chosen' and not any(b.startswith('pick') for b in lost['btns']), (lk, lost))
+
+    await page.click('.mnode[data-id=heavy]')
+    await page.click('.mcard [data-a=pick]')
+    await page.wait_for_timeout(100)
+    t = await page.evaluate(TREE)
+    row10 = [r for r in t['rows'] if r['ms'] == 10][0]
+    picked = await page.evaluate("({p:S.picks.greatsword,toast:document.getElementById('toasts').innerText})")
+    # A locked or already-picked milestone can't be picked, even by a forged tap
+    await page.evaluate("(()=>{const b=document.createElement('b');Object.assign(b.dataset,{a:'pick',p:'greatsword',ms:'20',id:'ironwill'});onAction(b)})()")
+    forged = await page.evaluate("S.picks.greatsword[20]===undefined")
+    check('mastery tree: Choose picks the mutation and the tree updates; locked picks are refused',
+          picked['p'] == {'5': 'cleave', '10': 'heavy'} and 'Mutation chosen: Heavy Edge' in picked['toast'] and forged
+          and row10['row'] == 'done' and [n['st'] for n in row10['nodes']] == ['lost', 'chosen sel']
+          and t['card']['sub'] == 'Mastery 10 · chosen' and t['chips'][0]['dot'], (picked, row10, t['card']))
+    await page.click('.mcard [data-a=resetPicks]')
+    await page.wait_for_timeout(100)
+    reset = await page.evaluate("JSON.stringify(S.picks.greatsword)")
+    check('mastery tree: Reset picks clears the path', reset == '{}', reset)
+
+    icons = await page.evaluate("""Object.entries(MUT).flatMap(([p,ms])=>Object.values(ms).flat().map(m=>({id:m[0],ok:typeof m[3]==='string'&&/<(path|circle)/.test(m[3])})))""")
+    ids = [i['id'] for i in icons]
+    drawn = []
+    for p in ('greatsword', 'shield', 'blunt'):
+        await page.click(f'.seg [data-k={p}]')
+        await page.wait_for_timeout(80)
+        drawn.append(await page.evaluate("[...document.querySelectorAll('#panel .mnode')].every(n=>n.querySelector('svg path,svg circle'))&&document.querySelectorAll('#panel .mnode').length"))
+    check('mastery tree: every mutation has its own line icon, drawn on every path',
+          all(i['ok'] for i in icons) and len(ids) == 24 and len(set(ids)) == 24 and drawn == [12, 6, 6] and not errors, (drawn, errors))
+    await page.context.close()
+
+
+async def test_settings_and_help(browser):
+    page, errors = await open_game(browser)
+    await page.evaluate("update=()=>{};")
+    await page.click('[data-a=settings]')
+    rows = await page.evaluate("[...document.querySelectorAll('#settings .slist .srow')].map(r=>r.querySelector('.sn').textContent+(r.querySelector('.sic svg')?'*':''))")
+    sav = await page.evaluate("({s:document.getElementById('sync').textContent,a:document.getElementById('syncago').textContent,"
+                              "dev:!document.getElementById('devonly').hidden,sw:document.getElementById('soundsw').getAttribute('aria-checked')})")
+    check('settings: icon rows How to play / What\'s new / Sound / Auto-salvage, then the save status card',
+          rows == ['How to play*', "What's new*", 'Sound*', 'Auto-salvage*'] and sav['s'] == 'Saved on this device only'
+          and sav['a'].startswith('Saved ') and sav['a'].endswith(('ago', 'just now')) and sav['dev'] and sav['sw'] == 'true', (rows, sav))
+
+    await page.select_option('#autosalv', '1')
+    auto = await page.evaluate("({v:S.autoSalv,t:document.getElementById('autosalvv').textContent})")
+    await page.click('#soundsw')
+    snd = await page.evaluate("({s:S.sound,a:document.getElementById('soundsw').getAttribute('aria-checked')})")
+    await page.reload()
+    await booted(page)
+    await page.click('[data-a=settings]')
+    kept = await page.evaluate("({s:S.sound,a:document.getElementById('soundsw').getAttribute('aria-checked'),t:document.getElementById('autosalvv').textContent})")
+    check('settings: Auto-salvage shows and changes its value; the Sound switch is saved across a reload',
+          auto == {'v': 1, 't': 'Commons'} and snd == {'s': False, 'a': 'false'} and kept == {'s': False, 'a': 'false', 't': 'Commons'}, (auto, snd, kept))
+
+    await page.click('#settings [data-a=help]')
+    await page.wait_for_timeout(80)
+    topics = await page.evaluate("[...document.querySelectorAll('#mcard .htopic')].map(t=>t.querySelector('.sn').textContent+(t.querySelector('svg')?'*':''))")
+    bad = []
+    for k in ('fight', 'gear', 'train', 'mastery', 'away', 'save'):
+        await page.click(f'[data-a=helpTopic][data-k={k}]')
+        r = await page.evaluate("""[...document.querySelectorAll('#mcard .htopic')].filter(t=>t.querySelector('.hbody').offsetHeight>0).map(t=>[t.dataset.k,t.querySelector('.hbody').textContent.length,t.querySelector('button').getAttribute('aria-expanded')])""")
+        if len(r) != 1 or r[0][0] != k or not (20 < r[0][1] < 260) or r[0][2] != 'true':
+            bad.append((k, r))
+    await page.click('[data-a=helpTopic][data-k=save]')
+    none_open = await page.evaluate("document.querySelectorAll('#mcard .htopic.open').length")
+    away = await page.evaluate("document.querySelector('.htopic[data-k=away] .hbody').textContent")
+    gear = await page.evaluate("document.querySelector('.htopic[data-k=gear] .hbody').textContent")
+    check('how to play: six topics with icons from Settings; one open at a time, short text, tap again to close',
+          topics == ['Fighting*', 'Gear*', 'Training*', 'Mastery*', 'While you are away*', 'Saving*'] and not bad and none_open == 0
+          and '65%' in away and 'up to 24 hours' in away and 'NEW' in gear and 'ring' not in gear, (topics, bad, none_open))
+    await page.click('[data-a=helpBack]')
+    back = await page.evaluate("({m:document.getElementById('modal').classList.contains('show'),s:document.getElementById('settings').classList.contains('show')})")
+    await page.click('#settings [data-a=closeSettings]')
+    shut = await page.evaluate("document.getElementById('settings').classList.contains('show')")
+    check('how to play: ‹ Settings goes back; the ✕ closes Settings', back == {'m': False, 's': True} and not shut and not errors, (back, shut, errors))
+    await page.context.close()
+
+
+OFFLINE_RUN = """([rar,salvOn])=>{update=()=>{};S.best=14;S.level=10;S.xp=0;S.autoSalv=salvOn?3:0;S.inv=[];S.bagRows=BAG.maxRows;rollRarity=()=>rar;
+  const i=S.best,st=stats(),sec=5*3600,dps=st.dmg*st.aps*(1+st.crit*(st.critMult-1))*OFFLINE_EFF;
+  const kills=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_KPS)*sec),n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
+  const g0=S.gold,lv0=S.level,m0=S.mastery[S.equip.weapon.kind].lvl,sv=n*salvageVal(makeItem('blunt',i,rar));
+  applyOffline(sec);const tiles=[...document.querySelectorAll('#mcard .stile')].map(t=>[t.querySelector('.sv').textContent,t.querySelector('.sl').textContent]);
+  return {tiles,chips:[...document.querySelectorAll('#mcard .rchip')].map(c=>c.textContent),head:document.querySelector('#mcard .offt').textContent,
+   line:document.querySelector('#mcard .offh .small').textContent,items:document.querySelector('#mcard .offitems .sgrp').textContent,
+   exp:{gold:'+'+fmt(S.gold-g0-(salvOn?sv:0)),lv:'+'+(S.level-lv0),now:S.level,kills:fmt(kills),m:'+'+(S.mastery[S.equip.weapon.kind].lvl-m0),
+    ml:S.mastery[S.equip.weapon.kind].lvl,n,sv:fmt(sv)}}}"""
+
+
+async def test_offline_summary(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate(OFFLINE_RUN, [2, False])
+    e = r['exp']
+    ok = (r['head'] == '5h 0m' and r['line'] == 'Farming stage 2-5 at 65%' and e['n'] > 0
+          and r['tiles'] == [[e['gold'], 'Gold'], [e['lv'], f"Levels (now {e['now']})"], [e['kills'], 'Enemies defeated'],
+                             [e['m'], f"Greatsword mastery (now {e['ml']})"]]
+          and r['items'] == f"Items found · {e['n']}" and r['chips'] == [f"{e['n']} Rare"])
+    check('offline summary: time, stage, Gold / Levels / Enemies / Mastery tiles and rarity chips match what was given', ok, r)
+    await page.click('#mcard [data-a=closeModal]')
+    r = await page.evaluate(OFFLINE_RUN, [1, True])
+    e = r['exp']
+    check('offline summary: auto-salvaged drops show as "N salvaged · +X g", kept out of the Gold tile',
+          r['chips'] == [f"{e['n']} salvaged · +{e['sv']} g"] and r['tiles'][0][0] == e['gold'] and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_cleanup3_layout(browser):
+    for w, h in ((390, 844), (360, 640), (1280, 800)):
+        ctx = await browser.new_context(viewport={'width': w, 'height': h})
+        page = await ctx.new_page()
+        await page.goto(GAME)
+        await booted(page)
+        await page.evaluate("update=()=>{};S.mastery.greatsword={lvl:17,xp:0};S.mastery.shield={lvl:12,xp:0};S.mastery.blunt={lvl:3,xp:0};dirty();")
+        fit = """(sel)=>{const vw=innerWidth,vh=innerHeight,c=document.querySelector(sel).getBoundingClientRect();
+          const small=[...document.querySelectorAll(sel+' button,'+sel+' label.srow')].filter(b=>b.offsetParent&&b.getBoundingClientRect().height<43.5).map(b=>b.textContent.trim().slice(0,20));
+          return {in:c.left>=0&&c.top>=0&&c.right<=vw+0.5&&c.bottom<=vh+0.5,page:document.documentElement.scrollWidth<=vw&&document.documentElement.scrollHeight<=vh,small}}"""
+        res = {}
+        await page.click('[data-tab=mastery]')
+        await page.wait_for_timeout(100)
+        res['mastery'] = await page.evaluate("""(()=>({chips:[...document.querySelectorAll('.seg button')].every(b=>b.scrollWidth<=b.clientWidth+1),
+          nodes:[...document.querySelectorAll('.mnode')].every(n=>n.getBoundingClientRect().width>=52),
+          card:(()=>{const c=document.querySelector('.mcard').getBoundingClientRect(),p=document.getElementById('panel').getBoundingClientRect();return c.bottom<=p.bottom+0.5&&c.right<=p.right+0.5})(),
+          page:document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight}))()""")
+        await page.click('[data-a=settings]')
+        res['settings'] = await page.evaluate(fit, '#settings .card')
+        await page.click('#settings [data-a=help]')
+        await page.click('[data-a=helpTopic][data-k=fight]')
+        res['help'] = await page.evaluate(fit, '#mcard')
+        await page.click('[data-a=closeModal]')
+        await page.evaluate("S.best=14;applyOffline(5*3600)")
+        res['offline'] = await page.evaluate(fit, '#mcard')
+        ok = all(res['mastery'].values()) and all(v['in'] and v['page'] and not v['small'] for k, v in res.items() if k != 'mastery')
+        check(f'layout {w}x{h}: mastery tree, Settings, How to play and the offline summary fit, buttons at least 44px', ok, res)
+        await ctx.close()
+
+
+async def test_v9_migrates_to_v10(browser):
+    save = save_v5(15, 7, NOW, gold=50)
+    save.update({'v': 9, 'seenNotes': '0.4.9.9', 'bagRows': 2})
+    page, errors = await open_game(browser, seed(save))
+    st = await page.evaluate("({v:S.v,sound:S.sound,rows:S.bagRows,best:S.best,level:S.level})")
+    check('v9 save migrates to v10: sound on, nothing else changed', st == {'v': 10, 'sound': True, 'rows': 2, 'best': 15, 'level': 7}
+          and not errors, (st, errors))
+    await page.context.close()
+
 
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
-         test_cleanup1, test_device_only_warning, test_save_code, test_cloud_save)
+         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_device_only_warning, test_save_code, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

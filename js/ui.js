@@ -90,7 +90,7 @@ const SUBS={hero:[['training','Training'],['stats','Stats']],mastery:Object.keys
 const activePath=()=>S.equip.weapon.kind;
 const subOf=t=>R.sub?.[t]||(t==='mastery'?activePath():SUBS[t]?.[0][0]);
 const pathPending=p=>msFor(p).some(ms=>S.mastery[p].lvl>=ms&&!S.picks[p][ms]);
-const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subOf(t)===k?'on':''}" data-a="sub" data-k="${k}">${n}${t==='mastery'&&pathPending(k)?'<i class="dot" aria-label="mutation to pick"></i>':''}${t==='hero'&&k==='training'?'<i class="dot gold" id="tdot" aria-label="upgrade affordable" hidden></i>':''}</button>`).join('')}</div>`;
+const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subOf(t)===k?'on':''}" data-a="sub" data-k="${k}">${n}${t==='mastery'?' '+S.mastery[k].lvl:''}${t==='mastery'&&pathPending(k)?'<i class="dot" aria-label="mutation to pick"></i>':''}${t==='hero'&&k==='training'?'<i class="dot gold" id="tdot" aria-label="upgrade affordable" hidden></i>':''}</button>`).join('')}</div>`;
 // Training upgrade marker (runtime only): gold ▲ when a training is affordable that you haven't seen on the Training sub-tab.
 // A training leaves "seen" once it stops being affordable, so it only comes back when one becomes newly affordable.
 const affordableTrain=()=>Object.keys(TRAIN).filter(k=>!(TRAIN[k].max&&S.training[k]>=TRAIN[k].max)&&S.gold>=trainCost(k,S.training[k]));
@@ -123,18 +123,32 @@ function trainCard(k){const t=TRAIN[k],l=S.training[k],c=trainCost(k,l);
  return `<div class="tcard" data-k="${k}"><div class="tinfo"><span class="tname"><b>${t.n}</b><span class="lvb">Lv ${l}${t.max?'/'+t.max:''}</span></span>
   <span class="small">${t.d} · <span class="nw">now +${trim1(t.p*l*100)}%</span></span></div>
   ${t.max&&l>=t.max?'<span class="maxp">Max</span>':`<button class="btn buy tbuy" data-a="train" data-k="${k}" data-cost="${c}" data-label="${fmt(c)}">${fmt(c)}</button>`}</div>`;}
+// Mastery tab: header, then the tree (a centre line with one row per milestone: level circle, the two mutations left
+// and right as icon nodes), then a card for the selected mutation. Node states: chosen / lost (the other option of a
+// chosen pick) / avail (can be picked now) / locked. With no node tapped yet, a waiting pick's first option is selected.
+const mutIcon=(m,sz=24)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${m[3]}</svg>`;
+function mutState(p,ms,id){const pk=S.picks[p][ms];return pk===id?'chosen':pk?'lost':S.mastery[p].lvl>=ms?'avail':'locked';}
+function mutSel(p){if(R.mutSel?.p===p)return R.mutSel;const ms=msFor(p).find(ms=>S.mastery[p].lvl>=ms&&!S.picks[p][ms]);
+ return ms?{p,ms,id:MUT[p][ms][0][0]}:null;}
+function masteryHtml(p){const m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p,next=msFor(p).find(ms=>ms>m.lvl),sel=mutSel(p);
+ const node=(ms,mu)=>{const st=mutState(p,ms,mu[0]),isSel=sel&&sel.ms===ms&&sel.id===mu[0];
+  return `<button class="mnode ${st}${isSel?' sel':''}" data-a="mut" data-p="${p}" data-ms="${ms}" data-id="${mu[0]}" aria-label="${mu[1]} (${st})" aria-pressed="${!!isSel}">${mutIcon(mu)}</button>`;};
+ const rows=msFor(p).map(ms=>{const [L,Rt]=MUT[p][ms],rs=S.picks[p][ms]?'done':m.lvl>=ms?'ready':'locked';
+  return `<div class="mrow ${rs}" data-ms="${ms}">${node(ms,L)}<i class="mcon"></i><span class="mlvl">${ms}</span><i class="mcon"></i>${node(ms,Rt)}</div>`;}).join('');
+ let card='<p class="small">Tap a mutation to see what it does.</p>';
+ if(sel){const mu=MUT[p][sel.ms].find(x=>x[0]===sel.id),st=mutState(p,sel.ms,sel.id);
+  card=`<div class="mct">${mutIcon(mu)}<b>${mu[1]}</b><span class="small">Mastery ${sel.ms} · ${{avail:'pick 1 of 2',chosen:'chosen',lost:'not chosen',locked:'locked'}[st]}</span></div>
+   <div class="mcd">${mu[2]}</div>`;
+  card=`<div class="mcard ${st}">${card}${st==='avail'||Object.keys(S.picks[p]).length?`<div class="mcb">${st==='avail'?`<button class="btn gold" data-a="pick" data-p="${p}" data-ms="${sel.ms}" data-id="${sel.id}">Choose ${mu[1]}</button>`:''}${Object.keys(S.picks[p]).length?`<button class="btn" data-a="resetPicks" data-p="${p}">Reset picks (free)</button>`:''}</div>`:''}</div>`;}
+ else card=`<div class="mcard">${card}</div>`;
+ return `<div class="mhead"><b class="mlv">${m.lvl}</b><div class="mprog"><div class="bar"><i data-mbar="${p}"></i></div>
+   <div class="mmeta"><span>${PATHS[p].src} · ${on?'active':'inactive'}</span><span>${next?'Next at '+next:'All unlocked'}</span></div></div></div>
+  <div class="scroll mtree">${rows}</div>${card}`;}
 function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'),st=stats(),old=P.querySelector('.scroll');
  R.scrollPos=R.scrollPos||{};if(old&&R.panelKey)R.scrollPos[R.panelKey]=old.scrollTop;// keep each list's scroll position across redraws
  const sub=subOf(tab);let html='';
  if(tab==='hero')html=segHtml('hero')+'<div class="scroll">'+(sub==='stats'?statsHtml():Object.keys(TRAIN).map(trainCard).join(''))+'</div>';
- else if(tab==='mastery'){const p=sub,m=S.mastery[p],on=p==='shield'?!twoHanded():S.equip.weapon.kind===p;
-  html=segHtml('mastery')+`<div class="scroll"><div class="ph"><span class="small">${PATHS[p].g} · ${on?'active':'inactive'}</span><b style="color:var(--gold);white-space:nowrap;flex:none">Mastery ${m.lvl}</b></div>
-   <div class="bar" style="margin-top:6px"><i data-mbar="${p}"></i></div>
-   ${msFor(p).map(ms=>{const pk=S.picks[p][ms],ok=m.lvl>=ms;
-    return `<div class="ms"><span class="small">Mastery ${ms}${ok?'':' · locked'}</span><div class="choices">${MUT[p][ms].map(([id,n,d])=>
-     `<button class="choice ${pk===id?'picked':pk?'lost':ok?'ready':''}" ${ok&&!pk?`data-a="pick" data-p="${p}" data-ms="${ms}" data-id="${id}"`:'disabled'}><b>${n}</b>${d}</button>`).join('')}</div></div>`;}).join('')}
-   ${Object.keys(S.picks[p]).length?`<button class="btn sm" style="margin-top:8px" data-a="resetPicks" data-p="${p}">Reset picks (free)</button>`:''}
-   <p class="small">Pick 1 of 2 mutations at each milestone. Weapon mutations work while that weapon is equipped.</p></div>`;}
+ else if(tab==='mastery')html=segHtml('mastery')+masteryHtml(sub);
  else{const salv=!!R.salv,chip=(on,a,k,t,lab='')=>`<button class="chip${on?' on':''}" data-a="${a}" data-k="${k}"${lab?` aria-label="${lab}"`:''}><span>${t}</span></button>`;
   const F=R.bagFilter||'all',SO=R.bagSort||'best',sc=new Map(S.inv.map(it=>[it.id,compare(it).score])),order=new Map(S.inv.map((it,i)=>[it.id,i]));
   const inv=S.inv.filter(it=>salv||F==='all'||it.kind===F).sort((a,b)=>
@@ -158,7 +172,10 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
  if(tab==='gear')$('sheettitle').textContent=R.salv?'Salvage':'Gear';
  P.innerHTML=html;R.panelKey=tab+'/'+sub+(R.salv?'/salv':'');const sc=P.querySelector('.scroll');if(sc)sc.scrollTop=R.scrollPos[R.panelKey]||0;
  isDirty=false;}
-function updateHud(){const st=stats(),h=R.hero;placeTopToasts();
+// Settings rows that show saved values (opened, or after a change)
+function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textContent=$('autosalv').selectedOptions[0].text;
+ $('soundsw').setAttribute('aria-checked',String(!!S.sound));saveAgo();}
+function updateHud(){const st=stats(),h=R.hero;placeTopToasts();if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar
  const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs;$('stwrap').hidden=bs;

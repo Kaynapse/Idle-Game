@@ -5,8 +5,9 @@
 let wipeArmed=0;
 function onAction(el){const a=el.dataset.a;
  if(a==='train'){const k=el.dataset.k,t=TRAIN[k],c=trainCost(k,S.training[k]);if(S.gold>=c&&!(t.max&&S.training[k]>=t.max)){S.gold-=c;S.training[k]++;}}
- else if(a==='pick'){S.picks[el.dataset.p][el.dataset.ms]=el.dataset.id;toast('Mutation chosen: '+el.querySelector('b').textContent);}
- else if(a==='resetPicks'){S.picks[el.dataset.p]={};toast(PATHS[el.dataset.p].n+' picks reset');}
+ else if(a==='pick'){const {p,ms,id}=el.dataset;if(mutState(p,+ms,id)!=='avail')return;S.picks[p][ms]=id;toast('Mutation chosen: '+MUT[p][ms].find(x=>x[0]===id)[1]);}
+ else if(a==='mut'){R.mutSel={p:el.dataset.p,ms:+el.dataset.ms,id:el.dataset.id};dirty();return;}
+ else if(a==='resetPicks'){S.picks[el.dataset.p]={};R.mutSel=null;toast(PATHS[el.dataset.p].n+' picks reset');}
  else if(a==='equip'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const it=S.inv[i],slot=it.kind==='shield'?'shield':'weapon';
   delete it.fresh;S.inv[i]=S.equip[slot];S.equip[slot]=it;R.hero.hp=Math.min(R.hero.hp,stats().hp);R.hero.target=null;// swapping never heals
   closeCard();}
@@ -27,9 +28,12 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='wipe'){if(Date.now()-wipeArmed<3000){wipeGame();S=newState();R.hero.hp=stats().hp;resetStage();saveGame();cloudSave(true);toast('Save reset');}
   else{wipeArmed=Date.now();toast('Tap Reset save again within 3s to confirm');return;}}
  else if(a==='closeSheet'){closeSheet();return;}
- else if(a==='help'){$('settings').classList.remove('show');showModal(HELP_HTML,'help');return;}
+ else if(a==='help'){$('settings').classList.remove('show');showModal(HELP_HTML,'scard help');return;}
+ else if(a==='helpTopic'){helpTopic(el.dataset.k);return;}
+ else if(a==='helpBack'){$('modal').classList.remove('show');syncSettings();$('settings').classList.add('show');return;}
  else if(a==='sub'){R.sub={...R.sub,[tab]:el.dataset.k};dirty();return;}
- else if(a==='settings'){$('autosalv').value=S.autoSalv;$('settings').classList.add('show');return;}
+ else if(a==='settings'){syncSettings();$('settings').classList.add('show');return;}
+ else if(a==='sound'){S.sound=!S.sound;syncSettings();}// stored only: there is no sound yet
  else if(a==='notes'){$('settings').classList.remove('show');showNotes();return;}
  else if(a==='closeSettings'){$('settings').classList.remove('show');return;}
  else if(a==='pickSave'){$('modal').classList.remove('show');const r=R.pickRes;R.pickRes=null;if(r)r(el.dataset.k);return;}
@@ -44,7 +48,7 @@ function onAction(el){const a=el.dataset.a;
 document.addEventListener('click',e=>{if(e.target.id==='modal'&&R.card){closeCard();return;}// a tap outside the item card closes it
  const el=e.target.closest('[data-a]');if(el)onAction(el);});
 document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
- if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
+ if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;syncSettings();saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
  dirty();});
 for(const t of document.querySelectorAll('.tab[data-tab]'))t.addEventListener('click',()=>{
  if(!WIDE_MQ.matches)panelOpen=!(panelOpen&&tab===t.dataset.tab);tab=t.dataset.tab;showTabs();});

@@ -21,15 +21,17 @@ function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
  const kills=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_KPS)*sec);if(kills<1)return;
  const g=kills*goldFor(i)*st.goldM,lv0=S.level,wk=S.equip.weapon.kind,m0={...Object.fromEntries(Object.keys(PATHS).map(p=>[p,S.mastery[p].lvl]))};
  R.quiet=true;S.gold+=g;addXp(kills*xpFor(i)*st.xpM);addMastery(wk,kills*4);if(!twoHanded())addMastery('shield',kills*0.5);
- let found=0,salv=0;const n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
- for(let k=0;k<n;k++){const it=makeItem(['greatsword','blunt','shield'][Math.random()*3|0],i,rollRarity(false));if(giveItem(it))found++;else salv++;}
- R.quiet=false;const h=Math.floor(sec/3600),mn=Math.floor(sec%3600/60);
- const ml=Object.keys(PATHS).filter(p=>S.mastery[p].lvl>m0[p]).map(p=>`<div class="row"><span class="k">${PATHS[p].n} mastery</span><span class="v">${m0[p]} → ${S.mastery[p].lvl}</span></div>`).join('');
- showModal(`<h2>While you were away</h2><p class="small">${h}h ${mn}m away · farmed stage ${Math.floor(i/10)+1}-${i%10+1} at ${OFFLINE_EFF*100}% efficiency${sec>=OFFLINE_CAP_S?` (${OFFLINE_CAP_S/3600}h cap reached)`:''}</p>
-  <div class="row"><span class="k">Enemies defeated</span><span class="v">${fmt(kills)}</span></div>
-  <div class="row"><span class="k">Gold</span><span class="v">+${fmt(g)}</span></div>
-  <div class="row"><span class="k">Player level</span><span class="v">${lv0} → ${S.level}</span></div>${ml}
-  <div class="row"><span class="k">Items found</span><span class="v">${found}${salv?` (+${salv} auto-salvaged)`:''}</span></div>
-  <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Collect</button>`);
+ const kept=RAR.map(()=>0);let salv=0,salvG=0;const n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
+ for(let k=0;k<n;k++){const it=makeItem(['greatsword','blunt','shield'][Math.random()*3|0],i,rollRarity(false));if(giveItem(it))kept[it.rar]++;else{salv++;salvG+=salvageVal(it);}}
+ R.quiet=false;const h=Math.floor(sec/3600),mn=Math.floor(sec%3600/60),mg=p=>S.mastery[p].lvl-m0[p];
+ const tile=(v,l,c='')=>`<div class="stile plain${c}"><span class="sv">${v}</span><span class="sl">${l}</span></div>`;
+ const chips=kept.map((c,r)=>c?`<span class="rchip" style="--rc:${RAR[r].c};color:${RAR[r].t}">${c} ${RAR[r].n}</span>`:'').reverse().join('')
+  +(salv?`<span class="rchip">${salv} salvaged · +${fmt(salvG)} g</span>`:'');
+ showModal(`<div class="offh"><p class="sgrp">While you were away</p><h2 class="offt">${h}h ${mn}m</h2>
+   <p class="small">Farming stage ${Math.floor(i/10)+1}-${i%10+1} at ${OFFLINE_EFF*100}%${sec>=OFFLINE_CAP_S?` · ${OFFLINE_CAP_S/3600}h cap reached`:''}</p></div>
+  <div class="sgrid">${tile('+'+fmt(g),'Gold',' gold')}${tile('+'+(S.level-lv0),`Levels (now ${S.level})`)}${tile(fmt(kills),'Enemies defeated')}
+   ${tile('+'+mg(wk),`${PATHS[wk].n} mastery (now ${S.mastery[wk].lvl})${wk!=='shield'&&mg('shield')?` · Shield +${mg('shield')}`:''}`)}</div>
+  <div class="offitems"><p class="sgrp">Items found · ${n}</p>${n?`<div class="rchips">${chips}</div>`:''}</div>
+  <button class="btn gold collect" data-a="closeModal">Collect</button>`,'scard offline');
  R.hero.hp=stats().hp;resetStage();dirty();}
 

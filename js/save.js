@@ -3,13 +3,13 @@
 
 // ================= SAVE / LOAD (the one place that touches storage) =================
 // Local copy on this device + cloud copy tied to your Claude account (newest save wins).
-let DB=null,UID=null,syncHold=true,cloudBusy=false,lastCloud=0,hasRuntime=false,cloudOk=false;
+let DB=null,UID=null,syncHold=true,cloudBusy=false,lastCloud=0,hasRuntime=false,cloudOk=false,cloudAt=0,cloudNote='';
 const WARN_KEY=SAVE_KEY+'_deviceOnlySeen';
 function saveGame(){if(syncHold)return;try{S.lastSave=Date.now();localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}cloudSave(false);}
 async function cloudSave(force){if(!DB||syncHold||cloudBusy)return false;const now=Date.now();if(!force&&now-lastCloud<30000)return false;
- cloudBusy=true;lastCloud=now;let ok=false;try{await DB.doc('data/users/'+UID+'/save').set({json:JSON.stringify(S),lastSave:S.lastSave});ok=true;
+ cloudBusy=true;lastCloud=now;let ok=false;try{await DB.doc('data/users/'+UID+'/save').set({json:JSON.stringify(S),lastSave:S.lastSave});ok=true;cloudAt=Date.now();
   if(!cloudOk){cloudOk=true;try{localStorage.removeItem(WARN_KEY);}catch(e){}}}// a working cloud re-arms the device-only warning
- catch(e){if(e&&['invalid_argument','not_granted','revoked'].includes(e.code)){DB=null;saveMode('Saved on this device only (cloud save not available for your access level)');}}
+ catch(e){if(e&&['invalid_argument','not_granted','revoked'].includes(e.code)){DB=null;cloudNote='Cloud save not available for your access level';saveMode();}}
  cloudBusy=false;return ok;}
 async function manualSave(){if(syncHold){toast('Still syncing, try again in a moment');return;}
  saveGame();if(!DB){toast('Saved on this device');return;}
@@ -34,7 +34,10 @@ function askSave(c,cts){return new Promise(res=>{R.pickRes=res;
 // Save status in Settings, the "Device only" chip, and a one-time warning when the Claude app has no cloud save for this player
 // (signed out, or View access). Opening the file directly (no Claude runtime) only gets the chip. The warning comes back if the cloud
 // works again and is later lost.
-function saveMode(msg){$('sync').textContent=msg;$('devonly').hidden=!!DB;
+const ago=t=>{const s=(Date.now()-t)/1000;return s<5?'just now':s<60?`${s|0}s ago`:s<3600?`${s/60|0}m ago`:`${s/3600|0}h ago`;};
+// The line under the save status in Settings: where it syncs and when it last saved (kept live while Settings is open)
+function saveAgo(){$('syncago').textContent=DB?'Synced across your devices'+(cloudAt?' · saved '+ago(cloudAt):''):(cloudNote?cloudNote+' · saved ':'Saved ')+ago(S.lastSave);}
+function saveMode(){$('sync').textContent=DB?'Cloud save on':'Saved on this device only';$('devonly').hidden=!!DB;saveAgo();
  try{if(DB||!hasRuntime||localStorage.getItem(WARN_KEY))return;}catch(e){return;}
  (function show(){if($('modal').classList.contains('show')){setTimeout(show,500);return;}// wait for any open popup (away summary)
   if(DB)return;showModal(`<h2>⚠ Device-only save</h2><p class="small">Your progress is only saved in this browser and may be lost. Sign in to Claude, or ask the game's owner for Contributor access, to keep it.</p>
@@ -43,7 +46,7 @@ function deviceOnlySeen(){try{localStorage.setItem(WARN_KEY,'1');}catch(e){}}
 async function initCloud(){try{if(typeof claude==='undefined'||!claude.use)throw 0;hasRuntime=true;
   const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=user?await user.id():null;
   if(db&&id){DB=db;UID=id;}}catch(e){}
- saveMode(DB?'Cloud save on · synced across your devices':'Saved on this device only');
+ saveMode();
  if(DB)await cloudCheck();else{syncHold=false;saveGame();}}
 // Save codes: the whole save as text (deflate + base64 when the browser can compress, plain base64 otherwise), to back it up
 // or move it. A code is checked and migrated through withDefaults() before it can replace anything.

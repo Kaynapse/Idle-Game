@@ -28,6 +28,7 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 
 - Fixes, tuning and small additions bump the last digit (v0.4.0 → v0.4.1). A new major system bumps the middle digit (v0.4.x → v0.5). v1.0 is the first release-ready build.
 - A digit never rolls over on its own: after .9 add another digit (v0.4.9 → v0.4.9.1) until Martin decides on the next increment.
+- Since v0.4.91 patches count up in two digits: v0.4.91, v0.4.92, v0.4.93 …
 - Small patches. One patch = one commit = one tag (`git tag v0.4.0`). Don't bundle unrelated changes.
 - Commit message: first line `vX.Y.Z: short summary`, then a few lines in plain words on what changed for the player.
 - Update the version in the ⚙ settings modal in `index.html` ("Prototype vX.Y.Z") and in README.md ("Current build") in the same commit.
@@ -37,7 +38,7 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 
 ## Before committing
 
-- Run `python tests/run_tests.py` (about 10 seconds; tests run side by side). All tests must pass. It checks: the game boots and fights, the tabs, menu sheet and help (from Settings) render, old saves migrate, offline progress and its cap, boss timer and banner, enemy roles and spawn patterns, the one-screen layout at phone and desktop sizes, the gear grid, item card and salvage mode, Hero › Stats tiles and their breakdowns, Training cards, NEW tags, bag expansion, loot orbs and top toasts, What's new, the cloud-save conflict rules, the device-only warning, and save codes (copy, load, reject, migrate). While working on one area, `python tests/run_tests.py sheet layout` runs only the tests whose names match.
+- Run `python tests/run_tests.py` (about 10 seconds; tests run side by side). All tests must pass. It checks: the game boots and fights, the tabs, menu sheet and help (from Settings) render, old saves migrate, offline progress and its cap, boss timer and banner, enemy roles and spawn patterns, the one-screen layout at phone and desktop sizes, the gear grid, item card and salvage mode, Hero › Stats tiles and their breakdowns, Training cards, the Mastery tree, Settings rows and How to play topics, the offline summary, NEW tags, bag expansion, loot orbs and top toasts, What's new, the cloud-save conflict rules, the device-only warning, and save codes (copy, load, reject, migrate). While working on one area, `python tests/run_tests.py sheet layout` runs only the tests whose names match.
 - When a patch adds a feature or changes saving, add a test for it to `tests/run_tests.py`. A save format change needs a test that loads a save from the previous version.
 - For balance changes, run `python tools/balance_sim.py` (or a tuned copy) and check pacing before and after.
 
