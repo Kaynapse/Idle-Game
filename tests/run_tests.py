@@ -913,9 +913,12 @@ async def test_whats_new(browser):
     await page.reload()
     await booted(page)
     stays = not await page.is_visible('#ndot') and await page.evaluate('S.seenNotes') == first
-    ok = (not fresh_dot and dot and dot2 and f'Prototype v{first} ' in version and heads[0] == f'v{first}'
+    # The top entry may be older than the build (a patch with nothing for players adds no note), never newer
+    vt = lambda s: tuple(int(x) for x in s.split('.'))
+    build = re.search(r'Prototype v([\d.]+) ', version)
+    ok = (not fresh_dot and dot and dot2 and build and vt(first) <= vt(build.group(1)) and heads[0] == f'v{first}'
           and heads[-1] == 'v0.4.0' and all(0 < n <= 6 for n in lines) and fits and settings_closed and cleared and stays)
-    check("what's new: opens from Settings, newest patch first and matching the version, gold dot until read (saved)",
+    check("what's new: opens from Settings, newest patch first and not newer than the build, gold dot until read (saved)",
           ok and not errors, errors or dict(fresh_dot=fresh_dot, dot=dot, dot2=dot2, version=version, heads=heads,
                                             lines=lines, fits=fits, cleared=cleared, stays=stays))
     await page.context.close()
@@ -1571,12 +1574,23 @@ async def test_v10_migrates_to_v11(browser):
     await page.context.close()
 
 
+async def test_data_reference(browser):
+    # docs/DATA.md is generated from config.js: it must match what tools/data_reference.py writes now
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
+    import data_reference
+    fresh = await data_reference.build(browser)
+    on_disk = data_reference.OUT.read_text(encoding='utf-8') if data_reference.OUT.exists() else ''
+    diff = next((f'line {n + 1}: {a!r} vs {b!r}' for n, (a, b) in
+                 enumerate(zip(on_disk.splitlines() + [''] * 999, fresh.splitlines() + [''] * 999)) if a != b), '')
+    check('data reference: docs/DATA.md matches config.js (run python tools/data_reference.py)', not diff, diff)
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
-         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save)
+         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

@@ -4,6 +4,12 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.93 (2026-12-08)
+
+- **Code:** New tools/data_reference.py writes docs/DATA.md, the Game Data Reference, from the live config.js (stages and enemies, roles, spawn patterns, bosses, items, rarities and extra stats, weapons, hero, training, mutations, bag, drops, offline, glossary). A test fails while it is out of date. It replaces the Claude Docs copy.
+- **Code:** tools/boss_bot.py also reports, each full hour, the stage, level and DPS, gold income per minute and the next training costs.
+- **Design:** What's new only gets an entry when a patch changes something for players; the top entry may be older than the build.
+
 ## v0.4.92 (2026-12-08)
 
 - **Build:** Sound. Short, cartoony synth sounds for hits, crits, boss hits, kills, getting hurt, blocks, boss defeated, falling, stage clear, level up, loot landing (by rarity), salvage gold, buying, choosing a mutation, and button taps. Loud only for level up, boss defeated and Epic loot.

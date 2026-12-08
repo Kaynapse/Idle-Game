@@ -28,20 +28,20 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 
 - Fixes, tuning and small additions bump the last digit (v0.4.0 → v0.4.1). A new major system bumps the middle digit (v0.4.x → v0.5). v1.0 is the first release-ready build.
 - A digit never rolls over on its own: after .9 the last number keeps counting without an extra dot (v0.4.9.9 → v0.4.91 → v0.4.92 …) until Martin decides on the next increment (e.g. v0.5.0). No new dot levels.
-- Since v0.4.91 patches count up in two digits: v0.4.91, v0.4.92, v0.4.93 …
 - Small patches. One patch = one commit = one tag (`git tag v0.4.0`). Don't bundle unrelated changes.
 - Commit message: first line `vX.Y.Z: short summary`, then a few lines in plain words on what changed for the player.
 - Update the version in the ⚙ settings modal in `index.html` ("Prototype vX.Y.Z") and in README.md ("Current build") in the same commit.
 - Add the patch to the top of `CHANGELOG.md` in the same commit, in its format. Only changes in this patch; never planned work.
-- Add the patch to the top of `PATCH_NOTES` in `js/config.js` in the same commit (the in-game What's new): version, then 1-6 short lines in plain player words, one change per line. Leave out code-only changes. The tests check that the top entry matches the version in the settings modal.
+- Add the patch to the top of `PATCH_NOTES` in `js/config.js` in the same commit (the in-game What's new): version, then 1-6 short lines in plain player words, one change per line. Leave out code-only changes; a patch with nothing for players adds no entry. The tests check that the top entry is not newer than the version in the settings modal.
 - Push commits and tags: `git push && git push --tags`.
 
 ## Before committing
 
-- Run `python tests/run_tests.py` (about 10 seconds; tests run side by side). All tests must pass. It checks: the game boots and fights, the tabs, menu sheet and help (from Settings) render, old saves migrate, offline progress and its cap, boss timer and banner, enemy roles and spawn patterns, the one-screen layout at phone and desktop sizes, the gear grid, item card and salvage mode, Hero › Stats tiles and their breakdowns, Training cards, the Mastery tree, Settings rows and How to play topics, the offline summary, sound (play() rules, the SOUNDS table, no Web Audio), the volume setting, hit flashes, NEW tags, bag expansion, loot orbs and top toasts, What's new, the cloud-save conflict rules, the device-only warning, and save codes (copy, load, reject, migrate). While working on one area, `python tests/run_tests.py sheet layout` runs only the tests whose names match.
+- Run `python tests/run_tests.py` (about 10 seconds; tests run side by side). All tests must pass. It checks: the game boots and fights, the tabs, menu sheet and help (from Settings) render, old saves migrate, offline progress and its cap, boss timer and banner, enemy roles and spawn patterns, the one-screen layout at phone and desktop sizes, the gear grid, item card and salvage mode, Hero › Stats tiles and their breakdowns, Training cards, the Mastery tree, Settings rows and How to play topics, the offline summary, sound (play() rules, the SOUNDS table, no Web Audio), the volume setting, hit flashes, NEW tags, bag expansion, loot orbs and top toasts, What's new, the cloud-save conflict rules, the device-only warning, and save codes (copy, load, reject, migrate), and that `docs/DATA.md` matches config.js. While working on one area, `python tests/run_tests.py sheet layout` runs only the tests whose names match.
 - When a patch adds a feature or changes saving, add a test for it to `tests/run_tests.py`. A save format change needs a test that loads a save from the previous version.
-- For balance changes, run `python tools/balance_sim.py` (or a tuned copy) and check pacing before and after.
+- After changing `js/config.js`, run `python tools/data_reference.py` to regenerate `docs/DATA.md` (a test fails while it is out of date).
+- For balance changes, run `python tools/boss_bot.py 3` (a few times; results vary) or `python tools/balance_sim.py`, and check pacing before and after.
 
 ## What stays outside this repo
 
-The roadmap, design doc, Game Data Reference and player research live in Claude Docs (links in README.md). Publishing the build to the play-test link is done from Claude chat. Don't create copies of those docs here unless asked. Patch specs come from Martin; if one is unclear or conflicts with these rules, ask before building.
+The roadmap, design doc and player research live in Claude Docs (links in README.md). Publishing the build to the play-test link is done from Claude chat. Don't create copies of those docs here unless asked. Patch specs come from Martin; if one is unclear or conflicts with these rules, ask before building.

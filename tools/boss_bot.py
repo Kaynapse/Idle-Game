@@ -7,6 +7,7 @@ The bot pushes stages, farms 120s after a death, buys the cheapest training, equ
 For each chapter boss it prints: player level, hero HP and DPS, boss HP and hit, ttk (seconds to
 kill the boss alone), ttd (seconds the hero survives the boss alone), then each attempt
 (k=kill, d=death, t=timeout, with seconds) and which attempt won.
+Each full hour: stage, best, level, DPS, gold income per minute (last 10 min) and the next training costs.
 Target since v0.4.3: first attempts take ~25-45s, ttk and ttd in the same range, a few tries at most.
 
 Optional overrides file, one per line, to test numbers without editing the game:
@@ -19,13 +20,13 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 REPO=Path(__file__).resolve().parent.parent
 BOT=r"""
-window.__log=[];window.__t=0;let farmT=0,cur=null,lastMsg='';
+window.__log=[];window.__t=0;window.__spent=0;let farmT=0,cur=null,lastMsg='';
 const _toast=toast;toast=m=>{lastMsg=m;};
 S.autoSalv=1;
 function botTick(){
  // training: buy cheapest affordable repeatedly
  for(let g=0;g<50;g++){let best=null,bc=1e300;for(const k in TRAIN){const t=TRAIN[k],l=S.training[k];if(t.max&&l>=t.max)continue;const c=trainCost(k,l);if(c<bc){bc=c;best=k;}}
-  if(best&&S.gold>=bc){S.gold-=bc;S.training[best]++;}else break;}
+  if(best&&S.gold>=bc){S.gold-=bc;__spent+=bc;S.training[best]++;}else break;}
  // equip best upgrade
  let bi=-1,bs=1.005;S.inv.forEach((it,i)=>{const s=compare(it).score;if(s>bs){bs=s;bi=i;}});
  if(bi>=0){const it=S.inv[bi],slot=it.kind==='shield'?'shield':'weapon';S.inv[bi]=S.equip[slot];S.equip[slot]=it;}
@@ -40,6 +41,8 @@ function botTick(){
  if(!cur&&isBoss()&&i>S.best){const b=R.enemies.find(e=>e.boss);if(b){const st=stats();
   cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
    ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};}}}
+window.__snap=()=>({stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,
+ train:Object.keys(TRAIN).map(k=>{const t=TRAIN[k],l=S.training[k];return [t.n,l,t.max&&l>=t.max?null:Math.round(trainCost(k,l))];})});
 window.__run=secs=>{const end=__t+secs;let acc=0;while(__t<end){update(0.05);__t+=0.05;acc+=0.05;if(acc>=1){acc=0;botTick();}}
  return {t:__t,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level};};
 """
@@ -64,11 +67,19 @@ async def main():
         await pg.add_init_script("window.requestAnimationFrame=()=>0;")
         await pg.goto((tmp/'g/index.html').as_uri());await pg.wait_for_timeout(300)
         await pg.evaluate(BOT)
+        earned=[0];snaps=[]
         for k in range(int(hours*60)):
             st=await pg.evaluate("__run(60)")
             if k%30==29:print(f"{k+1:4d}min stage {st['stage']} best {st['best']} lvl {st['lvl']}",flush=True)
+            sn=await pg.evaluate("__snap()");earned.append(sn['earned'])
+            if (k+1)%60==0:sn['h']=(k+1)//60;sn['gpm']=(earned[-1]-earned[-11])/10;snaps.append(sn)
         log=await pg.evaluate("__log");await b.close()
-    summary(log)
+    summary(log);hourly(snaps)
+def hourly(snaps):
+    # Where the bot stands each hour, and gold income (last 10 min, counting what it spent) against the next training costs
+    for s in snaps:
+        print(f"{s['h']}h: stage {s['stage']} best {s['best']} lvl {s['lvl']} dps {s['dps']} | gold {s['gpm']:.0f}/min | "
+              +', '.join(f"{n} L{l} " + (f"{c} ({c/max(1,s['gpm']):.1f}min)" if c is not None else 'max') for n,l,c in s['train']))
 def summary(log):
     seen={}
     for r in log:seen.setdefault(r['stage'],[]).append(r)

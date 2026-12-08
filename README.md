@@ -2,7 +2,7 @@
 
 A tap-free idle RPG: your hero fights on his own in a box arena, grows from how he fights (mastery and mutations), and keeps progressing while you're away.
 
-Current build: **v0.4.92** (Warrior-only prototype).
+Current build: **v0.4.93** (Warrior-only prototype).
 
 ## Run it
 
@@ -30,7 +30,8 @@ Progress saves in the browser. Cloud save across devices works only when the gam
 | `js/input.js` | Buttons and taps. |
 | `js/main.js` | Game loop and boot. Loaded last. |
 | `tests/run_tests.py` | Browser tests (Python + Playwright). Run before every commit. |
-| `tools/` | Balance simulation scripts (Python) used to check pacing before a release. |
+| `tools/` | Balance scripts (Python): `boss_bot.py` plays the game headless and reports boss fights, pacing and gold; `balance_sim.py` simulates pacing. `data_reference.py` writes `docs/DATA.md`. |
+| `docs/DATA.md` | Game Data Reference: every tuning number and formula, generated from `config.js`. Don't edit by hand. |
 | `CHANGELOG.md` | Every published change, newest first. |
 | `CLAUDE.md` | Working rules for Claude Code. |
 
@@ -52,10 +53,9 @@ The scripts are plain (non-module) JavaScript loaded in the order listed in `ind
 
 ## Docs
 
-The changelog is `CHANGELOG.md` in this repo. Design, roadmap, data reference and research live in Claude Docs:
+The changelog is `CHANGELOG.md` and the Game Data Reference is [`docs/DATA.md`](docs/DATA.md) (generated), both in this repo. Design, roadmap and research live in Claude Docs:
 
 - Roadmap: https://claude.ai/artifact/D7rHYpZzCKn7DKwNpdPs8Q
-- Game Data Reference: https://claude.ai/artifact/RS5TH9ty9o7ptkkwqPBcnk
 - Design doc: https://claude.ai/artifact/9oW5UQXUHTkJFijC3nrMmG
 - Player Research & Plan: https://claude.ai/artifact/2FZS2npmtcE7D8HiC4EMW9
 - Play the latest build: https://claude.ai/artifact/RBkcYBcsG759dFhVHh9aqz
