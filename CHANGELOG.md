@@ -4,6 +4,11 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9.1 (2026-12-08)
+
+- **Build:** What's new: a "What's new" button in ⚙ Settings lists every patch from v0.4.0 on, newest first, in a few short lines each. A gold dot on ⚙ shows when there are notes you haven't read.
+- **Code:** Save format v8 (last patch notes read); older saves count the current notes as read.
+
 ## v0.4.9 (2026-12-08)
 
 - **Build:** Gear as a grid. The Gear menu shows your equipped weapon and shield as tiles (the shield shows "unused" with a two-hander), what your gear adds (damage, HP, extra stats), filter chips (All, Swords, Hammers, Shields), a ⇅ sort button, and the bag as a 5-column grid of item tiles: rarity frame, item level, a green ▲ for upgrades, a padlock for locked items.

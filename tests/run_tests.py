@@ -476,7 +476,7 @@ async def test_v5_migrates_to_v6(browser):
     st = await page.evaluate('({v:S.v,best:S.best,level:S.level,equip:S.equip,inv:S.inv,training:S.training,picks:S.picks})')
     locks = {i['id']: i.get('locked') for i in st['inv']}
     strip = lambda items: [{k: v for k, v in i.items() if k != 'locked'} for i in items]
-    ok = (st['v'] == 7 and locks == {'c': False, 'r': False, 'e': True, 'e2': True}
+    ok = (st['v'] == 8 and locks == {'c': False, 'r': False, 'e': True, 'e2': True}
           and st['equip']['weapon'].get('locked') is False and st['equip']['shield'].get('locked') is False
           and strip(st['inv']) == save['inv'] and strip(st['equip'].values()) == list(save['equip'].values())
           and st['best'] == 15 and st['level'] == 7 and st['training'] == save['training'] and st['picks'] == save['picks'])
@@ -803,9 +803,55 @@ async def test_v6_migrates_to_v7(browser):
     await page.wait_for_timeout(150)
     rings = await page.locator('#panel .tile.fresh').count()
     want_inv = [{k: v for k, v in i.items() if k != 'fresh'} for i in save['inv']]
-    ok = (st['v'] == 7 and st['inv'] == want_inv and list(st['equip'].values()) == list(save['equip'].values())
+    ok = (st['v'] == 8 and st['inv'] == want_inv and list(st['equip'].values()) == list(save['equip'].values())
           and st['best'] == 15 and st['level'] == 7 and st['gold'] >= 1234 and st['training'] == save['training'] and rings == 0)
-    check('v6 save migrates to v7: no item counts as new, nothing else changed', ok and not errors, errors or dict(st=st, rings=rings))
+    check('v6 save migrates: no item counts as new, nothing else changed', ok and not errors, errors or dict(st=st, rings=rings))
+    await page.context.close()
+
+
+async def test_whats_new(browser):
+    page, errors = await open_game(browser)
+    first = await page.evaluate('PATCH_NOTES[0][0]')
+    fresh_dot = await page.is_visible('#ndot')  # a new player has nothing unread
+    await page.evaluate("S.seenNotes='0.4.0'")
+    await page.wait_for_timeout(250)
+    dot = await page.is_visible('#ndot')
+    await page.click('[data-a=settings]')
+    version = await page.inner_text('#settings .row .v')
+    dot2 = await page.is_visible('#ndot2')
+    await page.click('[data-a=notes]')
+    await page.wait_for_selector('#modal.show')
+    heads = await page.evaluate("[...document.querySelectorAll('.notes h3')].map(h=>h.textContent)")
+    lines = await page.evaluate("[...document.querySelectorAll('.notes section')].map(s=>s.querySelectorAll('li').length)")
+    fits = await page.evaluate("(()=>{const c=document.getElementById('mcard').getBoundingClientRect(),n=document.querySelector('.notes');"
+                               "return c.top>=0&&c.bottom<=innerHeight&&n.scrollHeight>n.clientHeight})()")
+    settings_closed = not await page.is_visible('#settings.show')
+    await page.click('#mcard [data-a=closeModal]')
+    await page.wait_for_timeout(250)
+    cleared = not await page.is_visible('#ndot')
+    await page.reload()
+    await booted(page)
+    stays = not await page.is_visible('#ndot') and await page.evaluate('S.seenNotes') == first
+    ok = (not fresh_dot and dot and dot2 and f'Prototype v{first} ' in version and heads[0] == f'v{first}'
+          and heads[-1] == 'v0.4.0' and all(0 < n <= 6 for n in lines) and fits and settings_closed and cleared and stays)
+    check("what's new: opens from Settings, newest patch first and matching the version, gold dot until read (saved)",
+          ok and not errors, errors or dict(fresh_dot=fresh_dot, dot=dot, dot2=dot2, version=version, heads=heads,
+                                            lines=lines, fits=fits, cleared=cleared, stays=stays))
+    await page.context.close()
+
+
+async def test_v7_migrates_to_v8(browser):
+    save = save_v5(15, 7, NOW, gold=1234)
+    save['v'] = 7
+    save['equip'] = {k: {**v, 'locked': False} for k, v in save['equip'].items()}
+    save['inv'] = [{'id': 'n', 'kind': 'blunt', 'ilvl': 5, 'rar': 1, 'aff': {}, 'val': 20, 'locked': False, 'fresh': True}]
+    page, errors = await open_game(browser, seed(save))
+    st = await page.evaluate('({v:S.v,seen:S.seenNotes,cur:PATCH_NOTES[0][0],inv:S.inv,best:S.best,level:S.level,equip:S.equip})')
+    dot = await page.is_visible('#ndot')
+    ok = (st['v'] == 8 and st['seen'] == st['cur'] and not dot and st['inv'] == save['inv'] and st['best'] == 15
+          and st['level'] == 7 and list(st['equip'].values()) == list(save['equip'].values()))
+    check("v7 save migrates to v8: current patch notes count as read, new-item flags kept, nothing else changed",
+          ok and not errors, errors or dict(st=st, dot=dot))
     await page.context.close()
 
 
@@ -844,7 +890,7 @@ async def test_cloud_save(browser):
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
-         test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_cloud_save)
+         test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

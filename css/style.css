@@ -38,6 +38,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .iconb span.plain{border-color:var(--line);color:var(--ink)}
 .help details{border-top:1px solid #ffffff14;padding:8px 0}.help summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}.help p,.help li{font-size:13px;color:#d8d2c4;margin:6px 0}.help ul{padding-left:18px;margin:4px 0}
 .card.help{max-height:85vh;overflow:auto}
+/* What's new: only the list scrolls */
+.card.notesc{max-height:85vh;display:flex;flex-direction:column}.card.notesc h2{flex:none}
+.notes{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.notes section{padding:8px 0;border-top:1px solid #ffffff14}.notes section:first-child{border-top:0;padding-top:0}
+.notes h3{font-size:14px;color:var(--gold)}.notes ul{margin:4px 0 0;padding-left:18px}.notes li{font-size:13px;color:#d8d2c4;margin:2px 0}
+.iconb{position:relative}.ndot{position:absolute;top:6px;right:2px;margin:0}
 /* stage row: name, blue progress bar, kills (boss stages: name + loot left, no bar) */
 .stage{flex:none;display:flex;align-items:center;gap:8px;min-height:28px;padding:0 12px 6px}
 .stage h1{font-size:15px;white-space:nowrap}

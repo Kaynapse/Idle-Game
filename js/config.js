@@ -76,3 +76,16 @@ const TRAIN={str:{n:'Strength',d:'+10% damage per level',c0:15,g:1.6},vit:{n:'Vi
  fer:{n:'Ferocity',d:'+10% crit damage per level',c0:30,g:1.7}};
 const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
+// What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
+const PATCH_NOTES=[
+ ['0.4.9.1',["What's new panel in ⚙ Settings (this one)","A gold dot on ⚙ means there are notes you haven't read"]],
+ ['0.4.9',['Gear is a grid now; tap any item for its card','Salvage mode: select items, salvage with one tap','New items have a ring until you open them','Stats show what is base and what comes from gear','Swapping gear no longer heals you','Auto-salvage moved to ⚙ Settings']],
+ ['0.4.8',['Menus slide up over the arena; the fight keeps running','Combat strip on top of menus: HP, progress, boss HP and timer','Close a menu with its tab, ✕, a tap on the strip or a swipe down']],
+ ['0.4.7',['Full-screen arena, everything about 1.5× bigger','New HUD: big HP bar, action row, icon nav','Boss banner with name, HP and timer','Fewer, cleaner damage numbers']],
+ ['0.4.6',['Gold ▲ when a training upgrade becomes affordable','Lock items to protect them from salvage','Epics drop locked and always fit in the bag']],
+ ['0.4.5',['Nothing scrolls sideways on phones']],
+ ['0.4.4',['One-screen layout: the page never scrolls']],
+ ['0.4.3',['Boss fights last longer; the timer matters','Bosses bring at most 3 other enemies','Waves overlap, so the arena never empties']],
+ ['0.4.2',['New wave patterns: pincers, rings and swarm bursts','Red markers warn before rings and swarms']],
+ ['0.4.1',['New enemies: rushers, brutes and swarmers']],
+ ['0.4.0',['Offline progress counts up to 24 hours','Bosses must be beaten within 60 seconds']]];

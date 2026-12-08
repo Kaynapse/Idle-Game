@@ -28,6 +28,7 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='help'){showModal(HELP_HTML,'help');return;}
  else if(a==='sub'){R.sub={...R.sub,[tab]:el.dataset.k};dirty();return;}
  else if(a==='settings'){$('autosalv').value=S.autoSalv;$('settings').classList.add('show');return;}
+ else if(a==='notes'){$('settings').classList.remove('show');showNotes();return;}
  else if(a==='closeSettings'){$('settings').classList.remove('show');return;}
  else if(a==='pickSave'){$('modal').classList.remove('show');const r=R.pickRes;R.pickRes=null;if(r)r(el.dataset.k);return;}
  else if(a==='save'){manualSave();return;}

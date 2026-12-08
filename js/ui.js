@@ -69,6 +69,11 @@ function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(
 function closeCard(){if(R.card){R.card=null;$('modal').classList.remove('show');}}
 function openCard(id){const it=findItem(id);if(!it)return;if(it.fresh){delete it.fresh;saveGame();dirty();}
  showModal(cardHtml(it),'icard',RAR[it.rar].c);R.card=id;}
+// What's new: patch notes, newest first; opening them clears the gold dot on ⚙.
+const notesUnread=()=>S.seenNotes!==PATCH_NOTES[0][0];
+function showNotes(){S.seenNotes=PATCH_NOTES[0][0];saveGame();
+ showModal(`<h2>What's new</h2><div class="notes">${PATCH_NOTES.map(([v,l])=>`<section><h3>v${v}</h3><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></section>`).join('')}</div>
+  <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Close</button>`,'notesc');}
 // Salvage mode quick chips: each adds or removes its group; none ever picks a locked item or an upgrade.
 const SALV_CHIPS=[['c','Commons',it=>it.rar===0],['u','Uncommons',it=>it.rar===1],['r','Rares',it=>it.rar===2],['n','Not upgrades',()=>true]];
 const salvGroup=k=>{const f=SALV_CHIPS.find(c=>c[0]===k)[2];return S.inv.filter(it=>!it.locked&&!isUpgrade(it)&&f(it));};
@@ -151,6 +156,7 @@ function updateHud(){const st=stats(),h=R.hero;
   $('push').setAttribute('aria-label',S.autoPush?'Auto-push on':'Farming: repeats this stage');}
  $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;
  const pp=pendingPicks();$('mbadge').hidden=!pp;$('mbadge').textContent=pp;
+ $('ndot').hidden=$('ndot2').hidden=!notesUnread();
  const ups=upgrades().size;$('gbadge').hidden=!ups;$('gbadge').textContent=ups;
  if(R.card&&!findItem(R.card)){R.card=null;$('modal').classList.remove('show');}// the open card's item was salvaged or replaced
  const tm=trainMarker();$('hbadge').hidden=!tm;if($('tdot'))$('tdot').hidden=!tm;
