@@ -46,7 +46,7 @@ The scripts are plain (non-module) JavaScript loaded in the order listed in `ind
 
 - Fixes, tuning and small additions bump the last digit (v0.3 → v0.3.1).
 - A new major system bumps the middle digit (v0.3.x → v0.4).
-- A digit never rolls over on its own: after .9 a further digit is added (v0.3.9 → v0.3.9.1) until the owner decides on the next increment.
+- A digit never rolls over on its own: after .9 the last number keeps counting without an extra dot (v0.4.9.9 → v0.4.91 → v0.4.92 …) until Martin decides on the next increment (e.g. v0.5.0). No new dot levels.
 - One commit per patch; each release is tagged (`v0.3.9.1`).
 
 ## Docs

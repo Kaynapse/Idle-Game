@@ -27,7 +27,7 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 ## Versions and commits
 
 - Fixes, tuning and small additions bump the last digit (v0.4.0 → v0.4.1). A new major system bumps the middle digit (v0.4.x → v0.5). v1.0 is the first release-ready build.
-- A digit never rolls over on its own: after .9 add another digit (v0.4.9 → v0.4.9.1) until Martin decides on the next increment.
+- A digit never rolls over on its own: after .9 the last number keeps counting without an extra dot (v0.4.9.9 → v0.4.91 → v0.4.92 …) until Martin decides on the next increment (e.g. v0.5.0). No new dot levels.
 - Since v0.4.91 patches count up in two digits: v0.4.91, v0.4.92, v0.4.93 …
 - Small patches. One patch = one commit = one tag (`git tag v0.4.0`). Don't bundle unrelated changes.
 - Commit message: first line `vX.Y.Z: short summary`, then a few lines in plain words on what changed for the player.
