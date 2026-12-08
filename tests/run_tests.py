@@ -926,7 +926,7 @@ async def test_v8_migrates_to_v9(browser):
 
 
 # Loot beams: stop the game loop's own updates (no random kills or drops), then step update() by hand
-LOOT_SETUP = """()=>{window.U=update;update=()=>{};R.enemies=[];R.spawnT=999;R.waveWait=999;R.pending=null;R.loot=[];R.fx=[];R.flash=0;
+LOOT_SETUP = """()=>{window.U=update;update=()=>{};R.enemies=[];R.spawnT=999;R.waveWait=999;R.pending=null;R.loot=[];R.fx=[];
   S.autoSalv=0;S.inv=[];window.step=s=>{for(let t=0;t<s-1e-9;t+=0.05)U(0.05);};
   window.drop=(rar,n)=>{rollRarity=()=>rar;dropItem(5,false,40,60,n);};}"""
 
@@ -934,18 +934,27 @@ LOOT_SETUP = """()=>{window.U=update;update=()=>{};R.enemies=[];R.spawnT=999;R.w
 async def test_loot_beams(browser):
     page, errors = await open_game(browser)
     await page.evaluate(LOOT_SETUP)
-    c = await page.evaluate("""()=>{drop(0);const l=R.loot.map(l=>({pil:l.pil,c:l.c}));step(0.5);
+    c = await page.evaluate("""()=>{drop(0);const l=R.loot.map(l=>({c:l.c}));step(0.5);
       return {l,left:R.loot.length,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[0].c),inv:S.inv.length};}""")
     check('loot: a drop flies an orb in its rarity colour that ends in a burst on the hero within 1s',
-          c == {'l': [{'pil': 0, 'c': '#b9b2a3'}], 'left': 0, 'ring': True, 'inv': 1}, c)
-    e = await page.evaluate("""()=>{R.fx=[];drop(3);const l=R.loot[0],o={pil:l.pil,flash:R.flash>0};step(0.2);o.flashGone=R.flash===0;
-      o.still=R.loot.length;step(0.8);o.left=R.loot.length;o.ring=R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c);
-      o.toast=document.getElementById('toasts').textContent;return o;}""")
-    check('loot: an Epic shows a beam, a short arena flash and a toast, then lands',
-          e['pil'] == 0.5 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0
-          and e['ring'] and 'Epic' in e['toast'] and 'found!' in e['toast'], e)
-    r = await page.evaluate("()=>{drop(2);const l=R.loot[0];return {pil:l.pil,flash:R.flash};}")
-    check('loot: a Rare shows the same beam and no flash', r == {'pil': 0.5, 'flash': 0}, r)
+          c == {'l': [{'c': '#b9b2a3'}], 'left': 0, 'ring': True, 'inv': 1}, c)
+    e = await page.evaluate("""()=>{R.fx=[];drop(3);const o={c:R.loot[0].c};step(0.5);o.left=R.loot.length;o.ring=R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c);
+      o.top=document.getElementById('ltoasts').textContent;o.bottom=document.getElementById('toasts').textContent;return o;}""")
+    check('loot: an Epic is just an orb in its colour (no beam, no flash), lands, and its toast shows at the top',
+          e['c'] == '#b77cf0' and e['left'] == 0 and e['ring'] and 'Epic' in e['top'] and 'found!' in e['top']
+          and 'found!' not in e['bottom'], e)
+    # Item-found toasts: under the stage bar, under the boss banner when it shows, under the combat strip when the sheet is open
+    gap = """()=>{placeTopToasts();const t=document.getElementById('ltoasts').getBoundingClientRect().top,a=document.getElementById(ANCHOR).getBoundingClientRect();return Math.round(t-ANCHOR_EDGE);}"""
+    g1 = await page.evaluate(gap.replace('ANCHOR_EDGE', 'a.top').replace('ANCHOR', "'frame'"))
+    await page.evaluate("document.getElementById('bossui').hidden=false")
+    g2 = await page.evaluate(gap.replace('ANCHOR_EDGE', 'a.bottom').replace('ANCHOR', "'bossui'"))
+    await page.click('[data-tab=hero]')
+    await page.wait_for_timeout(350)
+    g3 = await page.evaluate(gap.replace('ANCHOR_EDGE', 'a.bottom').replace('ANCHOR', "'cstrip'"))
+    await page.click('[data-a=closeSheet]')
+    await page.evaluate("document.getElementById('bossui').hidden=true")
+    check('loot: found toasts sit at the top of the arena, below the boss banner or the combat strip HP',
+          (g1, g2, g3) == (6, 6, 6), dict(g1=g1, g2=g2, g3=g3))
     await page.evaluate('step(1.2);R.fx=[];')
     sv = await page.evaluate("""()=>{S.autoSalv=2;const g=S.gold,n=S.inv.length;drop(1);const l=R.loot[0],o={c:l.c,paid:S.gold>g,kept:S.inv.length>n};
       step(0.5);const t=R.fx.find(f=>f.k==='t');o.text=t&&t.t;o.tc=t&&t.c;o.ring=R.fx.some(f=>f.k==='r');S.autoSalv=0;return o;}""")
@@ -956,8 +965,8 @@ async def test_loot_beams(browser):
     two = await page.evaluate("()=>{step(1);R.loot=[];drop(0);drop(0,1);return R.loot.map(l=>[l.x,+l.t.toFixed(2)]);}")
     check('loot: at most 8 in flight, extras burst at once; a boss second drop starts later and to the side',
           cap == {'loot': 8, 'rings': 4} and two == [[40, 0], [50, -0.12]], dict(cap=cap, two=two))
-    off = await page.evaluate("()=>{step(1);R.loot=[];R.fx=[];S.lastSave=Date.now()-3*3600e3;applyOffline(3*3600);return {loot:R.loot.length,flash:R.flash};}")
-    check('loot: offline drops show nothing in the arena', off == {'loot': 0, 'flash': 0}, off)
+    off = await page.evaluate("()=>{step(1);R.loot=[];R.fx=[];S.lastSave=Date.now()-3*3600e3;applyOffline(3*3600);return {loot:R.loot.length};}")
+    check('loot: offline drops show nothing in the arena', off == {'loot': 0}, off)
     check('loot: no page errors', not errors, errors)
     await page.context.close()
     # Reduced motion: no flying and no flash, just a ring on the hero
@@ -968,9 +977,9 @@ async def test_loot_beams(browser):
     await page.goto(GAME)
     await booted(page)
     await page.evaluate(LOOT_SETUP)
-    rm = await page.evaluate("()=>{drop(3);return {loot:R.loot.length,flash:R.flash,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c)};}")
-    check('loot: with reduced motion, only a rarity ring on the hero (no flight, no flash)',
-          rm == {'loot': 0, 'flash': 0, 'ring': True} and not errs, errs or rm)
+    rm = await page.evaluate("()=>{drop(3);return {loot:R.loot.length,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c)};}")
+    check('loot: with reduced motion, only a rarity ring on the hero (no flight)',
+          rm == {'loot': 0, 'ring': True} and not errs, errs or rm)
     await ctx.close()
 
 

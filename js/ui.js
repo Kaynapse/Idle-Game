@@ -5,7 +5,11 @@
 const $=id=>document.getElementById(id);
 function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));const u=['K','M','B','T','Qa','Qi'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return n.toFixed(n<10?2:n<100?1:0)+u[i];}
 const bagLabel=()=>`+${BAG.row} slots · ${fmt(bagCost()).replace(/(\.\d*?)0+(?=[A-Z])/,'$1').replace(/\.(?=[A-Z])/,'')} g`;// 8.00K -> 8K
-function toast(t){if(R.quiet)return;const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);}
+function toast(t,top){if(R.quiet)return;const box=$(top?'ltoasts':'toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);if(top)placeTopToasts();}
+// Item-found toasts sit at the top of the arena: under the boss banner when one shows, or under the combat strip (HP) when the menu sheet covers the arena
+function placeTopToasts(){const box=$('ltoasts');if(!box.firstChild)return;const sheet=panelOpen&&!WIDE_MQ.matches,ref=$(sheet?'cstrip':'frame').getBoundingClientRect();
+ const top=sheet?ref.bottom:$('bossui').hidden?ref.top:$('bossui').getBoundingClientRect().bottom;
+ box.style.top=top+6+'px';box.style.left=ref.left+8+'px';box.style.width=ref.width-16+'px';}
 function showModal(html,cls='',border=''){const c=$('mcard');c.className='card '+cls;c.style.borderColor=border;c.innerHTML=html;R.card=null;$('modal').classList.add('show');}
 let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
 // Phones: a tab opens its menu as a sheet over the arena (the fight keeps running underneath, a slim combat strip
@@ -142,7 +146,7 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
  if(tab==='gear')$('sheettitle').textContent=R.salv?'Salvage':'Gear';
  P.innerHTML=html;R.panelKey=tab+'/'+sub+(R.salv?'/salv':'');const sc=P.querySelector('.scroll');if(sc)sc.scrollTop=R.scrollPos[R.panelKey]||0;
  isDirty=false;}
-function updateHud(){const st=stats(),h=R.hero;
+function updateHud(){const st=stats(),h=R.hero;placeTopToasts();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar
  const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs;$('stwrap').hidden=bs;

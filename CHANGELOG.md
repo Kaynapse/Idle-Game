@@ -4,6 +4,11 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9.5 (2026-12-08)
+
+- **Design:** Loot beams and the Epic arena flash are removed for now: drops are only the flying orbs (burst or "+X g" on landing).
+- **Build:** "Rare/Epic … found!" messages now appear at the top of the arena, under the boss banner on boss stages, or under the combat strip (HP) when a menu covers the arena. Other messages stay at the bottom.
+
 ## v0.4.9.4 (2026-12-08)
 
 - **Tuning:** Loot beams: the pillar is now an upside-down cone (narrow at the drop spot, widening and fading upward), about half as bright, and the same height for Rare and Epic.
