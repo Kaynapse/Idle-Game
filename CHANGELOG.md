@@ -4,6 +4,13 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9.2 (2026-12-08)
+
+- **Build:** Bag expansion: a gold "+5 slots" button under the bag buys one more grid row with gold, up to 10 rows (80 slots). The next row costs 2,000 × 4^(rows bought): 2K, 8K, 32K … Hidden once maxed ("max").
+- **Build:** The bag count turns red when the bag is full, since new non-Epic drops are then salvaged.
+- **Build:** The Gear tab shows a gold ▲ when a bag row is affordable and no upgrade is waiting (upgrades still show as the green count).
+- **Code:** Save format v9 (bag rows bought); older saves start at 0 extra rows. INV_CAP replaced by invCap().
+
 ## v0.4.9.1 (2026-12-08)
 
 - **Build:** What's new: a "What's new" button in ⚙ Settings lists every patch from v0.4.0 on, newest first, in a few short lines each. A gold dot on ⚙ shows when there are notes you haven't read.

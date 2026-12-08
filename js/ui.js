@@ -4,6 +4,7 @@
 // ================= UI =================
 const $=id=>document.getElementById(id);
 function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));const u=['K','M','B','T','Qa','Qi'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return n.toFixed(n<10?2:n<100?1:0)+u[i];}
+const bagLabel=()=>`+${BAG.row} slots · ${fmt(bagCost()).replace(/(\.\d*?)0+(?=[A-Z])/,'$1').replace(/\.(?=[A-Z])/,'')} g`;// 8.00K -> 8K
 function toast(t){if(R.quiet)return;const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);}
 function showModal(html,cls='',border=''){const c=$('mcard');c.className='card '+cls;c.style.borderColor=border;c.innerHTML=html;R.card=null;$('modal').classList.add('show');}
 let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
@@ -137,7 +138,7 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
    <div class="chips">${[['all',`All ${S.inv.length}`],['greatsword','Swords'],['blunt','Hammers'],['shield','Shields']].map(([k,t])=>chip(F===k,'filter',k,t)).join('')}
     <label class="chip sort"><span>⇅</span><select data-set="bagSort" aria-label="Sort: ${SORTS.find(x=>x[0]===SO)[1]}">${SORTS.map(([k,n])=>`<option value="${k}"${SO===k?' selected':''}>${n}</option>`).join('')}</select></label></div>
    <div class="scroll">${grid}</div>
-   <div class="bagbar"><span class="small">Bag ${S.inv.length}/${INV_CAP} · ${ups} upgrade${ups===1?'':'s'}</span><button class="btn" data-a="salvMode">Salvage</button></div>`;}}
+   <div class="bagbar"><span class="small"><span class="${S.inv.length>=invCap()?'full':''}">Bag ${S.inv.length}/${invCap()}</span>${S.bagRows>=BAG.maxRows?' · max':''} · ${ups} upgrade${ups===1?'':'s'}</span>${S.bagRows<BAG.maxRows?`<button class="btn buy" data-a="buyBag" data-cost="${bagCost()}" data-label="${bagLabel()}">${bagLabel()}</button>`:''}<button class="btn" data-a="salvMode">Salvage</button></div>`;}}
  if(tab==='gear')$('sheettitle').textContent=R.salv?'Salvage':'Gear';
  P.innerHTML=html;R.panelKey=tab+'/'+sub+(R.salv?'/salv':'');const sc=P.querySelector('.scroll');if(sc)sc.scrollTop=R.scrollPos[R.panelKey]||0;
  isDirty=false;}
@@ -157,7 +158,9 @@ function updateHud(){const st=stats(),h=R.hero;
  $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;
  const pp=pendingPicks();$('mbadge').hidden=!pp;$('mbadge').textContent=pp;
  $('ndot').hidden=$('ndot2').hidden=!notesUnread();
- const ups=upgrades().size;$('gbadge').hidden=!ups;$('gbadge').textContent=ups;
+ // Gear badge: green count of upgrades; with none, a gold ▲ when a bag row is affordable
+ const ups=upgrades().size,bagOk=S.bagRows<BAG.maxRows&&S.gold>=bagCost(),gb=$('gbadge');gb.hidden=!ups&&!bagOk;
+ gb.textContent=ups||'▲';gb.classList.toggle('okb',!!ups);gb.classList.toggle('goldb',!ups);gb.setAttribute('aria-label',ups?'upgrades in your bag':'more bag space affordable');
  if(R.card&&!findItem(R.card)){R.card=null;$('modal').classList.remove('show');}// the open card's item was salvaged or replaced
  const tm=trainMarker();$('hbadge').hidden=!tm;if($('tdot'))$('tdot').hidden=!tm;
  for(const b of document.querySelectorAll('[data-cost]')){const ok=S.gold>=+b.dataset.cost;b.disabled=!ok;b.classList.toggle('afford',ok);

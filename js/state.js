@@ -5,7 +5,7 @@
 const uid=()=>Math.random().toString(36).slice(2,10);
 function makeItem(kind,ilvl,rar){const m=RAR[rar].m*(0.9+Math.random()*0.2);const it={id:uid(),kind,ilvl,rar,aff:rollAffixes(kind,rar),locked:rar===3};// Epics drop locked
  if(kind==='shield'){it.val=30*itemGrowth(ilvl)*m;it.block=0.10+0.02*rar;}else{it.val=10*itemGrowth(ilvl)*m;if(WEP[kind].twoHand)it.hp=30*itemGrowth(ilvl)*m*TWO_HAND_HP;}return it;}
-function newState(){return{v:8,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,
+function newState(){return{v:9,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,
  mastery:{greatsword:{lvl:0,xp:0},shield:{lvl:0,xp:0},blunt:{lvl:0,xp:0}},picks:{greatsword:{},shield:{},blunt:{}},
  bossDay:{d:'',c:{}},equip:{weapon:makeItem('greatsword',0,0),shield:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
 let S=loadGame();
@@ -25,6 +25,7 @@ function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined
  if(x.v<7){// v0.4.9 new-item ring: everything you already own counts as seen
   const fix=it=>{delete it.fresh;};fix(x.equip.weapon);fix(x.equip.shield);x.inv.forEach(fix);x.v=7;}
  if(x.v<8){x.v=8;}// v0.4.9.1 What's new: seenNotes is filled in above (the current build counts as read)
+ if(x.v<9){x.v=9;}// v0.4.9.2 bag expansion: bagRows is filled in above (older saves start with 0 extra rows)
  for(const k in d.training)if(x.training[k]===undefined)x.training[k]=0;
  return x;}
 S=S?withDefaults(S):newState();

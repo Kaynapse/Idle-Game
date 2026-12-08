@@ -29,7 +29,7 @@ function botTick(){
  // equip best upgrade
  let bi=-1,bs=1.005;S.inv.forEach((it,i)=>{const s=compare(it).score;if(s>bs){bs=s;bi=i;}});
  if(bi>=0){const it=S.inv[bi],slot=it.kind==='shield'?'shield':'weapon';S.inv[bi]=S.equip[slot];S.equip[slot]=it;}
- if(S.inv.length>=INV_CAP-2)S.inv=S.inv.filter(x=>compare(x).score>1.005||x.rar>=2).slice(-20);
+ if(S.inv.length>=invCap()-2)S.inv=S.inv.filter(x=>compare(x).score>1.005||x.rar>=2).slice(-20);
  // mutation picks: first option
  for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])S.picks[p][ms]=MUT[p][ms][0][0];
  // re-push after farming 120s

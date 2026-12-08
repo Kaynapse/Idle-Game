@@ -426,6 +426,17 @@ async def test_layout(browser):
         cols = await page.evaluate("getComputedStyle(document.querySelector('.grid')).gridTemplateColumns.split(' ').length")
         check(f'layout {w}x{h}: gear grid has 5 tiles per row, each at least 44px; the bag bar is on screen',
               len(tiles) == 30 and min(tiles) >= 44 and cols == 5 and inside(bar) and bar['h'] >= 44, dict(tiles=tiles[:5], cols=cols, bar=bar))
+        # Bag bar: count, buy button and Salvage all fit on one line, affordable (longest label), unaffordable and maxed
+        fits = []
+        await page.click('[data-a=salvCancel]')
+        for rows, gold in ((0, 5e4), (6, 0), (10, 0)):
+            await page.evaluate(f'S.bagRows={rows};S.gold={gold};dirty();')
+            await page.wait_for_timeout(120)
+            fits.append(await page.evaluate('''()=>{const b=document.querySelector('.bagbar'),r=b.getBoundingClientRect();
+              return [...b.children].every(c=>{const q=c.getBoundingClientRect();return q.left>=r.left-.5&&q.right<=r.right+.5&&q.height<=48&&c.scrollWidth<=c.clientWidth+1;})
+                &&!!b.querySelector('[data-a=buyBag]')===(S.bagRows<BAG.maxRows);}'''))
+        await page.evaluate('S.bagRows=0;S.gold=5e4;dirty();')
+        check(f'layout {w}x{h}: bag bar fits with the buy button (affordable, too dear, maxed)', all(fits), fits)
         arena = await page.evaluate(RECT, '#cv')
         panel = await page.evaluate(RECT, '#panel')
         nav = await page.evaluate(RECT, '#tabs')
@@ -476,7 +487,7 @@ async def test_v5_migrates_to_v6(browser):
     st = await page.evaluate('({v:S.v,best:S.best,level:S.level,equip:S.equip,inv:S.inv,training:S.training,picks:S.picks})')
     locks = {i['id']: i.get('locked') for i in st['inv']}
     strip = lambda items: [{k: v for k, v in i.items() if k != 'locked'} for i in items]
-    ok = (st['v'] == 8 and locks == {'c': False, 'r': False, 'e': True, 'e2': True}
+    ok = (st['v'] >= 8 and locks == {'c': False, 'r': False, 'e': True, 'e2': True}
           and st['equip']['weapon'].get('locked') is False and st['equip']['shield'].get('locked') is False
           and strip(st['inv']) == save['inv'] and strip(st['equip'].values()) == list(save['equip'].values())
           and st['best'] == 15 and st['level'] == 7 and st['training'] == save['training'] and st['picks'] == save['picks'])
@@ -542,8 +553,8 @@ async def card(page, item_id):
 
 
 LOCK_SETUP = """()=>{S.inv=[makeItem('blunt',5,1)];const epicDrop=makeItem('shield',5,3);giveItem(epicDrop);
-  const full=[];for(let k=0;k<INV_CAP;k++)full.push(makeItem('blunt',1,0));const keep=S.inv;S.inv=full;
-  const e2=makeItem('blunt',1,3);giveItem(e2);const overCap=S.inv.length===INV_CAP+1&&S.inv.includes(e2);
+  const full=[];for(let k=0;k<invCap();k++)full.push(makeItem('blunt',1,0));const keep=S.inv;S.inv=full;
+  const e2=makeItem('blunt',1,3);giveItem(e2);const overCap=S.inv.length===invCap()+1&&S.inv.includes(e2);
   S.inv=keep;dirty();return {epicLocked:epicDrop.locked===true,commonLocked:S.inv[0].locked,overCap};}"""
 
 
@@ -803,7 +814,7 @@ async def test_v6_migrates_to_v7(browser):
     await page.wait_for_timeout(150)
     rings = await page.locator('#panel .tile.fresh').count()
     want_inv = [{k: v for k, v in i.items() if k != 'fresh'} for i in save['inv']]
-    ok = (st['v'] == 8 and st['inv'] == want_inv and list(st['equip'].values()) == list(save['equip'].values())
+    ok = (st['v'] >= 8 and st['inv'] == want_inv and list(st['equip'].values()) == list(save['equip'].values())
           and st['best'] == 15 and st['level'] == 7 and st['gold'] >= 1234 and st['training'] == save['training'] and rings == 0)
     check('v6 save migrates: no item counts as new, nothing else changed', ok and not errors, errors or dict(st=st, rings=rings))
     await page.context.close()
@@ -848,10 +859,69 @@ async def test_v7_migrates_to_v8(browser):
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate('({v:S.v,seen:S.seenNotes,cur:PATCH_NOTES[0][0],inv:S.inv,best:S.best,level:S.level,equip:S.equip})')
     dot = await page.is_visible('#ndot')
-    ok = (st['v'] == 8 and st['seen'] == st['cur'] and not dot and st['inv'] == save['inv'] and st['best'] == 15
+    ok = (st['v'] >= 8 and st['seen'] == st['cur'] and not dot and st['inv'] == save['inv'] and st['best'] == 15
           and st['level'] == 7 and list(st['equip'].values()) == list(save['equip'].values()))
     check("v7 save migrates to v8: current patch notes count as read, new-item flags kept, nothing else changed",
           ok and not errors, errors or dict(st=st, dot=dot))
+    await page.context.close()
+
+
+async def test_bag_expand(browser):
+    page, errors = await gear_page(browser)
+    r = await page.evaluate('''()=>{S.gold=1e4;return {cap:invCap(),cost:bagCost(),costs:Array.from({length:10},(_,i)=>BAG.c0*BAG.g**i)};}''')
+    await page.wait_for_timeout(250)
+    badge = await page.evaluate("({t:gbadge.textContent,gold:gbadge.classList.contains('goldb')})")
+    await page.click('[data-a=buyBag]')
+    await page.wait_for_timeout(150)
+    a = await page.evaluate("({gold:S.gold,rows:S.bagRows,cap:invCap(),bar:document.querySelector('.bagbar').innerText,toast:document.getElementById('toasts').textContent})")
+    bought = (r['cap'] == 30 and r['cost'] == 2000 and a['gold'] == 8000 and a['rows'] == 1 and a['cap'] == 35
+              and 'Bag 9/35' in a['bar'] and '+5 slots · 8K g' in a['bar'] and 'Bag expanded to 35 slots' in a['toast'])
+    check('bag: buying takes the exact cost and adds 5 slots; next row costs 4x',
+          bought and r['costs'][-1] == 2000 * 4 ** 9, dict(r=r, a=a))
+    # Gear badge: upgrades win (green count); with none, a gold ▲ while a row is affordable; hidden when it isn't
+    bd = "({t:gbadge.textContent,on:!gbadge.hidden,gold:gbadge.classList.contains('goldb'),green:gbadge.classList.contains('okb')})"
+    await page.evaluate("S.inv=S.inv.filter(i=>i.id!=='UP');S.gold=1e5;")
+    await page.wait_for_timeout(250)
+    b1 = await page.evaluate(bd)
+    await page.evaluate('S.gold=0;')
+    await page.wait_for_timeout(250)
+    b2 = await page.evaluate(bd)
+    check('bag: Gear badge is green upgrades first, else a gold ▲ when a bag row is affordable',
+          badge['t'] == '1' and not badge['gold'] and b1 == {'t': '▲', 'on': True, 'gold': True, 'green': False} and not b2['on'],
+          dict(badge=badge, b1=b1, b2=b2))
+    # Not enough gold: the button is disabled and a direct action does nothing
+    await page.evaluate('S.gold=7999;dirty();')
+    await page.wait_for_timeout(150)
+    dis = await page.is_disabled('[data-a=buyBag]')
+    poor = await page.evaluate("onAction(document.querySelector('[data-a=buyBag]'));({gold:S.gold,rows:S.bagRows})")
+    # Max rows: no button, "max" shown, buying past it does nothing
+    await page.evaluate('S.bagRows=10;S.gold=1e12;dirty();')
+    await page.wait_for_timeout(150)
+    mx = await page.evaluate("({btn:!!document.querySelector('[data-a=buyBag]'),bar:document.querySelector('.bagbar').innerText,cap:invCap()})")
+    past = await page.evaluate("const e=document.createElement('b');e.dataset.a='buyBag';onAction(e);({gold:S.gold,rows:S.bagRows})")
+    check("bag: can't buy without the gold or past 80 slots", dis and poor == {'gold': 7999, 'rows': 1} and not mx['btn']
+          and 'Bag 8/80 · max' in mx['bar'] and mx['cap'] == 80 and past == {'gold': 1e12, 'rows': 10}, dict(dis=dis, poor=poor, mx=mx, past=past))
+    # Full bag at the new size: the 36th non-Epic drop is salvaged, the 35th fits; full count turns red
+    f = await page.evaluate('''()=>{S.bagRows=1;S.autoSalv=0;S.inv=[];for(let k=0;k<34;k++)S.inv.push(makeItem('blunt',1,0));
+      const a=giveItem(makeItem('blunt',1,1)),g=S.gold,b=giveItem(makeItem('blunt',1,1));dirty();return {a,b,n:S.inv.length,paid:S.gold>g};}''')
+    await page.wait_for_timeout(150)
+    red = await page.is_visible('.bagbar .full')
+    check('bag: full-bag auto-salvage uses the bought size; a full count shows red',
+          f == {'a': True, 'b': False, 'n': 35, 'paid': True} and red, dict(f=f, red=red))
+    check('bag: no page errors', not errors, errors)
+    await page.context.close()
+
+
+async def test_v8_migrates_to_v9(browser):
+    save = save_v5(15, 7, NOW, gold=1234)
+    save.update(v=8, seenNotes='0.4.9.1')
+    save['equip'] = {k: {**v, 'locked': False} for k, v in save['equip'].items()}
+    save['inv'] = [{'id': 'n', 'kind': 'blunt', 'ilvl': 5, 'rar': 1, 'aff': {}, 'val': 20, 'locked': False}]
+    page, errors = await open_game(browser, seed(save))
+    st = await page.evaluate('({v:S.v,rows:S.bagRows,cap:invCap(),inv:S.inv,best:S.best,level:S.level,seen:S.seenNotes})')
+    ok = (st['v'] == 9 and st['rows'] == 0 and st['cap'] == 30 and st['inv'] == save['inv'] and st['best'] == 15
+          and st['level'] == 7 and st['seen'] == '0.4.9.1')
+    check('v8 save migrates to v9: starts with 0 extra bag rows (30 slots), nothing else changed', ok and not errors, errors or st)
     await page.context.close()
 
 
@@ -890,7 +960,8 @@ async def test_cloud_save(browser):
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
-         test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8, test_cloud_save)
+         test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
+         test_bag_expand, test_v8_migrates_to_v9, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

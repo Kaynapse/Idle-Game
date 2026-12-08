@@ -6,7 +6,10 @@
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
 const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6;
-const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20, INV_CAP=30;
+const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20;
+// Bag: starts at base slots; buy one grid row (+row slots) at a time, up to maxRows. Next row costs c0 * g^(rows bought).
+const BAG={base:30,row:5,maxRows:10,c0:2000,g:4};
+const invCap=()=>BAG.base+BAG.row*S.bagRows, bagCost=()=>BAG.c0*BAG.g**S.bagRows;
 const OFFLINE_CAP_S=24*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
 const BOSS_TIME_S=60;// a boss not beaten within this many seconds of game time counts as a fall
 const DROP_CHANCE=0.03, PACK_EVERY=3.5, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
@@ -78,6 +81,7 @@ const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.9.2',["Buy more bag space: +5 slots at a time, up to 80, from the Gear tab","Bag count turns red when full (new drops get salvaged)","Gold ▲ on the Gear tab when you can afford more bag space"]],
  ['0.4.9.1',["What's new panel in ⚙ Settings (this one)","A gold dot on ⚙ means there are notes you haven't read"]],
  ['0.4.9',['Gear is a grid now; tap any item for its card','Salvage mode: select items, salvage with one tap','New items have a ring until you open them','Stats show what is base and what comes from gear','Swapping gear no longer heals you','Auto-salvage moved to ⚙ Settings']],
  ['0.4.8',['Menus slide up over the arena; the fight keeps running','Combat strip on top of menus: HP, progress, boss HP and timer','Close a menu with its tab, ✕, a tap on the strip or a swipe down']],

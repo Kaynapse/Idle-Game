@@ -12,6 +12,7 @@ function onAction(el){const a=el.dataset.a;
   closeCard();}
  else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}closeCard();}
  else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);if(R.card===it.id)openCard(it.id);}}
+ else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;S.bagRows++;toast(`Bag expanded to ${invCap()} slots`);}
  else if(a==='card'){openCard(el.dataset.id);return;}
  else if(a==='filter'){R.bagFilter=el.dataset.k;dirty();return;}
  // Salvage mode: tap tiles or quick chips to select, then the red button salvages right away (it is the confirmation)
