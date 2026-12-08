@@ -36,7 +36,7 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 
 ## Before committing
 
-- Run `python tests/run_tests.py`. All tests must pass. It checks: the game boots and fights, the tabs and help render, an old save migrates, offline progress, and the cloud-save conflict rules.
+- Run `python tests/run_tests.py` (about 10 seconds; tests run side by side). All tests must pass. It checks: the game boots and fights, the tabs, menu sheet and help render, old saves migrate, offline progress and its cap, boss timer and banner, enemy roles and spawn patterns, the one-screen layout at phone and desktop sizes, gear actions, and the cloud-save conflict rules. While working on one area, `python tests/run_tests.py sheet layout` runs only the tests whose names match.
 - When a patch adds a feature or changes saving, add a test for it to `tests/run_tests.py`. A save format change needs a test that loads a save from the previous version.
 - For balance changes, run `python tools/balance_sim.py` (or a tuned copy) and check pacing before and after.
 

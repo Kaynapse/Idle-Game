@@ -1,11 +1,13 @@
 """Browser tests for the game. Run before every commit:
 
-    python tests/run_tests.py
+    python tests/run_tests.py              all tests
+    python tests/run_tests.py sheet boss   only tests whose name contains "sheet" or "boss"
 
 Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m playwright install chromium
-Exits with code 1 if any test fails. Takes about a minute.
+Tests run side by side, each in its own browser context; output is printed in a fixed order.
+Exits with code 1 if any test fails. Takes about 15 seconds.
 """
-import asyncio, json, re, sys, time
+import asyncio, contextvars, json, os, re, sys, time
 sys.stdout.reconfigure(errors='backslashreplace')  # Windows consoles can't print every symbol
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -14,11 +16,19 @@ GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 NOW = int(time.time() * 1000)
 results = []
+_out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
 
 def check(name, ok, detail=''):
     results.append(ok)
-    print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else f'  ({detail})'))
+    line = ('PASS ' if ok else 'FAIL ') + name + ('' if ok else f'  ({detail})')
+    buf = _out.get()
+    buf.append(line) if buf is not None else print(line)
+
+
+async def booted(page):
+    """Wait until the game has booted and drawn its HUD once (replaces fixed sleeps after loading)."""
+    await page.wait_for_function("typeof R==='object'&&document.getElementById('hptxt').textContent!=='HP'")
 
 
 async def open_game(browser, init_script=''):
@@ -30,6 +40,7 @@ async def open_game(browser, init_script=''):
     if init_script:
         await page.add_init_script(init_script)
     await page.goto(GAME)
+    await booted(page)
     return page, errors
 
 
@@ -52,9 +63,12 @@ def save_v5(best, level, last_save, gold=0):
 
 async def test_boot_and_fight(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(12000)
-    kills_or_cleared = await page.evaluate('R.kills>0||S.best>=0')
-    check('boots and the hero kills enemies', kills_or_cleared and not errors, errors or 'no kills after 12s')
+    try:
+        await page.wait_for_function('R.kills>0||S.best>=0', timeout=20000)
+        kills_or_cleared = True
+    except Exception:
+        kills_or_cleared = False
+    check('boots and the hero kills enemies', kills_or_cleared and not errors, errors or 'no kills after 20s')
     for tab in ('hero', 'mastery', 'gear'):
         await page.click(f'[data-tab={tab}]')
         await page.wait_for_timeout(200)
@@ -79,7 +93,6 @@ async def test_old_save_migrates(browser):
            'equip': {'weapon': it('w', 'greatsword', 3, 0), 'shield': it('s', 'shield', 3, 1)},
            'inv': [it('i1', 'blunt', 8, 2), it('i2', 'greatsword', 9, 1)], 'lastSave': NOW}
     page, errors = await open_game(browser, seed(old))
-    await page.wait_for_timeout(1500)
     st = await page.evaluate('({v:S.v,level:S.level,best:S.best,gold:S.gold,haste:S.training.haste,'
                              'gsHp:S.equip.weapon.hp,affs:S.inv.every(i=>i.aff&&Object.keys(i.aff).length===i.rar)})')
     ok = (st['v'] >= 5 and st['level'] == 5 and st['best'] == 8 and st['gold'] >= 5000
@@ -87,14 +100,13 @@ async def test_old_save_migrates(browser):
     check('old save (v2) migrates and keeps progress', ok and not errors, errors or st)
     await page.click('[data-tab=gear]')
     await page.click('[data-a=equip] >> nth=0')
-    await page.wait_for_timeout(3000)
+    await page.wait_for_timeout(1000)
     check('equipping from the bag works', not errors, errors)
     await page.context.close()
 
 
 async def test_offline(browser):
     page, errors = await open_game(browser, seed(save_v5(4, 3, NOW - 3 * 3600 * 1000)))
-    await page.wait_for_timeout(1500)
     modal = await page.inner_text('#mcard') if await page.is_visible('#modal.show') else ''
     gold = await page.evaluate('S.gold')
     check('offline progress after 3h away', 'While you were away' in modal and gold > 0 and not errors,
@@ -105,7 +117,6 @@ async def test_offline(browser):
 async def test_offline_cap(browser):
     # 30h away: only 24h counts. The hero easily out-kills stage 1-5, so kills sit at the kill-rate cap: 0.15/s * 24h.
     page, errors = await open_game(browser, seed(save_v5(4, 3, NOW - 30 * 3600 * 1000)))
-    await page.wait_for_timeout(1500)
     modal = await page.inner_text('#mcard') if await page.is_visible('#modal.show') else ''
     kills24, kills30, cap = await page.evaluate(
         '[fmt(Math.floor(OFFLINE_MAX_KPS*24*3600)),fmt(Math.floor(OFFLINE_MAX_KPS*30*3600)),OFFLINE_CAP_S]')
@@ -131,7 +142,6 @@ async def boss_case(browser, best):
     save = save_v5(best, 3, NOW)
     save.update(stage=10, autoPush=True)
     page, errors = await open_game(browser, seed(save))
-    await page.wait_for_timeout(800)
     r = await page.evaluate(f'''()=>{{const step={STEP};{BOSS_SETUP}resetStage();R.hero.immune=1e9;
       step(59);const at59={{stage:S.stage,t:R.bossT}};
       step(2);const boss=R.enemies.find(e=>e.boss);
@@ -156,7 +166,6 @@ async def test_boss_banner(browser):
     save = save_v5(68, 30, NOW)
     save.update(chapter=7, stage=10, autoPush=False)
     page, errors = await open_game(browser, seed(save))
-    await page.wait_for_timeout(300)
     # Freeze the fight with the boss on the field, so the weak hero can't fall back to 7-9.
     await page.evaluate('update=()=>{};setIdx(69);spawnEnemy(true);')
     await page.wait_for_timeout(300)
@@ -179,7 +188,6 @@ async def test_boss_banner(browser):
 
 async def test_hud(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(500)
     r = await page.evaluate("""()=>({skills:[...document.querySelectorAll('.slot.skill')].map(e=>e.textContent),
       locked:[...document.querySelectorAll('.tab.locked')].map(e=>e.textContent.trim()),
       slotH:Math.min(...[...document.querySelectorAll('.slot,#prev,#next')].map(e=>e.getBoundingClientRect().height)),
@@ -215,7 +223,7 @@ async def test_sheet(browser):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     await page.goto(GAME)
-    await page.wait_for_timeout(500)
+    await booted(page)
     open_ = lambda: page.evaluate("document.getElementById('app').classList.contains('sheeton')")
     res = {}
     for tab, close in (('hero', 'tab'), ('mastery', 'x'), ('gear', 'strip'), ('hero', 'swipe'), ('gear', 'short')):
@@ -277,7 +285,6 @@ async def test_sheet(browser):
 
 async def test_enemy_roles(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(500)
     # Which roles can roll at each stage index (400 rolls each); also spawn real packs and check each is one role.
     seen = await page.evaluate('''()=>{const out={};for(const i of [5,9,10,19,20,29,30,45]){setIdx(i);const s=new Set();
         for(let k=0;k<400;k++)s.add(pickRole());out[i]=[...s].sort().join(',');}
@@ -310,7 +317,6 @@ async def test_enemy_roles(browser):
 
 async def test_spawn_patterns(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(500)
     seen = await page.evaluate('''()=>{const out={};for(const i of [3,4,8,10,18,20,45]){setIdx(i);const s=new Set();
         for(let k=0;k<400;k++)s.add(pickWeighted(SPAWN_PATTERNS));out[i]=[...s].sort().join(',');}return out;}''')
     exp = {'3': 'pack', '4': 'pack,pincer', '8': 'pack,pincer', '10': 'pack,pincer,ring', '18': 'pack,pincer,ring',
@@ -356,7 +362,6 @@ async def test_spawn_patterns(browser):
 
 async def test_boss_balance(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(500)
     b = await page.evaluate('''()=>{S.autoPush=false;setIdx(39);update(0.05);const b=R.enemies.find(e=>e.boss),i=stageIdx();
         const r={hpOk:b.max>=enemyHp(i)*BOSS.hp*0.9&&b.max<=enemyHp(i)*BOSS.hp*1.1,dmgOk:b.dmg===enemyDmg(i)*BOSS.dmg,
           spd:b.spd===BOSS.spd,r:b.r===BOSS.r};
@@ -392,7 +397,7 @@ async def test_layout(browser):
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         await page.goto(GAME)
-        await page.wait_for_timeout(500)
+        await booted(page)
         await page.evaluate(LAYOUT_FILL)
         await page.wait_for_timeout(150)
         full = await page.evaluate(RECT, '#cv')  # phone: no panel open yet, the arena gets the space
@@ -432,7 +437,6 @@ async def test_layout(browser):
 
 async def test_settings(browser):
     page, errors = await open_game(browser, seed(save_v5(12, 6, NOW)))
-    await page.wait_for_timeout(600)
     await page.click('[data-a=settings]')
     shown = await page.is_visible('#settings.show')
     text = await page.inner_text('#settings')
@@ -458,7 +462,6 @@ async def test_v5_migrates_to_v6(browser):
                                **({'block': 0.1} if kind == 'shield' else {})}
     save['inv'] = [it('c', 'blunt', 0), it('r', 'shield', 2), it('e', 'blunt', 3), it('e2', 'shield', 3)]
     page, errors = await open_game(browser, seed(save))
-    await page.wait_for_timeout(1000)
     st = await page.evaluate('({v:S.v,best:S.best,level:S.level,equip:S.equip,inv:S.inv,training:S.training,picks:S.picks})')
     locks = {i['id']: i.get('locked') for i in st['inv']}
     strip = lambda items: [{k: v for k, v in i.items() if k != 'locked'} for i in items]
@@ -472,7 +475,6 @@ async def test_v5_migrates_to_v6(browser):
 
 async def test_training_marker(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(500)
     # Freeze the fight so gold only changes when the test sets it.
     await page.evaluate('update=()=>{};S.gold=0;R.trainSeen=new Set();')
     await page.click('[data-tab=hero]')
@@ -514,7 +516,6 @@ LOCK_SETUP = """()=>{S.inv=[makeItem('blunt',5,1)];const epicDrop=makeItem('shie
 
 async def test_item_lock(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(500)
     r = await page.evaluate(LOCK_SETUP)
     await page.click('[data-tab=gear]')
     first = await page.evaluate('S.inv[0].id')
@@ -523,7 +524,7 @@ async def test_item_lock(browser):
     disabled = await page.is_disabled(f'[data-a=salv][data-id="{first}"]')
     await page.evaluate('saveGame()')
     await page.reload()
-    await page.wait_for_timeout(600)
+    await booted(page)
     after = await page.evaluate(f'(S.inv.find(i=>i.id==="{first}")||{{}}).locked')
     await page.click('[data-tab=gear]')
     disabled2 = await page.is_disabled(f'[data-a=salv][data-id="{first}"]')
@@ -547,7 +548,6 @@ BULK_SETUP = """update=()=>{};S.equip.weapon=makeItem('greatsword',40,2);S.equip
 
 async def test_bulk_salvage(browser):
     page, errors = await open_game(browser)
-    await page.wait_for_timeout(500)
     await page.evaluate(BULK_SETUP)
     await page.click('[data-tab=gear]')
     await page.click('[data-a=bulkAsk]')
@@ -578,11 +578,13 @@ async def cloud_case(browser, local, cloud, click):
     if local:
         init += f"localStorage.setItem('{KEY}',JSON.stringify({json.dumps(local)}));"
     page, errors = await open_game(browser, init)
-    await page.wait_for_timeout(1500)
+    await page.wait_for_function("window.__sets.length||document.querySelector('[data-a=pickSave]')", timeout=5000)
+    await page.wait_for_timeout(300)  # let any follow-up save land
     shown = await page.is_visible('[data-a=pickSave]')
     if shown and click:
         await page.click(f'[data-a=pickSave][data-k={click}]')
-        await page.wait_for_timeout(800)
+        await page.wait_for_function('window.__sets.length', timeout=5000)
+        await page.wait_for_timeout(300)
     # Only best stage is compared: offline progress on load can add levels.
     up = await page.evaluate("()=>{const s=window.__sets.at(-1);if(!s)return 'none';return String(JSON.parse(s.json).best)}")
     await page.context.close()
@@ -598,19 +600,38 @@ async def test_cloud_save(browser):
     check('cloud: newer fresh-device save never overwrites cloud progress', not shown and up == '25' and not err, (shown, up, err))
 
 
+TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
+         test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
+         test_v5_migrates_to_v6, test_training_marker, test_item_lock, test_bulk_salvage, test_cloud_save)
+PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
+
+
 async def main():
+    names = sys.argv[1:]
+    tests = [t for t in TESTS if not names or any(n in t.__name__ for n in names)]
+    if not tests:
+        sys.exit(f'No test matches {names}. Tests: ' + ', '.join(t.__name__[5:] for t in TESTS))
+    t0 = time.time()
     async with async_playwright() as p:
         browser = await p.chromium.launch()
-        for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
-                     test_boss_timer, test_boss_banner, test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
-                     test_v5_migrates_to_v6, test_training_marker, test_item_lock,
-                     test_bulk_salvage, test_cloud_save):
-            try:
-                await test(browser)
-            except Exception as e:
-                check(test.__name__, False, repr(e))
+        gate = asyncio.Semaphore(PARALLEL)
+
+        async def run(test):
+            buf = []
+            _out.set(buf)  # each task has its own context, so its check() lines land in its own list
+            async with gate:
+                try:
+                    await test(browser)
+                except Exception as e:
+                    check(test.__name__, False, repr(e))
+            return buf
+
+        for task in [asyncio.create_task(run(t)) for t in tests]:
+            for line in await task:
+                print(line)
         await browser.close()
-    print(f'\n{sum(results)}/{len(results)} passed')
+    print()
+    print(f'{sum(results)}/{len(results)} passed in {time.time() - t0:.0f}s')
     sys.exit(0 if all(results) else 1)
 
 asyncio.run(main())
