@@ -50,9 +50,10 @@ function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.widt
  // damage numbers: small grey-white hits, bigger gold crits, red for damage to the hero; they fade out
  c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`700 ${f.big?13:9}px Inter,sans-serif`;
   c.strokeStyle='#000a';c.lineWidth=2.5;c.strokeText(f.t,f.x,f.y);c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}
- // loot orbs: a glowing orb that arcs from the drop spot to the hero
+ // loot orbs: a glowing orb (Rare/Epic first wait at the drop spot) that arcs to the hero; Epic flashes the arena
  const L=LOOT_FX;for(const l of R.loot){if(l.t<0)continue;
-  const k=Math.min(1,l.t/L.fly),e=k<0.5?2*k*k:1-2*(1-k)**2,ox=l.x+(h.x-l.x)*e,oy=l.y+(h.y-l.y)*e-Math.sin(Math.PI*k)*L.arc;
+  const k=Math.max(0,Math.min(1,(l.t-l.hold)/L.fly)),e=k<0.5?2*k*k:1-2*(1-k)**2,ox=l.x+(h.x-l.x)*e,oy=l.y+(h.y-l.y)*e-Math.sin(Math.PI*k)*L.arc;
   c.fillStyle=l.c;c.globalAlpha=0.3;c.beginPath();c.arc(ox,oy,L.orbR*2.2,0,7);c.fill();c.globalAlpha=1;c.beginPath();c.arc(ox,oy,L.orbR,0,7);c.fill();
-  c.fillStyle='#fff';c.beginPath();c.arc(ox,oy,L.orbR*0.45,0,7);c.fill();}}
+  c.fillStyle='#fff';c.beginPath();c.arc(ox,oy,L.orbR*0.45,0,7);c.fill();}
+ if(R.flash>0){c.globalAlpha=L.flashA*R.flash/L.flash;c.fillStyle='#fff';c.fillRect(x0,y0,x1-x0,y1-y0);c.globalAlpha=1;}}
 

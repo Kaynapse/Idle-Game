@@ -6,9 +6,10 @@
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
 const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6;
-// Loot orbs (visual only). A drop's orb flies from the kill spot to the hero in fly s (eased, arcing arc units up). At most max in flight;
+// Loot orbs (visual only). A drop's orb flies from the kill spot to the hero in fly s (eased, arcing arc units up); a kept Rare/Epic orb first
+// glows at the kill spot for hold s. Epic also flashes the arena (flash s, flashA opacity). At most max in flight;
 // extras skip to the burst. A boss's second drop starts stagger s later, offset units to the side. Salvaged drops fly as a salvC orb and end as gold text.
-const LOOT_FX={max:8,fly:0.45,arc:18,orbR:3.5,stagger:0.12,offset:10,burstR:16,salvC:'#8a8f99',goldC:'#ffd34d'};
+const LOOT_FX={max:8,fly:0.45,hold:0.5,flash:0.15,flashA:0.25,arc:18,orbR:3.5,stagger:0.12,offset:10,burstR:16,salvC:'#8a8f99',goldC:'#ffd34d'};
 const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20;
 // Bag: starts at base slots; buy one grid row (+row slots) at a time, up to maxRows. Next row costs c0 * g^(rows bought).
 const BAG={base:30,row:5,maxRows:10,c0:2000,g:4};
@@ -84,6 +85,7 @@ const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.9.6',["Rare and Epic orbs glow where they dropped for a moment before flying to you","Epic drops flash the arena again"]],
  ['0.4.9.5',["Loot beams and the Epic flash are gone: drops are just orbs now","Item found messages now show at the top of the arena, under the boss bar"]],
  ['0.4.9.4',["Loot beams are softer: a dimmer cone that widens upward","Rare and Epic beams are now the same height"]],
  ['0.4.9.3',["Drops now fly to your hero as a glowing orb in the item's rarity colour","Rare and Epic drops light a pillar first; Epics also flash the arena","Auto-salvaged drops turn into gold on landing","Reduced motion setting: just a ring on the hero"]],
