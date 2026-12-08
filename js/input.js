@@ -28,8 +28,8 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(e
 document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
  if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='bagFilter')R.bagFilter=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
  dirty();});
-for(const t of document.querySelectorAll('.tab'))t.addEventListener('click',()=>{tab=t.dataset.tab;
- for(const o of document.querySelectorAll('.tab'))o.classList.toggle('act',o===t);dirty();});
+for(const t of document.querySelectorAll('.tab[data-tab]'))t.addEventListener('click',()=>{
+ if(!WIDE_MQ.matches)panelOpen=!(panelOpen&&tab===t.dataset.tab);tab=t.dataset.tab;showTabs();});
 $('push').addEventListener('click',()=>{S.autoPush=!S.autoPush;saveGame();});
 $('prev').addEventListener('click',()=>{if(stageIdx()>0){setIdx(stageIdx()-1);dirty();}});
 $('next').addEventListener('click',()=>{if(stageIdx()<S.best+1){setIdx(stageIdx()+1);dirty();}});

@@ -13,40 +13,52 @@
  <div class="game" id="game">
   <div class="top" id="toprow">
     <span class="lvl" id="lvl">Lv 1</span>
-    <div class="bar"><i id="xpbar"></i></div>
+    <div class="bar xp"><i id="xpbar"></i></div>
     <span class="gold" id="gold">0 g</span>
     <button class="iconb" data-a="help" aria-label="Help"><span>?</span></button>
-    <button class="iconb" data-a="settings" aria-label="Settings"><span>⚙</span></button>
+    <button class="iconb" data-a="settings" aria-label="Settings"><span class="plain"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span></button>
   </div>
   <div class="stage" id="stagerow">
     <h1 id="stagelbl">Stage 1-1</h1>
     <div class="bar st" id="stwrap"><i id="stbar"></i></div>
-    <span id="sttxt" style="font-size:12px;color:var(--dim);white-space:nowrap">0/15</span>
+    <span class="sttxt" id="sttxt">0/15</span>
   </div>
-  <div class="frame" id="frame"><canvas id="cv" width="360" height="360"></canvas>
-    <div class="bossui" id="bossui" hidden><div class="bossbar"><i id="bossbar"></i><span class="hpnum" id="bosshp">HP</span></div><div class="bosstime" id="bosstime">1:00</div></div>
+  <div class="frame" id="frame"><canvas id="cv"></canvas>
+    <div class="bossui" id="bossui" hidden>
+      <svg class="crown" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18l-2-10-5 4-2-7-2 7-5-4z"/></svg>
+      <div class="bossmid"><div class="bosshead"><span class="bossname" id="bossname">Warlord</span><span class="bosshp" id="bosshp"></span></div>
+        <div class="bossbar"><i id="bossbar"></i></div></div>
+      <span class="bosstime" id="bosstime">1:00</span>
+    </div>
   </div>
+  <div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><svg class="heart" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg><span class="hpnum" id="hptxt">HP</span></div>
   <div class="ctl" id="ctlrow">
-    <button class="btn" id="prev" aria-label="Previous stage">◀</button>
-    <div class="hpwrap"><div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><span class="hpnum" id="hptxt">HP</span></div></div>
-    <button class="btn on" id="push">Auto-push</button>
-    <button class="btn" id="next" aria-label="Next stage">▶</button>
+    <button class="btn arrow" id="prev" aria-label="Previous stage">◀</button>
+    <div class="slots">
+      <div class="slot skill" aria-label="Skill slot, coming later">Skill</div>
+      <div class="slot skill" aria-label="Skill slot, coming later">Skill</div>
+      <div class="slot skill" aria-label="Skill slot, coming later">Skill</div>
+      <button class="slot push on" id="push" aria-label="Auto-push">AUTO<br>PUSH</button>
+    </div>
+    <button class="btn arrow" id="next" aria-label="Next stage">▶</button>
   </div>
  </div>
  <div class="side" id="side">
-  <div class="tabs" id="tabs">
-    <button class="tab act" data-tab="hero">Hero<span class="badge goldb" id="hbadge" hidden>▲</span></button>
-    <button class="tab" data-tab="mastery">Mastery<span class="badge" id="mbadge" hidden></span></button>
-    <button class="tab" data-tab="gear">Gear<span class="badge" id="gbadge" hidden></span></button>
-  </div>
   <div class="panel" id="panel"></div>
+  <nav class="tabs" id="tabs">
+    <button class="tab" data-tab="hero"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c1-5 4.5-7 8-7s7 2 8 7"/></svg>Hero<span class="badge goldb" id="hbadge" hidden>▲</span></button>
+    <button class="tab" data-tab="mastery"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Mastery<span class="badge" id="mbadge" hidden></span></button>
+    <button class="tab" data-tab="gear"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Gear<span class="badge" id="gbadge" hidden></span></button>
+    <span class="tab locked" aria-label="Locked, coming later"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Soon</span>
+    <span class="tab locked" aria-label="Locked, coming later"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Soon</span>
+  </nav>
  </div>
 </div>
 <div class="toasts" id="toasts"></div>
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
 <div class="modal" id="settings"><div class="card">
   <h2>Settings</h2>
-  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.6 · Warrior only</span></div>
+  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.7 · Warrior only</span></div>
   <div class="row"><span class="small" id="sync">Connecting save…</span><button class="btn" data-a="save">Save now</button></div>
   <div class="row"><span class="small">Wipe all progress and start over.</span><button class="btn" data-a="wipe">Reset save</button></div>
   <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeSettings">Close</button>

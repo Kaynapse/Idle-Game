@@ -2,13 +2,14 @@
 'use strict';
 
 // ================= RUNTIME (not saved) =================
-const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:180,y:180,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0},
+const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:ARENA_H/2,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0},
  enemies:[],fx:[],kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
-function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=R.hero.y=ARENA/2;
+function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=ARENA_H/2;
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
 
-function edgePoint(side=Math.random()*4|0){const p=20+Math.random()*(ARENA-40),m=14;return [[p,m],[ARENA-m,p],[p,ARENA-m],[m,p]][side%4];}
+function edgePoint(side=Math.random()*4|0){const px=20+Math.random()*(ARENA_W-40),py=20+Math.random()*(ARENA_H-40),m=14;
+ return [[px,m],[ARENA_W-m,py],[px,ARENA_H-m],[m,py]][side%4];}
 const rollN=([lo,hi])=>lo+Math.floor(Math.random()*(hi-lo+1));
 // Weighted pick among the table entries unlocked at this stage (optionally limited to some keys).
 function pickWeighted(T,keys=Object.keys(T)){const i=stageIdx(),open=keys.filter(k=>T[k].from<=i);
@@ -16,7 +17,7 @@ function pickWeighted(T,keys=Object.keys(T)){const i=stageIdx(),open=keys.filter
 // Enemy roles (ENEMY_ROLES in config): each pack is one role, picked by weight among the roles unlocked at this stage.
 const pickRole=keys=>pickWeighted(ENEMY_ROLES,keys);
 const roleOf=e=>ENEMY_ROLES[e.role]||ENEMY_ROLES.grunt;
-const clampIn=(v,r)=>Math.max(r,Math.min(ARENA-r,v));
+const clampX=(v,r)=>Math.max(r,Math.min(ARENA_W-r,v)),clampY=(v,r)=>Math.max(r,Math.min(ARENA_H-r,v));
 // A pack: one role, from one edge point, so they reach the hero bunched up. Returns spawn spots [{x,y,role}].
 function rollPack(side){const role=pickRole(),ro=ENEMY_ROLES[role],[px,py]=edgePoint(side),spread=ro.pack[1]>4?50:36;
  return Array.from({length:rollN(ro.pack)},()=>({x:px+(Math.random()-0.5)*spread,y:py+(Math.random()-0.5)*spread,role}));}
@@ -25,10 +26,10 @@ const slotsOf=spots=>spots.reduce((a,s)=>a+ENEMY_ROLES[s.role].slot,0);
 function rollWave(key){const P=SPAWN_PATTERNS[key],h=R.hero;
  if(key==='pincer'){const side=Math.random()*4|0;return [...rollPack(side),...rollPack(side+2)];}
  if(key==='ring'){const role=pickRole(P.roles),r=ENEMY_ROLES[role].r,n=rollN(P.count),a0=Math.random()*Math.PI*2;
-  return Array.from({length:n},(_,k)=>{const a=a0+k/n*Math.PI*2;return{x:clampIn(h.x+Math.cos(a)*P.radius,r),y:clampIn(h.y+Math.sin(a)*P.radius,r),role,a};});}
+  return Array.from({length:n},(_,k)=>{const a=a0+k/n*Math.PI*2;return{x:clampX(h.x+Math.cos(a)*P.radius,r),y:clampY(h.y+Math.sin(a)*P.radius,r),role,a};});}
  if(key==='burst'){const sw=ENEMY_ROLES[P.role].from<=stageIdx(),role=sw?P.role:P.alt.role,n=rollN(sw?P.count:P.alt.count);
-  const cx=Math.random()<0.5?40:ARENA-40,cy=Math.random()<0.5?40:ARENA-40,r=ENEMY_ROLES[role].r;
-  return Array.from({length:n},()=>({x:clampIn(cx+(Math.random()-0.5)*56,r),y:clampIn(cy+(Math.random()-0.5)*56,r),role}));}
+  const cx=Math.random()<0.5?40:ARENA_W-40,cy=Math.random()<0.5?40:ARENA_H-40,r=ENEMY_ROLES[role].r;
+  return Array.from({length:n},()=>({x:clampX(cx+(Math.random()-0.5)*56,r),y:clampY(cy+(Math.random()-0.5)*56,r),role}));}
  return rollPack();}
 function spawnWave(capLeft){let key=isBoss()?'pack':pickWeighted(SPAWN_PATTERNS),spots=rollWave(key);
  if(key!=='pack'&&slotsOf(spots)>capLeft+1e-9){key='pack';spots=rollPack();}// doesn't fit: normal pack instead
@@ -59,7 +60,8 @@ function pickTarget(st){const a=R.enemies.filter(e=>!e.dead);if(!a.length)return
  return best;}
 
 // ================= COMBAT =================
-function fxText(x,y,t,c,big){R.fx.push({k:'t',x,y,t,c,big,life:0.9});}
+function fxText(x,y,t,c,big){const T=R.fx.filter(f=>f.k==='t');if(T.length>=FX_TEXT_MAX)R.fx.splice(R.fx.indexOf(T[0]),1);// oldest number goes first
+ R.fx.push({k:'t',x,y,t,c,big,life:FX_TEXT_LIFE});}
 function fxRing(x,y,r,c){R.fx.push({k:'r',x,y,r,c,life:0.35});}
 function hit(e,dmg,o={}){if(e.dead)return;
  if(e.sunder>0)dmg*=1.15;
@@ -67,7 +69,7 @@ function hit(e,dmg,o={}){if(e.dead)return;
  if(e.stun>0&&act('blunt','punish'))dmg*=1.6;
  const real=Math.min(dmg,e.hp);e.hp-=dmg;
  if(o.src!=='shield')addMastery(S.equip.weapon.kind,real/enemyHp(stageIdx())*4);
- if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?'#ffd34d':'#fff',o.crit);
+ if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?'#ffd34d':'#ddd6c8',o.crit);
  if(e.hp<=0)kill(e,o);}
 function aoe(x,y,rad,dmg,o){fxRing(x,y,rad,o.src==='shield'?'#6fb2ff':'#d8b25a');for(const e of R.enemies)if(!e.dead&&Math.hypot(e.x-x,e.y-y)<rad+e.r)hit(e,dmg,o);}
 function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.weapon.kind;
@@ -105,7 +107,7 @@ function damageHero(e){const h=R.hero,st=stats();
   return;}
  let dmg=e.dmg;
  if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=3)dmg*=0.8;
- h.hp-=dmg;R.hurtT=0.45;fxText(h.x,h.y-16,'-'+fmt(dmg),'#ff7b6e');
+ h.hp-=dmg;R.hurtT=0.45;fxText(h.x,h.y-16,'-'+fmt(dmg),'#ff6b5e');
  if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-28,'Second Wind','#7fe08a',true);}
  if(h.hp<=0)R.death=true;}
 
@@ -132,7 +134,7 @@ function update(dt){const h=R.hero,st=stats();
  if(t){const dx=t.x-h.x,dy=t.y-h.y,d=Math.hypot(dx,dy)||1,reach=st.range+t.r;h.face=Math.atan2(dy,dx);
   if(d>reach-4){const mv=Math.min(90*dt,d-reach+4);h.x+=dx/d*mv;h.y+=dy/d*mv;}
   if(d<=reach+2&&h.atkCd<=0){attack(t,st);h.atkCd=1/(st.aps*(1+0.03*(R.mom||0)));}}
- h.x=Math.max(HERO_R,Math.min(ARENA-HERO_R,h.x));h.y=Math.max(HERO_R,Math.min(ARENA-HERO_R,h.y));
+ h.x=clampX(h.x,HERO_R);h.y=clampY(h.y,HERO_R);
  for(const e of R.enemies){if(e.dead)continue;
   if(e.sunder>0)e.sunder-=dt;
   if(e.bleedT>0){e.bleedT-=dt;hit(e,e.bleed*dt,{quiet:true});if(e.dead)continue;}
@@ -144,7 +146,7 @@ function update(dt){const h=R.hero,st=stats();
  const L=R.enemies;// keep enemies from stacking
  for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++){const p=L[a],q=L[b],dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1,o=p.r+q.r-d;
   if(o>0){const k=o/d/2;p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k;}}
- for(const e of L){e.x=Math.max(e.r,Math.min(ARENA-e.r,e.x));e.y=Math.max(e.r,Math.min(ARENA-e.r,e.y));}
+ for(const e of L){e.x=clampX(e.x,e.r);e.y=clampY(e.y,e.r);}
  R.enemies=L.filter(e=>!e.dead);
  for(const f of R.fx){f.life-=dt;if(f.k==='t')f.y-=28*dt;}R.fx=R.fx.filter(f=>f.life>0);
  // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.

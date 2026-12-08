@@ -3,23 +3,18 @@
 
 // ================= RENDER (arena) =================
 const cv=document.getElementById('cv'),cx=cv.getContext('2d');
-function sizeCanvas(){const dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth||360;cv.width=w*dpr;cv.height=w*dpr;cx.setTransform(w*dpr/ARENA,0,0,w*dpr/ARENA,0,0);}
+// The canvas fills the arena box; the ARENA_W x ARENA_H world is scaled to fit it (sharp on high-density screens), centred.
+// The floor continues into any leftover space (letterbox), so no black bars.
+let VIEW={k:1,ox:0,oy:0};
+function sizeCanvas(){const dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth||ARENA_W,h=cv.clientHeight||ARENA_H;
+ cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);const k=Math.min(w/ARENA_W,h/ARENA_H)*dpr;
+ VIEW={k,ox:(cv.width-ARENA_W*k)/2,oy:(cv.height-ARENA_H*k)/2};cx.setTransform(k,0,0,k,VIEW.ox,VIEW.oy);}
 const sizeObs=new ResizeObserver(sizeCanvas);sizeObs.observe(cv);
-// One-screen layout: the arena is the largest square that fits. Phone: width, or the height left after the other rows and a
-// panel of at least 34% of the screen. Wide screens (game left, panel right): the column height, or the width left beside the panel.
-const WIDE_MQ=matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)'),SIDE_W=460;
-function fitLayout(){const el=id=>document.getElementById(id),app=el('app'),game=el('game'),cs=getComputedStyle(app),px=v=>parseFloat(v)||0;
- const innerH=app.clientHeight-px(cs.paddingTop)-px(cs.paddingBottom),innerW=app.clientWidth-px(cs.paddingLeft)-px(cs.paddingRight);
- const g=px(getComputedStyle(game).rowGap),rows=el('toprow').offsetHeight+el('stagerow').offsetHeight+el('ctlrow').offsetHeight+3*g;
- const wide=WIDE_MQ.matches;let size;
- if(wide)size=Math.min(innerH-rows,innerW-SIDE_W-px(cs.columnGap));
- else size=Math.min(innerW,innerH-rows-px(cs.rowGap)-el('tabs').offsetHeight-px(getComputedStyle(el('side')).rowGap)-innerHeight*0.34);
- size=Math.max(160,Math.floor(size));el('frame').style.width=el('frame').style.height=size+'px';game.style.width=wide?size+'px':'';}
-addEventListener('resize',fitLayout);if(document.fonts)document.fonts.ready.then(fitLayout);
-function draw(){const c=cx,h=R.hero;
- c.fillStyle='#1b1e24';c.fillRect(0,0,ARENA,ARENA);
- c.strokeStyle='#ffffff0a';c.lineWidth=1;for(let g=30;g<ARENA;g+=30){c.beginPath();c.moveTo(g,0);c.lineTo(g,ARENA);c.moveTo(0,g);c.lineTo(ARENA,g);c.stroke();}
- const grd=c.createRadialGradient(180,180,40,180,180,260);grd.addColorStop(0,'#d8b25a10');grd.addColorStop(1,'#00000070');c.fillStyle=grd;c.fillRect(0,0,ARENA,ARENA);
+function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.width-V.ox)/V.k,y1=(cv.height-V.oy)/V.k;
+ c.fillStyle='#1b1e24';c.fillRect(x0,y0,x1-x0,y1-y0);
+ c.strokeStyle='#ffffff0a';c.lineWidth=1;c.beginPath();
+ for(let g=Math.ceil(x0/30)*30;g<x1;g+=30){c.moveTo(g,y0);c.lineTo(g,y1);}for(let g=Math.ceil(y0/30)*30;g<y1;g+=30){c.moveTo(x0,g);c.lineTo(x1,g);}c.stroke();
+ const mx=ARENA_W/2,my=ARENA_H/2,grd=c.createRadialGradient(mx,my,40,mx,my,Math.hypot(x1-x0,y1-y0)/2);grd.addColorStop(0,'#d8b25a10');grd.addColorStop(1,'#00000070');c.fillStyle=grd;c.fillRect(x0,y0,x1-x0,y1-y0);
  for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
  // Warning markers for a ring/burst about to appear: faint red on the ground, under the enemies
  if(R.pending){const P=R.pending,sp=P.spots,k=1-P.t/SPAWN_PATTERNS[P.key].warn;c.globalAlpha=0.25+0.35*k;c.strokeStyle='#e0574c';c.fillStyle='#e0574c22';c.lineWidth=2;
@@ -38,7 +33,7 @@ function draw(){const c=cx,h=R.hero;
   for(const s of[-1,1]){c.beginPath();c.arc(e.x+Math.cos(ea+s*0.5)*es*1.4,e.y+Math.sin(ea+s*0.5)*es*1.4,e.r*0.13,0,7);c.fill();}
   if(e.boss){c.fillStyle='#d8b25a';c.beginPath();c.moveTo(e.x-10,e.y-e.r+2);c.lineTo(e.x-10,e.y-e.r-8);c.lineTo(e.x-5,e.y-e.r-3);c.lineTo(e.x,e.y-e.r-10);c.lineTo(e.x+5,e.y-e.r-3);c.lineTo(e.x+10,e.y-e.r-8);c.lineTo(e.x+10,e.y-e.r+2);c.fill();}
   if(e.stun>0){c.fillStyle='#ffd34d';for(let k=0;k<3;k++){const a=performance.now()/200+k*2.1;c.beginPath();c.arc(e.x+Math.cos(a)*e.r,e.y-e.r-4+Math.sin(a)*3,2,0,7);c.fill();}}
-  if(e.hp<e.max){const w=e.r*2.2;c.fillStyle='#000a';c.fillRect(e.x-w/2,e.y-e.r-8,w,3);c.fillStyle=e.boss?'#d8b25a':'#c8473d';c.fillRect(e.x-w/2,e.y-e.r-8,w*Math.max(0,e.hp/e.max),3);}}
+  if(e.hp<e.max&&!e.boss){const w=e.r*2.2;c.fillStyle='#000a';c.fillRect(e.x-w/2,e.y-e.r-8,w,3);c.fillStyle='#c8473d';c.fillRect(e.x-w/2,e.y-e.r-8,w*Math.max(0,e.hp/e.max),3);}}
  // hero: warrior with weapon and shield
  c.fillStyle='#0007';c.beginPath();c.ellipse(h.x,h.y+9,11,4,0,0,7);c.fill();
  const sw=h.swing>0?(1-h.swing/0.18):0,wa=h.swing>0?h.face-1.3+sw*2.6:h.face+0.7,wk=S.equip.weapon.kind,wc=RAR[S.equip.weapon.rar].c;
@@ -51,9 +46,8 @@ function draw(){const c=cx,h=R.hero;
  c.fillStyle='#b8923f';c.strokeStyle='#3a2c12';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,HERO_R,0,7);c.fill();c.stroke();
  c.fillStyle='#8a8f99';c.beginPath();c.arc(h.x,h.y-2,7,Math.PI,0);c.fill();c.fillStyle='#1b1e24';c.fillRect(h.x-5,h.y-3,10,2);
  if(!twoHanded()){const sa=h.face-1.1;c.fillStyle='#6b4f32';c.strokeStyle=RAR[S.equip.shield.rar].c;c.lineWidth=2;c.beginPath();c.arc(h.x+Math.cos(sa)*11,h.y+Math.sin(sa)*11,6.5,0,7);c.fill();c.stroke();}
- {const w=30,x0=h.x-w/2,y0=h.y-24,low=h.hp/stats().hp<0.3,pulse=low?0.6+0.4*Math.sin(performance.now()/120):1;// HP bar over the hero
-  c.fillStyle='#000b';c.fillRect(x0-1,y0-1,w+2,6);c.fillStyle='#f1d7a3';c.fillRect(x0,y0,w*R.hpTrail,4);
-  c.globalAlpha=pulse;c.fillStyle='#e0574c';c.fillRect(x0,y0,w*R.hpShow,4);c.globalAlpha=1;}
  if(h.immune>0){c.strokeStyle='#7fd3ff';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,17,0,7);c.stroke();}
- c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life*2);c.fillStyle=f.c;c.font=`700 ${f.big?13:10}px Inter,sans-serif`;c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}}
+ // damage numbers: small grey-white hits, bigger gold crits, red for damage to the hero; they fade out
+ c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`700 ${f.big?13:9}px Inter,sans-serif`;
+  c.strokeStyle='#000a';c.lineWidth=2.5;c.strokeText(f.t,f.x,f.y);c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}}
 

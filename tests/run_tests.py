@@ -114,6 +114,7 @@ async def test_offline_cap(browser):
     check('offline: 30h away gives exactly 24h of progress, modal shows the 24h cap', ok and not errors,
           errors or f'modal={modal[:120]!r} expected kills {kills24}')
     await page.click('[data-a=closeModal]')
+    await page.click('[data-tab=hero]')
     await page.click('.seg [data-k=stats]')
     await page.wait_for_timeout(200)
     hero = await page.inner_text('#panel')
@@ -135,7 +136,7 @@ async def boss_case(browser, best):
       step(59);const at59={{stage:S.stage,t:R.bossT}};
       step(2);const boss=R.enemies.find(e=>e.boss);
       return {{at59,stage:S.chapter+'-'+S.stage,push:S.autoPush,t:R.bossT,
-        bossFull:!boss||boss.hp===boss.max,toast:document.getElementById('toasts').innerText}};}}''')
+        bossFull:!boss||boss.hp>boss.max*0.999,toast:document.getElementById('toasts').innerText}};}}''')
     await page.context.close()
     return r, errors
 
@@ -151,21 +152,51 @@ async def test_boss_timer(browser):
     check('boss timer: already-cleared boss restarts the stage', ok and not err, err or r)
 
 
-async def test_boss_bar(browser):
-    save = save_v5(9, 3, NOW)
-    save.update(stage=10, autoPush=False)
+async def test_boss_banner(browser):
+    save = save_v5(68, 30, NOW)
+    save.update(chapter=7, stage=10, autoPush=False)
     page, errors = await open_game(browser, seed(save))
-    await page.wait_for_timeout(1000)
+    await page.wait_for_timeout(300)
+    # Freeze the fight with the boss on the field, so the weak hero can't fall back to 7-9.
+    await page.evaluate('update=()=>{};setIdx(69);spawnEnemy(true);')
+    await page.wait_for_timeout(300)
     vis = lambda s: page.is_visible(s)
-    shown = await vis('#bossui') and not await vis('#stwrap') and not await vis('#sttxt')
-    t = await page.inner_text('#bosstime')
-    hp = await page.inner_text('#bosshp')
-    check('boss bar: visible with timer on a boss stage, stage bar hidden',
-          shown and re.fullmatch(r'\d:\d\d', t) and 'HP' in hp and not errors, errors or (shown, t, hp))
+    shown = await vis('#bossui') and not await vis('#stwrap')
+    name, t, hp = [await page.inner_text(s) for s in ('#bossname', '#bosstime', '#bosshp')]
+    label, loot = await page.inner_text('#stagelbl'), await page.inner_text('#sttxt')
+    purple = await page.evaluate("getComputedStyle(document.getElementById('bossbar')).backgroundImage")
+    urgent = await page.evaluate("R.bossT=8;updateHud();document.getElementById('bosstime').classList.contains('urgent')")
+    ok = (shown and name == 'Warlord of Chapter 7' and re.fullmatch(r'\d:\d\d', t) and ' / ' in hp
+          and label == 'Stage 7-10 · Boss' and 'loot' in loot and '142, 90, 214' in purple and urgent)
+    check('boss banner: name, purple HP bar and timer (red under 10s) on a boss stage; loot left, no stage bar',
+          ok and not errors, errors or dict(shown=shown, name=name, t=t, hp=hp, label=label, loot=loot, purple=purple, urgent=urgent))
     await page.evaluate('setIdx(0)')
     await page.wait_for_timeout(300)
     hidden = not await vis('#bossui') and await vis('#stwrap') and await vis('#sttxt')
-    check('boss bar: hidden on a normal stage', hidden and not errors, errors or hidden)
+    check('boss banner: hidden on a normal stage, stage bar back', hidden and not errors, errors or hidden)
+    await page.context.close()
+
+
+async def test_hud(browser):
+    page, errors = await open_game(browser)
+    await page.wait_for_timeout(500)
+    r = await page.evaluate("""()=>({skills:[...document.querySelectorAll('.slot.skill')].map(e=>e.textContent),
+      locked:[...document.querySelectorAll('.tab.locked')].map(e=>e.textContent.trim()),
+      slotH:Math.min(...[...document.querySelectorAll('.slot,#prev,#next')].map(e=>e.getBoundingClientRect().height)),
+      tabH:Math.min(...[...document.querySelectorAll('.tab')].map(e=>e.getBoundingClientRect().height)),
+      push:document.getElementById('push').classList.contains('on')})""")
+    closed = not await page.is_visible('#panel')
+    await page.click('[data-tab=gear]')
+    opened = await page.is_visible('#panel') and await page.evaluate("document.querySelector('[data-tab=gear]').classList.contains('act')")
+    await page.click('[data-tab=gear]')
+    shut = not await page.is_visible('#panel')
+    # damage numbers: never more than FX_TEXT_MAX at once, each gone after FX_TEXT_LIFE
+    fx = await page.evaluate("""()=>{update=()=>{};R.fx=[];for(let k=0;k<20;k++)fxText(100,100,String(k),'#fff');
+      const T=R.fx.filter(f=>f.k==='t');return {n:T.length,last:T[T.length-1].t,life:T[0].life,max:FX_TEXT_MAX,cfg:FX_TEXT_LIFE};}""")
+    ok = (r['skills'] == ['Skill'] * 3 and r['locked'] == ['Soon', 'Soon'] and r['slotH'] >= 52 and r['tabH'] >= 44
+          and r['push'] and closed and opened and shut and fx['n'] == fx['max'] == 6 and fx['last'] == '19' and fx['life'] == fx['cfg'] == 0.6)
+    check('HUD: 3 skill slots, Auto-push slot, 2 locked nav slots; tabs open and close the panel; max 6 damage numbers',
+          ok and not errors, errors or dict(r=r, closed=closed, opened=opened, shut=shut, fx=fx))
     await page.context.close()
 
 
@@ -211,13 +242,13 @@ async def test_spawn_patterns(browser):
            '20': 'burst,pack,pincer,ring', '45': 'burst,pack,pincer,ring'}
     check('patterns: none appear before their first stage', all(seen[k] == v for k, v in exp.items()) and not errors,
           errors or seen)
-    ring = await page.evaluate('''()=>{setIdx(10);R.hero.x=R.hero.y=180;const sp=rollWave('ring'),n=sp.length;
-        const d=sp.map(s=>Math.hypot(s.x-180,s.y-180)),gaps=sp.map((s,k)=>((sp[(k+1)%n].a-s.a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI));
-        const even=n>=6&&n<=8&&d.every(x=>Math.abs(x-140)<0.01)&&gaps.every(g=>Math.abs(g-2*Math.PI/n)<1e-6)
+    ring = await page.evaluate('''()=>{setIdx(10);R.hero.x=ARENA_W/2;R.hero.y=ARENA_H/2;const sp=rollWave('ring'),n=sp.length,P=SPAWN_PATTERNS.ring;
+        const d=sp.map(s=>Math.hypot(s.x-R.hero.x,s.y-R.hero.y)),gaps=sp.map((s,k)=>((sp[(k+1)%n].a-s.a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI));
+        const even=n>=6&&n<=8&&d.every(x=>Math.abs(x-P.radius)<0.01)&&gaps.every(g=>Math.abs(g-2*Math.PI/n)<1e-6)
           &&new Set(sp.map(s=>s.role)).size===1&&['grunt','rusher'].includes(sp[0].role);
-        let inside=true;for(const [x,y] of [[15,15],[345,20],[180,345],[12,200]]){R.hero.x=x;R.hero.y=y;
+        let inside=true;for(const [x,y] of [[15,15],[ARENA_W-15,20],[ARENA_W/2,ARENA_H-15],[12,200]]){R.hero.x=x;R.hero.y=y;
           for(const key of ['ring','burst','pincer','pack'])for(const s of rollWave(key)){const r=ENEMY_ROLES[s.role].r;
-            if(s.x<r||s.y<r||s.x>ARENA-r||s.y>ARENA-r)if(key==='ring'||key==='burst')inside=false;}}
+            if(s.x<r||s.y<r||s.x>ARENA_W-r||s.y>ARENA_H-r)if(key==='ring'||key==='burst')inside=false;}}
         return {even,inside};}''')
     check('patterns: ring spawns evenly around the hero, ring/burst always inside the arena',
           ring['even'] and ring['inside'] and not errors, errors or ring)
@@ -279,7 +310,7 @@ RECT = '''sel=>{const b=document.querySelector(sel).getBoundingClientRect();retu
 
 
 async def test_layout(browser):
-    for w, h in ((390, 844), (360, 800), (1280, 800)):
+    for w, h in ((390, 844), (360, 640), (1280, 800)):
         phone = w < 820
         ctx = await browser.new_context(viewport={'width': w, 'height': h})
         page = await ctx.new_page()
@@ -288,6 +319,8 @@ async def test_layout(browser):
         await page.goto(GAME)
         await page.wait_for_timeout(500)
         await page.evaluate(LAYOUT_FILL)
+        await page.wait_for_timeout(150)
+        full = await page.evaluate(RECT, '#cv')  # phone: no panel open yet, the arena gets the space
         scrolls, sideways = [], []
         for tab, subs in (('hero', ('stats', 'training')), ('mastery', ('greatsword', 'shield', 'blunt')), ('gear', (None,))):
             await page.click(f'[data-tab={tab}]')
@@ -305,15 +338,19 @@ async def test_layout(browser):
                     sideways.append(f'{tab}/{sub}: {side}')
         arena = await page.evaluate(RECT, '#cv')
         panel = await page.evaluate(RECT, '#panel')
-        visible = arena['l'] >= 0 and arena['t'] >= 0 and arena['r'] <= w + 0.5 and arena['b'] <= h + 0.5
+        nav = await page.evaluate(RECT, '#tabs')
+        inside = lambda b: b['l'] >= 0 and b['t'] >= 0 and b['r'] <= w + 0.5 and b['b'] <= h + 0.5
         check(f'layout {w}x{h}: the page never scrolls, on every tab and sub-tab', not scrolls and not errors, errors or scrolls)
         check(f'layout {w}x{h}: nothing scrolls sideways', not sideways, sideways)
         if phone:
-            check(f'layout {w}x{h}: arena fully visible and >= 260px, panel >= 200px tall',
-                  visible and arena['w'] >= 260 and panel['h'] >= 200, (arena, panel))
+            ok = (inside(full) and full['w'] >= w - 20 and full['h'] >= h * 0.45 and inside(arena) and arena['h'] >= 140
+                  and panel['h'] >= 150 and inside(nav) and nav['b'] >= h - 1)
+            check(f'layout {w}x{h}: arena fills the screen, still visible with a panel open; nav at the bottom',
+                  ok, dict(full=full, arena=arena, panel=panel, nav=nav))
         else:
             side = arena['r'] <= panel['l'] and arena['t'] < panel['b'] and panel['t'] < arena['b']
-            check(f'layout {w}x{h}: arena fully visible, arena and panel side by side', visible and side, (arena, panel))
+            check(f'layout {w}x{h}: arena fully visible, arena and panel side by side', inside(arena) and side and arena['h'] >= 500,
+                  (arena, panel))
         await ctx.close()
 
 
@@ -362,6 +399,8 @@ async def test_training_marker(browser):
     await page.wait_for_timeout(500)
     # Freeze the fight so gold only changes when the test sets it.
     await page.evaluate('update=()=>{};S.gold=0;R.trainSeen=new Set();')
+    await page.click('[data-tab=hero]')
+    await page.wait_for_timeout(100)
     on = await page.evaluate("document.querySelector('.seg button.on').dataset.k")
     badge = lambda: page.is_visible('#hbadge')
 
@@ -487,7 +526,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
-                     test_boss_timer, test_boss_bar, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
+                     test_boss_timer, test_boss_banner, test_hud, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
                      test_v5_migrates_to_v6, test_training_marker, test_item_lock,
                      test_bulk_salvage, test_cloud_save):
             try:

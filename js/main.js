@@ -16,4 +16,4 @@ addEventListener('pagehide',()=>{saveGame();cloudSave(true);});
 
 // ================= BOOT =================
 const away=(Date.now()-S.lastSave)/1000;
-R.hero.hp=stats().hp;resetStage();applyOffline(away);fitLayout();sizeCanvas();updateHud();renderPanel();requestAnimationFrame(frame);initCloud();
+R.hero.hp=stats().hp;resetStage();applyOffline(away);sizeCanvas();showTabs();updateHud();renderPanel();requestAnimationFrame(frame);initCloud();

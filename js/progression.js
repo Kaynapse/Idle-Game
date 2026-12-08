@@ -13,7 +13,7 @@ const salvageVal=it=>5*itemGrowth(it.ilvl)*RAR[it.rar].m;
 // Auto-salvage (Rare and below at most) and a full bag turn drops into gold; an Epic always goes into the bag, even past the cap.
 function giveItem(it){if(it.rar<S.autoSalv||(S.inv.length>=INV_CAP&&it.rar<3)){S.gold+=salvageVal(it);return false;}S.inv.push(it);R.newItems=(R.newItems||0)+1;return true;}
 function dropItem(i,boss){const kinds=['greatsword','blunt','shield'],it=makeItem(kinds[Math.random()*3|0],i,rollRarity(boss));
- if(giveItem(it)&&it.rar>=2)toast(`${RAR[it.rar].n} ${KIND_NAME[it.kind]} found!`);if(tab==='gear')dirty();}
+ if(giveItem(it)&&it.rar>=2)toast(`${RAR[it.rar].n} ${KIND_NAME[it.kind]} found!`);if(panelShown()&&tab==='gear')dirty();}
 
 // ================= OFFLINE =================
 function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;

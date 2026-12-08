@@ -2,7 +2,10 @@
 'use strict';
 
 // ================= CONFIG (all tuning numbers live here) =================
-const SAVE_KEY='idleRpg_v0', ARENA=360, HERO_R=11;
+// The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
+const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
+// Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
+const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6;
 const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20, INV_CAP=30;
 const OFFLINE_CAP_S=24*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
 const BOSS_TIME_S=60;// a boss not beaten within this many seconds of game time counts as a fall
@@ -56,7 +59,7 @@ const ENEMY_ROLES={
 const SPAWN_PATTERNS={
  pack:  {w:60,from:0, wait:1},
  pincer:{w:20,from:4, wait:2},// two packs from opposite edges at once
- ring:  {w:12,from:10,wait:2.5,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:140},// evenly around the hero
+ ring:  {w:12,from:10,wait:2.5,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:95},// evenly around the hero
  burst: {w:8, from:20,wait:2,  warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// big swarm from a corner (alt until swarmers unlock)
 const EMPTY_WAVE_S=0.8, WAVE_LOW_N=2;// with WAVE_LOW_N or fewer enemies left, the next wave comes after EMPTY_WAVE_S × the last pattern's wait
 // Chapter boss, relative to a normal enemy of the stage. atk = seconds between hits, spd px/s, r size, gold/xp loot multipliers,

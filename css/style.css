@@ -1,68 +1,103 @@
 /* Idle RPG styles */
 /* VOICE: a game, dark and warm, like a torch-lit stone arena.
-   IDEA: the screen is a warrior's arena framed in iron, the panels below are his ledger.
-   PICTURE: the live arena canvas, top of the page.
-   COLOUR and TYPE: stone #16181d, iron #2a2e37, gold #d8b25a, blood #c8473d; Cinzel for titles, Inter for UI.
-   LAYOUT: one screen, the page never scrolls. Phone: one column up to 480px (header, arena, controls, tabs, panel);
-   wide screens: game on the left, tabs + panel on the right. Only the panel's list area scrolls. */
-:root{color-scheme:dark;--bg:#111317;--stone:#1b1e24;--iron:#2a2e37;--line:#3a3f4b;--ink:#ece6d8;--dim:#9a9486;--gold:#d8b25a;--blood:#c8473d;--sky:#6fb2ff;--ok:#5fbf75}
+   IDEA: the arena fills the screen, framed in iron; the panels are the warrior's ledger.
+   PICTURE: the live arena canvas.
+   COLOUR and TYPE: stone #16181d, iron #2a2e37, gold #d8b25a, blood #c8473d; Cinzel for titles (15-17px), Inter for text
+   (13px body, 11-12px small labels).
+   COLOUR MEANS ONE THING:
+     red    (--blood) = you, danger, destructive actions (hero HP, damage taken, salvage-type warnings, pick-me badges)
+     purple (--boss)  = bosses (boss banner, boss HP bar)
+     gold   (--gold)  = buy, confirm, on (gold, buy buttons, Auto-push on, the ▲ marker)
+     green  (--ok)    = upgrades (better item, mastery gains)
+     blue   (--sky)   = stage progress
+     rarity colours only on items.
+   LAYOUT: one screen, the page never scrolls. Phone: one column up to 480px: top strip, stage row, arena (all spare height),
+   HP bar, action row, bottom nav; a tab's panel opens above the nav and the arena shrinks. Wide screens: arena column left,
+   panel + nav right. Only the panel's list area scrolls, and only vertically. */
+:root{color-scheme:dark;--bg:#111317;--stone:#1b1e24;--iron:#2a2e37;--line:#3a3f4b;--ink:#ece6d8;--dim:#9a9486;--gold:#d8b25a;--blood:#c8473d;--boss:#6d3fa0;--sky:#6fb2ff;--ok:#5fbf75}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
 h1,h2,h3{font-family:Cinzel,Georgia,serif;margin:0}
 button{font:inherit;color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-#app{max-width:480px;margin:0 auto;padding:6px 8px 8px;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px}
-.game{flex:none;display:flex;flex-direction:column;gap:6px}
-.side{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
-.top{display:flex;align-items:center;gap:8px;min-height:44px}
-.lvl{font-family:Cinzel,serif;font-weight:700;color:var(--gold);white-space:nowrap}
+#app{max-width:480px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column}
+.game{flex:1 1 0;display:flex;flex-direction:column}
+.side{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+/* top strip: level + XP, gold, help, settings */
+.top{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px}
+.lvl{font-family:Cinzel,serif;font-weight:700;font-size:15px;color:var(--gold);white-space:nowrap}
 .bar{position:relative;height:10px;background:var(--iron);border-radius:6px;overflow:hidden;flex:1}
 .bar>i{position:absolute;inset:0 auto 0 0;background:var(--gold);width:0}
-.bar.hp{height:12px}.bar.hp>i{background:linear-gradient(#e0574c,#a8372e)}
-.bar.hp>b{position:absolute;inset:0 auto 0 0;width:0;background:#f1d7a3}
-.bar.hp.low>i{animation:hpPulse .8s ease-in-out infinite}@keyframes hpPulse{50%{filter:brightness(1.6)}}.bar.st>i{background:var(--sky)}
+.bar.xp{height:6px;border-radius:3px}
 .gold{white-space:nowrap;font-weight:700;color:var(--gold)}
-.iconb{width:44px;height:44px;flex:none;margin:0 -6px;padding:0;background:none;border:0;display:grid;place-items:center}
-.iconb span{width:32px;height:32px;border-radius:50%;background:var(--iron);border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:16px;display:grid;place-items:center}
-.help details{border-top:1px solid #ffffff14;padding:8px 0}.help summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}.help p,.help li{font-size:14px;color:#d8d2c4;margin:6px 0}.help ul{padding-left:18px;margin:4px 0}
+.iconb{width:40px;height:44px;flex:none;margin:0 -4px;padding:0;background:none;border:0;display:grid;place-items:center}
+.iconb span{width:32px;height:32px;border-radius:50%;background:var(--iron);border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:14px;display:grid;place-items:center}
+.iconb span.plain{border-color:var(--line);color:var(--ink)}
+.help details{border-top:1px solid #ffffff14;padding:8px 0}.help summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}.help p,.help li{font-size:13px;color:#d8d2c4;margin:6px 0}.help ul{padding-left:18px;margin:4px 0}
 .card.help{max-height:85vh;overflow:auto}
-.stage{display:flex;align-items:center;gap:10px;min-height:26px}
-.stage h1{font-size:17px;white-space:nowrap}
-.frame{border:3px solid var(--iron);border-radius:10px;box-shadow:0 0 0 1px #000,0 8px 24px #0008;overflow:hidden;background:#000}
-.frame{position:relative;align-self:center;width:100%;flex:none}
-.bossui{position:absolute;top:8px;left:8px;right:8px;pointer-events:none}.bossui[hidden],#stwrap[hidden],#sttxt[hidden]{display:none}
-.bossbar{position:relative;height:22px;background:#000b;border:1px solid #000;border-radius:6px;overflow:hidden;box-shadow:0 2px 6px #0008}
-.bossbar>i{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(#e0574c,#a8372e)}
-.bosstime{text-align:center;margin-top:3px;font-size:14px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;font-variant-numeric:tabular-nums}
-.bosstime.urgent{color:#ff5a4e;animation:timePulse .6s ease-in-out infinite alternate}@keyframes timePulse{to{transform:scale(1.18)}}
-canvas{display:block;width:100%;height:100%;aspect-ratio:1/1;touch-action:manipulation}
-.ctl{display:flex;gap:8px;align-items:center}
+/* stage row: name, blue progress bar, kills (boss stages: name + loot left, no bar) */
+.stage{flex:none;display:flex;align-items:center;gap:8px;min-height:28px;padding:0 12px 6px}
+.stage h1{font-size:15px;white-space:nowrap}
+.bar.st{height:5px;border-radius:3px}.bar.st>i{background:var(--sky)}
+.sttxt{margin-left:auto;font-size:12px;color:var(--dim);white-space:nowrap}
+#stwrap[hidden],.bossui[hidden]{display:none}
+/* arena: all the spare height; the canvas scales the world to fit */
+.frame{flex:1 1 0;min-height:150px;margin:0 8px;position:relative;border:2px solid var(--iron);border-radius:12px;overflow:hidden;background:var(--stone);box-shadow:0 8px 24px #0008}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:manipulation}
+/* boss banner over the top of the arena (purple = boss) */
+.bossui{position:absolute;top:8px;left:8px;right:8px;display:flex;align-items:center;gap:8px;padding:6px 8px;background:#0d0e12e6;border:1px solid var(--boss);border-radius:10px;pointer-events:none}
+.crown{flex:none;color:var(--gold)}
+.bossmid{flex:1;display:flex;flex-direction:column;gap:3px}
+.bosshead{display:flex;justify-content:space-between;gap:6px;font-size:11px}
+.bossname{font-family:Cinzel,serif;font-weight:700;color:#d6c2f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bosshp{color:#b9a6d6;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bossbar{position:relative;height:8px;background:#2a2238;border-radius:2px;overflow:hidden}
+.bossbar>i{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(90deg,#8e5ad6,#6d3fa0)}
+.bosstime{flex:none;min-width:48px;height:28px;padding:0 8px;border-radius:14px;background:var(--iron);border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:13px;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.bosstime.urgent{background:var(--blood);border-color:#ff8a7e;color:#fff;animation:timePulse .6s ease-in-out infinite alternate}@keyframes timePulse{to{transform:scale(1.12)}}
+/* hero HP (red = you) */
+.bar.hp{flex:none;height:24px;margin:8px 8px 0;border-radius:12px;border:1px solid #00000080}
+.bar.hp>i{background:linear-gradient(#e0574c,#a8372e)}
+.bar.hp>b{position:absolute;inset:0 auto 0 0;width:0;background:#f1d7a3}
+.bar.hp.low>i{animation:hpPulse .8s ease-in-out infinite}@keyframes hpPulse{50%{filter:brightness(1.6)}}
+.heart{position:absolute;left:8px;top:50%;transform:translateY(-50%);color:#fff;filter:drop-shadow(0 1px 1px #000)}
+.hpnum{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap}
+/* action row: ◀, 3 skill slots (placeholders), Auto-push, ▶ */
+.ctl{flex:none;display:flex;gap:8px;align-items:center;padding:8px}
+.slots{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.slot{height:52px;border-radius:12px;background:var(--stone);display:grid;place-items:center;text-align:center;font-size:11px;line-height:1.2}
+.slot.skill{border:1px dashed var(--line);color:#6c675d}
+.slot.push{border:1px solid var(--line);color:var(--dim);font-weight:700;padding:0}
+.slot.push.on{background:#3b3420;border-color:var(--gold);color:var(--gold)}
 .btn{min-height:44px;padding:0 14px;background:var(--iron);border:1px solid var(--line);border-radius:8px}
 .btn:disabled{opacity:.4;cursor:default}
+.btn.arrow{flex:none;width:44px;min-height:52px;padding:0;border-radius:10px;background:var(--stone)}
 .btn.on{background:#3b3420;border-color:var(--gold);color:var(--gold)}
 .btn.sm{min-height:36px;padding:0 10px;font-size:13px}
 .btn.gold{background:var(--gold);color:#1b1608;border-color:var(--gold);font-weight:700}
-.hpwrap{flex:1;display:flex;align-items:center}
-.hpwrap .bar.hp{height:30px;border-radius:8px;border:1px solid #00000080;box-shadow:inset 0 2px 4px #0008}
-.hpnum{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap}
 
-.tabs{display:flex;gap:6px;flex:none;margin-top:4px}
-.tab{flex:1;min-height:44px;background:var(--stone);border:1px solid var(--line);border-radius:8px;position:relative}
-.tab.act{border-color:var(--gold);color:var(--gold)}
-.badge{position:absolute;top:-6px;right:-4px;background:var(--blood);color:#fff;font-size:11px;font-weight:700;border-radius:9px;padding:1px 6px}
+/* bottom nav: icon tabs, 2 locked slots for later content */
+.tabs{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--iron);background:#16181d;padding:4px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+.tab{position:relative;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;background:none;border:0;border-radius:8px;color:var(--dim);font-size:11px}
+.tab.act{color:var(--gold)}
+.tab.locked{color:#55524b}
+.badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--blood);color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.badge[hidden]{display:none}
 /* red = something to pick, gold = something to buy */
 .badge.goldb{background:var(--gold);color:#1b1608}.dot.gold{background:var(--gold)}.dot[hidden]{display:none}
 .btn.buy.afford{border-color:var(--gold);color:var(--gold);background:#3b3420}
-.panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;background:var(--stone);border:1px solid var(--line);border-radius:10px;padding:10px}
+/* the panel: hidden on phones until a tab is open; then it sits above the nav and the arena shrinks */
+.panel{display:none;flex-direction:column;gap:8px;background:var(--stone);border:1px solid var(--line);border-radius:10px;padding:10px}
+.side.open .panel{display:flex;flex:0 1 44dvh;min-height:160px;margin:0 8px 8px}
 .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .seg{flex:none;display:flex;gap:4px;background:var(--bg);border-radius:9px;padding:3px}
 .seg button{flex:1;min-height:44px;background:none;border:1px solid transparent;border-radius:7px;color:var(--dim);font-weight:600;position:relative}
 .seg button.on{background:var(--iron);border-color:var(--gold);color:var(--gold)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blood);margin-left:5px;vertical-align:2px}
 .eq{flex:none;display:flex;flex-direction:column;gap:2px}
-.eq div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.eq div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 /* Gear controls wrap (2 rows) at the top of the bag list; nothing on the page may scroll sideways */
 .bagctl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 .bagctl select{width:100%;min-height:44px;margin:0}
@@ -87,25 +122,27 @@ canvas{display:block;width:100%;height:100%;aspect-ratio:1/1;touch-action:manipu
 .item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff0d}
 .item{flex-wrap:wrap}.item .nm{flex:1 1 200px}
 .acts{display:flex;gap:6px;margin-left:auto}.acts .btn{min-height:44px}.lockb{width:44px;padding:0}
-.item .nm b{display:block;font-size:14px}
+.item .nm b{display:block;font-size:13px}
 .up{color:var(--ok)}.down{color:var(--blood)}
 .aff{display:block;font-size:12px;color:#d9c48a}
 .item .nm .small{display:block}
 .upb{font-size:11px;color:#1b1608;background:var(--ok);border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:1px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
-select{font:inherit;font-size:16px;min-height:36px;background:var(--iron);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:4px}
+select{font:inherit;font-size:13px;min-height:36px;background:var(--iron);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:4px}
 .toasts{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:11;width:min(440px,92vw);pointer-events:none}
 .toast{background:#000d;border:1px solid var(--gold);color:var(--ink);padding:8px 12px;border-radius:8px;font-size:13px;animation:fade 3s forwards}
 @keyframes fade{0%{opacity:0;transform:translateY(-6px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}
 .modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
 .modal.show{display:flex}
 .card{background:var(--stone);border:2px solid var(--gold);border-radius:12px;padding:18px;width:min(380px,100%)}
-.card h2{font-size:20px;color:var(--gold);margin-bottom:10px}
+.card h2{font-size:17px;color:var(--gold);margin-bottom:10px}
 .card .row .btn{flex:none}
-/* Wide screens: game left, tabs + panel right, both full height */
+/* Wide screens: arena column left, panel (always open) + nav right, both full height */
 @media (min-width:820px) and (min-aspect-ratio:1/1){
  #app{max-width:none;flex-direction:row;justify-content:center;gap:16px;padding:12px}
- .game{flex:none}
- .side{flex:0 1 460px}
+ .game{flex:0 1 520px}
+ .side{flex:0 1 460px;gap:8px}
+ .side .panel,.side.open .panel{display:flex;flex:1 1 0;min-height:0;margin:0}
+ .tabs{border:1px solid var(--line);border-radius:10px;padding:4px}
 }

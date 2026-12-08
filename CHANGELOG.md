@@ -4,6 +4,14 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.7 (2026-12-08)
+
+- **Build:** Full-screen arena HUD. Phones: top strip (level, XP, gold, ?, ⚙), stage row, the arena fills all spare height, then a red HP bar with ♥, an action row (◀, 3 empty Skill slots for later, Auto-push, ▶) and a bottom icon nav (Hero, Mastery, Gear, 2 locked "Soon" slots). Tap a tab to open its panel above the nav, tap it again to close it. Wide screens: arena left, panel right.
+- **Build:** Arena zoom: the arena is now a portrait 240×380 field scaled to fit, so everything is about 1.5× bigger on screen. Sizes, ranges and speeds are unchanged; the ring wave sits closer to the hero (radius 95, was 140) to fit. The small HP bar over the hero is gone (the big bar shows it).
+- **Build:** Boss banner at the top of the arena: crown, "Warlord of Chapter N", boss HP, a purple HP bar and the timer as a gold pill (red and pulsing under 10s). The stage row shows "Stage X-10 · Boss" and loot left.
+- **Build:** Damage numbers: at most 6 on screen, gone after 0.6s; normal hits small grey-white, crits bigger gold, damage to you red.
+- **Design:** One colour, one meaning: red = you / danger, purple = bosses, gold = buy / confirm, green = upgrades, blue = stage progress; rarity colours only on items. Body text 13px.
+
 ## v0.4.6 (2026-12-07)
 
 - **Build:** Hero tab opens on Training (Training / Stats). A gold ▲ on the Hero tab and the Training chip shows when a training upgrade you haven't seen becomes affordable, and affordable buy buttons get a gold border (red = something to pick, gold = something to buy).

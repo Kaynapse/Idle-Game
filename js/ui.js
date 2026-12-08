@@ -7,6 +7,13 @@ function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));co
 function toast(t){if(R.quiet)return;const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);}
 function showModal(html){$('mcard').innerHTML=html;$('modal').classList.add('show');}
 let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
+// Phones: no panel until a tab is tapped (the arena gets the space); tapping the open tab closes it again.
+// Wide screens (panel beside the arena): a panel is always open.
+const WIDE_MQ=matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)');let panelOpen=false;
+const panelShown=()=>panelOpen||WIDE_MQ.matches;
+function showTabs(){const on=panelShown();$('side').classList.toggle('open',on);
+ for(const o of document.querySelectorAll('.tab[data-tab]'))o.classList.toggle('act',on&&o.dataset.tab===tab);dirty();}
+WIDE_MQ.addEventListener('change',showTabs);
 const itemName=it=>`${RAR[it.rar].n} ${KIND_NAME[it.kind]}`;
 function itemStats(it){return it.kind==='shield'?`+${fmt(it.val)} HP · ${Math.round(it.block*100)}% block · iLvl ${it.ilvl}`
  :`${fmt(it.val*WEP[it.kind].mult)} dmg · ${WEP[it.kind].aps}/s${it.hp?` · +${fmt(it.hp)} HP · two-handed`:' · one-handed'} · iLvl ${it.ilvl}`;}
@@ -24,7 +31,7 @@ const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subO
 // A training leaves "seen" once it stops being affordable, so it only comes back when one becomes newly affordable.
 const affordableTrain=()=>Object.keys(TRAIN).filter(k=>!(TRAIN[k].max&&S.training[k]>=TRAIN[k].max)&&S.gold>=trainCost(k,S.training[k]));
 function trainMarker(){const A=affordableTrain(),seen=new Set([...(R.trainSeen||[])].filter(k=>A.includes(k)));
- if(tab==='hero'&&subOf('hero')==='training')A.forEach(k=>seen.add(k));R.trainSeen=seen;return A.some(k=>!seen.has(k));}
+ if(panelShown()&&tab==='hero'&&subOf('hero')==='training')A.forEach(k=>seen.add(k));R.trainSeen=seen;return A.some(k=>!seen.has(k));}
 // Bulk salvage: everything in the bag that is not locked and not an upgrade. The modal remembers exactly which items it counted.
 function askBulkSalvage(){const list=S.inv.filter(it=>!it.locked&&!isUpgrade(it)),gold=list.reduce((a,it)=>a+salvageVal(it),0);
  R.bulk={ids:list.map(it=>it.id),gold};
@@ -32,7 +39,7 @@ function askBulkSalvage(){const list=S.inv.filter(it=>!it.locked&&!isUpgrade(it)
   <div style="display:flex;gap:8px;margin-top:12px"><button class="btn gold" style="flex:1" data-a="bulkDo">Salvage</button><button class="btn" style="flex:1" data-a="closeModal">Cancel</button></div>`
   :`<h2>Salvage</h2><p>Nothing to salvage: every item is locked or an upgrade.</p><button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">OK</button>`);}
 const rowKV=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
-function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scroll');
+function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'),st=stats(),old=P.querySelector('.scroll');
  R.scrollPos=R.scrollPos||{};if(old&&R.panelKey)R.scrollPos[R.panelKey]=old.scrollTop;// keep each list's scroll position across redraws
  const sub=subOf(tab);let html='';
  if(tab==='hero'){html=segHtml('hero')+'<div class="scroll">'+(sub==='stats'?
@@ -76,18 +83,20 @@ function renderPanel(){const P=$('panel'),st=stats(),old=P.querySelector('.scrol
  isDirty=false;}
 function updateHud(){const st=stats(),h=R.hero;
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
- $('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${isBoss()?(stageIdx()>S.best?' · Boss':` · Boss loot ${Math.max(0,BOSS_DAILY-bossUsed(stageIdx()))}/${BOSS_DAILY}`):''}`;
- // Boss stages: big boss HP bar + timer over the arena instead of the stage bar
- const bs=isBoss();$('bossui').hidden=!bs;$('stwrap').hidden=bs;$('sttxt').hidden=bs;
+ // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar
+ const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs;$('stwrap').hidden=bs;
  if(bs){const boss=R.enemies.find(e=>e.boss),hp=boss?Math.max(0,boss.hp):0,t=Math.ceil(R.bossT);
-  $('bossbar').style.width=(boss?hp/boss.max*100:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)} HP`:'';
+  $('sttxt').textContent=i>S.best?'First kill: full loot':`Full loot left: ${Math.max(0,BOSS_DAILY-bossUsed(i))}`;
+  $('bossname').textContent='Warlord of Chapter '+S.chapter;
+  $('bossbar').style.width=(boss?hp/boss.max*100:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)}`:'';
   $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',R.bossT<10);}
  else{$('stbar').style.width=(R.kills/KILLS_PER_STAGE*100)+'%';$('sttxt').textContent=`${Math.floor(R.kills)}/${KILLS_PER_STAGE}`;}
  $('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
- $('push').classList.toggle('on',S.autoPush);$('push').textContent=S.autoPush?'Auto-push':'Farming';
+ if($('push').classList.contains('on')!==S.autoPush||!$('push').innerHTML){$('push').classList.toggle('on',S.autoPush);$('push').innerHTML=S.autoPush?'AUTO<br>PUSH':'FARM-<br>ING';
+  $('push').setAttribute('aria-label',S.autoPush?'Auto-push on':'Farming: repeats this stage');}
  $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;
  const pp=pendingPicks();$('mbadge').hidden=!pp;$('mbadge').textContent=pp;
- $('gbadge').hidden=!R.newItems||tab==='gear';$('gbadge').textContent=R.newItems;
+ $('gbadge').hidden=!R.newItems||(panelShown()&&tab==='gear');$('gbadge').textContent=R.newItems;
  const tm=trainMarker();$('hbadge').hidden=!tm;if($('tdot'))$('tdot').hidden=!tm;
  for(const b of document.querySelectorAll('[data-cost]')){const ok=S.gold>=+b.dataset.cost;b.disabled=!ok;b.classList.toggle('afford',ok);
   const t=(ok?'▲ ':'')+b.dataset.label;if(b.textContent!==t)b.textContent=t;}
