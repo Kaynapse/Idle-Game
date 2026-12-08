@@ -3,7 +3,7 @@
 
 // ================= RUNTIME (not saved) =================
 const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:ARENA_H/2,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0},
- enemies:[],fx:[],kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
+ enemies:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
 function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=ARENA_H/2;
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
@@ -63,6 +63,14 @@ function pickTarget(st){const a=R.enemies.filter(e=>!e.dead);if(!a.length)return
 function fxText(x,y,t,c,big){const T=R.fx.filter(f=>f.k==='t');if(T.length>=FX_TEXT_MAX)R.fx.splice(R.fx.indexOf(T[0]),1);// oldest number goes first
  R.fx.push({k:'t',x,y,t,c,big,life:FX_TEXT_LIFE});}
 function fxRing(x,y,r,c){R.fx.push({k:'r',x,y,r,c,life:0.35});}
+// Loot beam for a drop at (x,y): kept items end in a rarity-coloured burst on the hero, salvaged ones in "+X g" (see LOOT_FX)
+const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
+function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
+ const end=()=>kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-16,`+${fmt(salvageVal(it))} g`,L.goldC);
+ if(REDUCED_MQ.matches){fxRing(R.hero.x,R.hero.y,L.burstR,c);return;}// no flying or flash: just a ring on the hero
+ if(kept&&it.rar===3)R.flash=L.flash;
+ if(R.loot.length>=L.max){end();return;}
+ R.loot.push({x:x+n*L.offset,y,c,t:-n*L.stagger,pil:kept&&it.rar>=2?L.pillar:0,ph:L.pillarH[it.rar],end});}
 function hit(e,dmg,o={}){if(e.dead)return;
  if(e.sunder>0)dmg*=1.15;
  if(o.src!=='shield'&&act('greatsword','heavy')&&e.hp>e.max*0.5)dmg*=1.25;
@@ -89,9 +97,9 @@ function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.w
 function kill(e,o){e.dead=true;const i=stageIdx(),st=stats(),ro=roleOf(e);
  S.gold+=goldFor(i)*(e.boss?BOSS.gold:ro.loot)*st.goldM;addXp(xpFor(i)*(e.boss?BOSS.xp:ro.loot)*st.xpM);
  if(e.boss){const first=i>S.best,used=bossUsed(i);
-  if(first||used<BOSS_DAILY){if(!first)S.bossDay.c[i]=used+1;dropItem(i,true);if(Math.random()<0.5)dropItem(i,true);}
-  else if(Math.random()<DROP_CHANCE*2*st.dropM)dropItem(i,false);}// after the daily limit: 2x normal drop chance
- else if(Math.random()<DROP_CHANCE*ro.drop*st.dropM)dropItem(i,false);
+  if(first||used<BOSS_DAILY){if(!first)S.bossDay.c[i]=used+1;dropItem(i,true,e.x,e.y);if(Math.random()<0.5)dropItem(i,true,e.x,e.y,1);}
+  else if(Math.random()<DROP_CHANCE*2*st.dropM)dropItem(i,false,e.x,e.y);}// after the daily limit: 2x normal drop chance
+ else if(Math.random()<DROP_CHANCE*ro.drop*st.dropM)dropItem(i,false,e.x,e.y);
  if(act('greatsword','lifeKill'))R.hero.hp=Math.min(st.hp,R.hero.hp+st.hp*0.03);
  if(act('greatsword','momentum')){R.mom=Math.min(5,R.mom+1);R.momT=4;}
  if(act('greatsword','frenzy'))R.frenzy=Math.min(15,R.frenzy+1);
@@ -148,6 +156,7 @@ function update(dt){const h=R.hero,st=stats();
   if(o>0){const k=o/d/2;p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k;}}
  for(const e of L){e.x=clampX(e.x,e.r);e.y=clampY(e.y,e.r);}
  R.enemies=L.filter(e=>!e.dead);
+ for(const l of R.loot)if((l.t+=dt)>=l.pil+LOOT_FX.fly){l.end();l.done=true;}R.loot=R.loot.filter(l=>!l.done);R.flash=Math.max(0,R.flash-dt);
  for(const f of R.fx){f.life-=dt;if(f.k==='t')f.y-=28*dt;}R.fx=R.fx.filter(f=>f.life>0);
  // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.
  if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;

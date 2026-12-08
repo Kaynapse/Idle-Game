@@ -925,6 +925,55 @@ async def test_v8_migrates_to_v9(browser):
     await page.context.close()
 
 
+# Loot beams: stop the game loop's own updates (no random kills or drops), then step update() by hand
+LOOT_SETUP = """()=>{window.U=update;update=()=>{};R.enemies=[];R.spawnT=999;R.waveWait=999;R.pending=null;R.loot=[];R.fx=[];R.flash=0;
+  S.autoSalv=0;S.inv=[];window.step=s=>{for(let t=0;t<s-1e-9;t+=0.05)U(0.05);};
+  window.drop=(rar,n)=>{rollRarity=()=>rar;dropItem(5,false,40,60,n);};}"""
+
+
+async def test_loot_beams(browser):
+    page, errors = await open_game(browser)
+    await page.evaluate(LOOT_SETUP)
+    c = await page.evaluate("""()=>{drop(0);const l=R.loot.map(l=>({pil:l.pil,c:l.c}));step(0.5);
+      return {l,left:R.loot.length,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[0].c),inv:S.inv.length};}""")
+    check('loot: a drop flies an orb in its rarity colour that ends in a burst on the hero within 1s',
+          c == {'l': [{'pil': 0, 'c': '#b9b2a3'}], 'left': 0, 'ring': True, 'inv': 1}, c)
+    e = await page.evaluate("""()=>{R.fx=[];drop(3);const l=R.loot[0],o={pil:l.pil,ph:l.ph,flash:R.flash>0};step(0.2);o.flashGone=R.flash===0;
+      o.still=R.loot.length;step(0.8);o.left=R.loot.length;o.ring=R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c);
+      o.toast=document.getElementById('toasts').textContent;return o;}""")
+    check('loot: an Epic shows a tall pillar, a short arena flash and a toast, then lands',
+          e['pil'] == 0.5 and e['ph'] == 110 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0
+          and e['ring'] and 'Epic' in e['toast'] and 'found!' in e['toast'], e)
+    r = await page.evaluate("()=>{drop(2);const l=R.loot[0];return {pil:l.pil,ph:l.ph,flash:R.flash};}")
+    check('loot: a Rare shows a shorter pillar and no flash', r == {'pil': 0.5, 'ph': 55, 'flash': 0}, r)
+    await page.evaluate('step(1.2);R.fx=[];')
+    sv = await page.evaluate("""()=>{S.autoSalv=2;const g=S.gold,n=S.inv.length;drop(1);const l=R.loot[0],o={c:l.c,paid:S.gold>g,kept:S.inv.length>n};
+      step(0.5);const t=R.fx.find(f=>f.k==='t');o.text=t&&t.t;o.tc=t&&t.c;o.ring=R.fx.some(f=>f.k==='r');S.autoSalv=0;return o;}""")
+    check('loot: an auto-salvaged drop flies a grey orb that turns into gold "+X g" text',
+          sv['c'] == '#8a8f99' and sv['paid'] and not sv['kept'] and (sv['text'] or '').startswith('+') and sv['text'].endswith(' g')
+          and sv['tc'] == '#ffd34d' and not sv['ring'], sv)
+    cap = await page.evaluate("""()=>{R.fx=[];for(let k=0;k<12;k++)drop(0);return {loot:R.loot.length,rings:R.fx.filter(f=>f.k==='r').length};}""")
+    two = await page.evaluate("()=>{step(1);R.loot=[];drop(0);drop(0,1);return R.loot.map(l=>[l.x,+l.t.toFixed(2)]);}")
+    check('loot: at most 8 in flight, extras burst at once; a boss second drop starts later and to the side',
+          cap == {'loot': 8, 'rings': 4} and two == [[40, 0], [50, -0.12]], dict(cap=cap, two=two))
+    off = await page.evaluate("()=>{step(1);R.loot=[];R.fx=[];S.lastSave=Date.now()-3*3600e3;applyOffline(3*3600);return {loot:R.loot.length,flash:R.flash};}")
+    check('loot: offline drops show nothing in the arena', off == {'loot': 0, 'flash': 0}, off)
+    check('loot: no page errors', not errors, errors)
+    await page.context.close()
+    # Reduced motion: no flying and no flash, just a ring on the hero
+    ctx = await browser.new_context(viewport={'width': 400, 'height': 900}, reduced_motion='reduce')
+    page = await ctx.new_page()
+    errs = []
+    page.on('pageerror', lambda e: errs.append(str(e)))
+    await page.goto(GAME)
+    await booted(page)
+    await page.evaluate(LOOT_SETUP)
+    rm = await page.evaluate("()=>{drop(3);return {loot:R.loot.length,flash:R.flash,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c)};}")
+    check('loot: with reduced motion, only a rarity ring on the hero (no flight, no flash)',
+          rm == {'loot': 0, 'flash': 0, 'ring': True} and not errs, errs or rm)
+    await ctx.close()
+
+
 CLOUD_MOCK = ("window.__sets=[];window.claude={use:async n=>n==='user'?{id:async()=>'u1'}:n==='db'?"
               "{doc:p=>({get:async()=>({exists:true,data:()=>window.__cloud}),set:async d=>{window.__sets.push(d)}})}:null};")
 
@@ -961,7 +1010,7 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
-         test_bag_expand, test_v8_migrates_to_v9, test_cloud_save)
+         test_bag_expand, test_v8_migrates_to_v9, test_loot_beams, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 
