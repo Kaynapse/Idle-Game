@@ -44,7 +44,20 @@
   </div>
  </div>
  <div class="side" id="side">
-  <div class="panel" id="panel"></div>
+  <div class="sheet" id="sheet">
+    <div class="cstrip" id="cstrip" role="button" tabindex="0" aria-label="Close the menu and return to the fight">
+      <span class="cst" id="cst">1-1</span>
+      <div class="mbar hp" id="chp"><i id="chpbar"></i><span id="chptxt">HP</span></div>
+      <span class="cprog" id="cprog">0/20</span>
+      <div class="mbar boss" id="cboss" hidden><i id="cbossbar"></i></div>
+      <span class="bosstime" id="ctime" hidden>1:00</span>
+    </div>
+    <section class="sheetbox" id="sheetbox" aria-labelledby="sheettitle">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="sheethead" id="sheethead"><h2 id="sheettitle">Hero</h2><button class="xbtn" data-a="closeSheet" aria-label="Close menu">✕</button></div>
+      <div class="panel" id="panel"></div>
+    </section>
+  </div>
   <nav class="tabs" id="tabs">
     <button class="tab" data-tab="hero"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c1-5 4.5-7 8-7s7 2 8 7"/></svg>Hero<span class="badge goldb" id="hbadge" hidden>▲</span></button>
     <button class="tab" data-tab="mastery"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Mastery<span class="badge" id="mbadge" hidden></span></button>
@@ -58,7 +71,7 @@
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
 <div class="modal" id="settings"><div class="card">
   <h2>Settings</h2>
-  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.7 · Warrior only</span></div>
+  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.8 · Warrior only</span></div>
   <div class="row"><span class="small" id="sync">Connecting save…</span><button class="btn" data-a="save">Save now</button></div>
   <div class="row"><span class="small">Wipe all progress and start over.</span><button class="btn" data-a="wipe">Reset save</button></div>
   <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeSettings">Close</button>

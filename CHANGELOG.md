@@ -4,6 +4,12 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.8 (2026-12-08)
+
+- **Build:** Menus over the arena (phones). Hero, Mastery and Gear open as a sheet that slides up over the arena while the fight keeps running underneath. Close it with the same tab, the ✕, a tap on the combat strip, or a swipe down (from the header, or from a list that is scrolled to the top). Wide screens keep the menu as the right-hand panel.
+- **Build:** Combat strip above the open sheet: stage, a mini HP bar with numbers, and stage progress, or on boss stages the boss HP (purple) and the timer. The HP bar pulses under 30%, and the strip flashes red when you fall, the boss outlasts the timer, or the stage changes.
+- **Build:** Toasts now appear just above the bottom nav, so they no longer cover your level and gold.
+
 ## v0.4.7 (2026-12-08)
 
 - **Build:** Full-screen arena HUD. Phones: top strip (level, XP, gold, ?, ⚙), stage row, the arena fills all spare height, then a red HP bar with ♥, an action row (◀, 3 empty Skill slots for later, Auto-push, ▶) and a bottom icon nav (Hero, Mastery, Gear, 2 locked "Soon" slots). Tap a tab to open its panel above the nav, tap it again to close it. Wide screens: arena left, panel right.

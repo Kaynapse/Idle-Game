@@ -187,8 +187,10 @@ async def test_hud(browser):
       push:document.getElementById('push').classList.contains('on')})""")
     closed = not await page.is_visible('#panel')
     await page.click('[data-tab=gear]')
+    await page.wait_for_timeout(400)
     opened = await page.is_visible('#panel') and await page.evaluate("document.querySelector('[data-tab=gear]').classList.contains('act')")
     await page.click('[data-tab=gear]')
+    await page.wait_for_timeout(400)
     shut = not await page.is_visible('#panel')
     # damage numbers: never more than FX_TEXT_MAX at once, each gone after FX_TEXT_LIFE
     fx = await page.evaluate("""()=>{update=()=>{};R.fx=[];for(let k=0;k<20;k++)fxText(100,100,String(k),'#fff');
@@ -198,6 +200,79 @@ async def test_hud(browser):
     check('HUD: 3 skill slots, Auto-push slot, 2 locked nav slots; tabs open and close the panel; max 6 damage numbers',
           ok and not errors, errors or dict(r=r, closed=closed, opened=opened, shut=shut, fx=fx))
     await page.context.close()
+
+
+SWIPE = """([dy,sel='#sheethead'])=>{const el=document.querySelector(sel),y=300,
+  t=v=>new Touch({identifier:1,target:el,clientX:100,clientY:v}),
+  ev=(type,v)=>el.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,
+    touches:v==null?[]:[t(v)],changedTouches:[t(v??y+dy)]}));
+  ev('touchstart',y);for(let k=1;k<=6;k++)ev('touchmove',y+dy*k/6);ev('touchend',null);}"""
+
+
+async def test_sheet(browser):
+    ctx = await browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True)
+    page = await ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    await page.goto(GAME)
+    await page.wait_for_timeout(500)
+    open_ = lambda: page.evaluate("document.getElementById('app').classList.contains('sheeton')")
+    res = {}
+    for tab, close in (('hero', 'tab'), ('mastery', 'x'), ('gear', 'strip'), ('hero', 'swipe'), ('gear', 'short')):
+        await page.click(f'[data-tab={tab}]')
+        await page.wait_for_timeout(350)
+        title = await page.inner_text('#sheettitle')
+        shown = await open_() and await page.is_visible('#panel') and title.lower() == tab
+        if close == 'tab':
+            await page.click(f'[data-tab={tab}]')
+        elif close == 'x':
+            await page.click('[data-a=closeSheet]')
+        elif close == 'strip':
+            await page.click('#cstrip')
+        else:
+            await page.evaluate(SWIPE, [120 if close == 'swipe' else 30])
+        await page.wait_for_timeout(350)
+        res[f'{tab}/{close}'] = (shown, await open_())
+    # Swiping down inside a list that is scrolled down scrolls it; it never closes the sheet.
+    await page.evaluate("for(let k=0;k<30;k++)S.inv.push(makeItem('blunt',k,0));dirty();")
+    await page.wait_for_timeout(200)
+    await page.evaluate("document.querySelector('#panel .scroll').scrollTop=300")
+    await page.evaluate(SWIPE, [150, '#panel .item'])
+    await page.wait_for_timeout(350)
+    res['gear/scrolled-list'] = (True, not await open_())
+    ok_close = all(sh and not still for k, (sh, still) in res.items() if not k.endswith('short'))
+    short_stays = res['gear/short'] == (True, True)
+    check('sheet: each tab opens its sheet; same tab, ✕, strip tap and swipe down close it; a short drag snaps back',
+          ok_close and short_stays and not errors, errors or res)
+    # Covers the arena, not the top strip or the nav; the game keeps running underneath; strip shows HP and progress.
+    rects = {k: await page.evaluate(RECT, k) for k in ('#sheet', '#toprow', '#tabs', '#frame')}
+    sh, fr = rects['#sheet'], rects['#frame']
+    covers = (sh['t'] >= rects['#toprow']['b'] - 0.5 and sh['b'] <= rects['#tabs']['t'] + 0.5
+              and sh['t'] <= fr['t'] and sh['b'] >= fr['b'] and sh['l'] <= fr['l'] and sh['r'] >= fr['r'])
+    normal = await page.evaluate("""()=>({hp:document.getElementById('chptxt').textContent,prog:!document.getElementById('cprog').hidden,
+      boss:!document.getElementById('cboss').hidden,time:!document.getElementById('ctime').hidden})""")
+    await page.evaluate('S.best=69;setIdx(69);R.hero.immune=1e9;')
+    await page.wait_for_timeout(1500)
+    a = await page.evaluate('({t:R.bossT,pos:R.enemies.map(e=>[e.x,e.y])})')
+    await page.wait_for_timeout(1200)
+    b = await page.evaluate('({t:R.bossT,pos:R.enemies.map(e=>[e.x,e.y])})')
+    running = b['t'] < a['t'] - 0.8 and a['pos'] and a['pos'] != b['pos']
+    boss = await page.evaluate("""()=>({prog:!document.getElementById('cprog').hidden,boss:!document.getElementById('cboss').hidden,
+      time:document.getElementById('ctime').hidden?'':document.getElementById('ctime').textContent,
+      bar:getComputedStyle(document.querySelector('#cboss>i')).backgroundImage})""")
+    strip = (' / ' in normal['hp'] and normal['prog'] and not normal['boss'] and not normal['time']
+             and not boss['prog'] and boss['boss'] and re.fullmatch(r'\d:\d\d', boss['time']) and '142, 90, 214' in boss['bar'])
+    check('sheet: covers the arena between top strip and nav; the fight keeps running; strip shows HP/progress, then boss HP + timer',
+          covers and running and strip and not errors, errors or dict(rects=rects, a=a, b=b, normal=normal, boss=boss))
+    # A fall flashes the strip; modals still show above an open sheet.
+    await page.evaluate('R.fails=(R.fails||0)+1;updateHud();')
+    flash = await page.evaluate("document.getElementById('cstrip').classList.contains('flash')")
+    await page.click('[data-a=help]')
+    top = await page.evaluate("""()=>{const m=document.getElementById('mcard').getBoundingClientRect();
+      return document.getElementById('modal').contains(document.elementFromPoint(m.left+m.width/2,m.top+20));}""")
+    check('sheet: a fall flashes the combat strip; help modal shows above the sheet', flash and top and not errors,
+          errors or dict(flash=flash, top=top))
+    await ctx.close()
 
 
 async def test_enemy_roles(browser):
@@ -343,10 +418,11 @@ async def test_layout(browser):
         check(f'layout {w}x{h}: the page never scrolls, on every tab and sub-tab', not scrolls and not errors, errors or scrolls)
         check(f'layout {w}x{h}: nothing scrolls sideways', not sideways, sideways)
         if phone:
-            ok = (inside(full) and full['w'] >= w - 20 and full['h'] >= h * 0.45 and inside(arena) and arena['h'] >= 140
-                  and panel['h'] >= 150 and inside(nav) and nav['b'] >= h - 1)
-            check(f'layout {w}x{h}: arena fills the screen, still visible with a panel open; nav at the bottom',
-                  ok, dict(full=full, arena=arena, panel=panel, nav=nav))
+            sheet = await page.evaluate(RECT, '#sheet')
+            ok = (inside(full) and full['w'] >= w - 20 and full['h'] >= h * 0.45 and inside(sheet) and panel['h'] >= 150
+                  and inside(nav) and nav['b'] >= h - 1 and sheet['b'] <= nav['t'] + 0.5)
+            check(f'layout {w}x{h}: arena fills the screen; the menu sheet fits above the nav',
+                  ok, dict(full=full, sheet=sheet, panel=panel, nav=nav))
         else:
             side = arena['r'] <= panel['l'] and arena['t'] < panel['b'] and panel['t'] < arena['b']
             check(f'layout {w}x{h}: arena fully visible, arena and panel side by side', inside(arena) and side and arena['h'] >= 500,
@@ -526,7 +602,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for test in (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap,
-                     test_boss_timer, test_boss_banner, test_hud, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
+                     test_boss_timer, test_boss_banner, test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
                      test_v5_migrates_to_v6, test_training_marker, test_item_lock,
                      test_bulk_salvage, test_cloud_save):
             try:

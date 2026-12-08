@@ -7,12 +7,23 @@ function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));co
 function toast(t){if(R.quiet)return;const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);}
 function showModal(html){$('mcard').innerHTML=html;$('modal').classList.add('show');}
 let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
-// Phones: no panel until a tab is tapped (the arena gets the space); tapping the open tab closes it again.
-// Wide screens (panel beside the arena): a panel is always open.
+// Phones: a tab opens its menu as a sheet over the arena (the fight keeps running underneath, a slim combat strip
+// stays on top); the same tab, ✕, a tap on the strip or a swipe down closes it. Wide screens: the menu is the right-hand panel.
 const WIDE_MQ=matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)');let panelOpen=false;
 const panelShown=()=>panelOpen||WIDE_MQ.matches;
-function showTabs(){const on=panelShown();$('side').classList.toggle('open',on);
+const TAB_TITLE={hero:'Hero',mastery:'Mastery',gear:'Gear'};
+function showTabs(){const on=panelShown();$('app').classList.toggle('sheeton',panelOpen&&!WIDE_MQ.matches);$('sheettitle').textContent=TAB_TITLE[tab];
  for(const o of document.querySelectorAll('.tab[data-tab]'))o.classList.toggle('act',on&&o.dataset.tab===tab);dirty();}
+function closeSheet(){if(!panelOpen)return;panelOpen=false;showTabs();}
+// Combat strip: flashes when the hero falls (or a boss outlasts the timer) or the stage changes, so it's noticed from a menu.
+let stripSeen='';
+function updateStrip(st,bs){const h=R.hero,key=stageIdx()+'/'+(R.fails||0);
+ if(key!==stripSeen){if(stripSeen&&panelOpen){const c=$('cstrip');c.classList.remove('flash');void c.offsetWidth;c.classList.add('flash');}stripSeen=key;}
+ if(!panelOpen)return;
+ $('cst').textContent=`${S.chapter}-${S.stage}`;$('chpbar').style.width=R.hpShow*100+'%';$('chp').classList.toggle('low',h.hp/st.hp<0.3);
+ $('chptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)}`;$('cprog').hidden=bs;$('cboss').hidden=!bs;$('ctime').hidden=!bs;
+ if(bs){$('cbossbar').style.width=$('bossbar').style.width;$('ctime').textContent=$('bosstime').textContent;$('ctime').classList.toggle('urgent',R.bossT<10);}
+ else $('cprog').textContent=$('sttxt').textContent;}
 WIDE_MQ.addEventListener('change',showTabs);
 const itemName=it=>`${RAR[it.rar].n} ${KIND_NAME[it.kind]}`;
 function itemStats(it){return it.kind==='shield'?`+${fmt(it.val)} HP · ${Math.round(it.block*100)}% block · iLvl ${it.ilvl}`
@@ -91,7 +102,7 @@ function updateHud(){const st=stats(),h=R.hero;
   $('bossbar').style.width=(boss?hp/boss.max*100:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)}`:'';
   $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',R.bossT<10);}
  else{$('stbar').style.width=(R.kills/KILLS_PER_STAGE*100)+'%';$('sttxt').textContent=`${Math.floor(R.kills)}/${KILLS_PER_STAGE}`;}
- $('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
+ updateStrip(st,bs);$('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
  if($('push').classList.contains('on')!==S.autoPush||!$('push').innerHTML){$('push').classList.toggle('on',S.autoPush);$('push').innerHTML=S.autoPush?'AUTO<br>PUSH':'FARM-<br>ING';
   $('push').setAttribute('aria-label',S.autoPush?'Auto-push on':'Farming: repeats this stage');}
  $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;

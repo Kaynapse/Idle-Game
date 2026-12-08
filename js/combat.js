@@ -150,7 +150,7 @@ function update(dt){const h=R.hero,st=stats();
  R.enemies=L.filter(e=>!e.dead);
  for(const f of R.fx){f.life-=dt;if(f.k==='t')f.y-=28*dt;}R.fx=R.fx.filter(f=>f.life>0);
  // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.
- if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;R.death=R.timeUp=R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
+ if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
   if(up)toast(`Time's up! The chapter ${S.chapter} boss survived.`);
   if(i>S.best){const back=Math.max(0,i-1);if(!up)toast(`You fell at ${lbl(i)}. Back to ${lbl(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}
   else{if(!up)toast(`You fell at ${lbl(i)}. Restarting the stage.`);resetStage();}// already-cleared stage: no step back

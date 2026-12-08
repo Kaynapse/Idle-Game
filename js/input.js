@@ -16,6 +16,7 @@ function onAction(el){const a=el.dataset.a;
   for(const it of S.inv)if(ids.has(it.id)&&!it.locked)S.gold+=salvageVal(it);S.inv=S.inv.filter(it=>!(ids.has(it.id)&&!it.locked));}
  else if(a==='wipe'){if(Date.now()-wipeArmed<3000){wipeGame();S=newState();R.hero.hp=stats().hp;resetStage();saveGame();cloudSave(true);toast('Save reset');}
   else{wipeArmed=Date.now();toast('Tap Reset save again within 3s to confirm');return;}}
+ else if(a==='closeSheet'){closeSheet();return;}
  else if(a==='help'){$('mcard').classList.add('help');showModal(HELP_HTML);return;}
  else if(a==='sub'){R.sub={...R.sub,[tab]:el.dataset.k};dirty();return;}
  else if(a==='settings'){$('settings').classList.add('show');return;}
@@ -34,3 +35,15 @@ $('push').addEventListener('click',()=>{S.autoPush=!S.autoPush;saveGame();});
 $('prev').addEventListener('click',()=>{if(stageIdx()>0){setIdx(stageIdx()-1);dirty();}});
 $('next').addEventListener('click',()=>{if(stageIdx()<S.best+1){setIdx(stageIdx()+1);dirty();}});
 
+// Sheet: tap the combat strip to return to the fight; swipe down to close. A swipe may start on the strip, the handle,
+// the header, or the list once it is scrolled to the top (so scrolling a long list never closes it by accident).
+$('cstrip').addEventListener('click',closeSheet);
+$('cstrip').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();closeSheet();}});
+{const sh=$('sheet');let y0=0,ok=false,drag=false,dy=0;
+ sh.addEventListener('touchstart',e=>{const sc=e.target.closest('.scroll');y0=e.touches[0].clientY;dy=0;drag=false;
+  ok=panelOpen&&!WIDE_MQ.matches&&(!sc||sc.scrollTop<=0);},{passive:true});
+ sh.addEventListener('touchmove',e=>{if(!ok)return;dy=e.touches[0].clientY-y0;
+  if(!drag){if(dy<-4){ok=false;return;}if(dy>8){drag=true;sh.style.transition='none';}}
+  if(drag){e.preventDefault();sh.style.transform=`translateY(${Math.max(0,dy)}px)`;}},{passive:false});
+ sh.addEventListener('touchend',()=>{if(!drag)return;drag=false;sh.style.transition=sh.style.transform='';if(dy>70)closeSheet();});
+ sh.addEventListener('touchcancel',()=>{drag=false;sh.style.transition=sh.style.transform='';});}

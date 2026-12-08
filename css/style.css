@@ -12,9 +12,10 @@
      blue   (--sky)   = stage progress
      rarity colours only on items.
    LAYOUT: one screen, the page never scrolls. Phone: one column up to 480px: top strip, stage row, arena (all spare height),
-   HP bar, action row, bottom nav; a tab's panel opens above the nav and the arena shrinks. Wide screens: arena column left,
-   panel + nav right. Only the panel's list area scrolls, and only vertically. */
-:root{color-scheme:dark;--bg:#111317;--stone:#1b1e24;--iron:#2a2e37;--line:#3a3f4b;--ink:#ece6d8;--dim:#9a9486;--gold:#d8b25a;--blood:#c8473d;--boss:#6d3fa0;--sky:#6fb2ff;--ok:#5fbf75}
+   HP bar, action row, bottom nav. A tab opens its menu as a sheet that slides up over everything between the top strip and
+   the nav, with a slim combat strip on top; the fight keeps running underneath. Wide screens: arena column left, menu
+   panel + nav right. Only the menu's list area scrolls, and only vertically. */
+:root{--top-h:44px;--nav-h:calc(62px + env(safe-area-inset-bottom,0px));color-scheme:dark;--bg:#111317;--stone:#1b1e24;--iron:#2a2e37;--line:#3a3f4b;--ink:#ece6d8;--dim:#9a9486;--gold:#d8b25a;--blood:#c8473d;--boss:#6d3fa0;--sky:#6fb2ff;--ok:#5fbf75}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
@@ -22,11 +23,11 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;margin:0}
 button{font:inherit;color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-#app{max-width:480px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column}
+#app{position:relative;max-width:480px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 .game{flex:1 1 0;display:flex;flex-direction:column}
 .side{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
 /* top strip: level + XP, gold, help, settings */
-.top{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px}
+.top{flex:none;display:flex;align-items:center;gap:8px;height:var(--top-h);padding:0 12px}
 .lvl{font-family:Cinzel,serif;font-weight:700;font-size:15px;color:var(--gold);white-space:nowrap}
 .bar{position:relative;height:10px;background:var(--iron);border-radius:6px;overflow:hidden;flex:1}
 .bar>i{position:absolute;inset:0 auto 0 0;background:var(--gold);width:0}
@@ -79,7 +80,7 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .btn.gold{background:var(--gold);color:#1b1608;border-color:var(--gold);font-weight:700}
 
 /* bottom nav: icon tabs, 2 locked slots for later content */
-.tabs{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--iron);background:#16181d;padding:4px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+.tabs{flex:none;position:relative;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--nav-h);border-top:1px solid var(--iron);background:#16181d;padding:4px 4px calc(5px + env(safe-area-inset-bottom,0px))}
 .tab{position:relative;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;background:none;border:0;border-radius:8px;color:var(--dim);font-size:11px}
 .tab.act{color:var(--gold)}
 .tab.locked{color:#55524b}
@@ -88,9 +89,28 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 /* red = something to pick, gold = something to buy */
 .badge.goldb{background:var(--gold);color:#1b1608}.dot.gold{background:var(--gold)}.dot[hidden]{display:none}
 .btn.buy.afford{border-color:var(--gold);color:var(--gold);background:#3b3420}
-/* the panel: hidden on phones until a tab is open; then it sits above the nav and the arena shrinks */
-.panel{display:none;flex-direction:column;gap:8px;background:var(--stone);border:1px solid var(--line);border-radius:10px;padding:10px}
-.side.open .panel{display:flex;flex:0 1 44dvh;min-height:160px;margin:0 8px 8px}
+/* phone menu sheet: covers everything between the top strip and the nav; slides up (no slide with reduced motion) */
+.sheet{position:absolute;left:0;right:0;top:var(--top-h);bottom:var(--nav-h);z-index:5;display:flex;flex-direction:column;background:var(--bg);
+ transform:translateY(100%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s}
+.sheeton .sheet{transform:none;visibility:visible;transition:transform .25s ease}
+/* combat strip over the sheet: stage, mini HP bar (red = you), progress, or boss HP (purple) + timer; tap it to go back */
+.cstrip{flex:none;height:44px;margin:0 8px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--iron);border-radius:10px;
+ background:radial-gradient(circle at 50% 50%,#2b2820,#16171b);cursor:pointer}
+.cstrip.flash{animation:stripFlash .9s ease-out}@keyframes stripFlash{0%,40%{border-color:var(--blood);box-shadow:0 0 0 2px #c8473d88}}
+.cst{flex:none;font-family:Cinzel,serif;font-weight:700;font-size:13px}
+.mbar{position:relative;flex:1;height:16px;background:var(--iron);border-radius:4px;overflow:hidden}
+.mbar>i{position:absolute;inset:0 auto 0 0;width:100%}
+.mbar.hp>i{background:linear-gradient(#e0574c,#a8372e)}.mbar.hp.low>i{animation:hpPulse .8s ease-in-out infinite}
+.mbar.boss{height:8px;border-radius:2px;background:#2a2238}.mbar.boss>i{background:linear-gradient(90deg,#8e5ad6,#6d3fa0)}
+.mbar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap}
+.cprog{flex:none;font-size:11px;color:var(--dim);white-space:nowrap}
+.cstrip [hidden]{display:none}.cstrip .bosstime{height:26px;min-width:44px;font-size:12px}
+.sheetbox{flex:1;min-height:0;margin:8px 8px 0;display:flex;flex-direction:column;background:var(--stone);border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;overflow:hidden}
+.grab{flex:none;width:40px;height:4px;margin:6px auto 0;border-radius:2px;background:var(--line)}
+.sheethead{flex:none;display:flex;align-items:center;justify-content:space-between;padding:2px 8px 4px 12px}
+.sheethead h2{font-size:17px;color:var(--gold)}
+.xbtn{width:44px;height:44px;padding:0;border:0;display:grid;place-items:center;font-size:16px;background:radial-gradient(circle,var(--iron) 17px,transparent 18px)}
+.panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
 .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .seg{flex:none;display:flex;gap:4px;background:var(--bg);border-radius:9px;padding:3px}
 .seg button{flex:1;min-height:44px;background:none;border:1px solid transparent;border-radius:7px;color:var(--dim);font-weight:600;position:relative}
@@ -130,7 +150,7 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
 select{font:inherit;font-size:13px;min-height:36px;background:var(--iron);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:4px}
-.toasts{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:11;width:min(440px,92vw);pointer-events:none}
+.toasts{position:fixed;bottom:calc(var(--nav-h) + 8px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:11;width:min(440px,92vw);pointer-events:none}
 .toast{background:#000d;border:1px solid var(--gold);color:var(--ink);padding:8px 12px;border-radius:8px;font-size:13px;animation:fade 3s forwards}
 @keyframes fade{0%{opacity:0;transform:translateY(-6px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}
 .modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
@@ -138,11 +158,14 @@ select{font:inherit;font-size:13px;min-height:36px;background:var(--iron);color:
 .card{background:var(--stone);border:2px solid var(--gold);border-radius:12px;padding:18px;width:min(380px,100%)}
 .card h2{font-size:17px;color:var(--gold);margin-bottom:10px}
 .card .row .btn{flex:none}
-/* Wide screens: arena column left, panel (always open) + nav right, both full height */
+/* Wide screens: arena column left, menu panel (always open, no sheet) + nav right, both full height */
 @media (min-width:820px) and (min-aspect-ratio:1/1){
  #app{max-width:none;flex-direction:row;justify-content:center;gap:16px;padding:12px}
  .game{flex:0 1 520px}
  .side{flex:0 1 460px;gap:8px}
- .side .panel,.side.open .panel{display:flex;flex:1 1 0;min-height:0;margin:0}
- .tabs{border:1px solid var(--line);border-radius:10px;padding:4px}
+ .sheet{position:static;flex:1 1 0;min-height:0;transform:none;visibility:visible;transition:none;background:none}
+ .cstrip,.grab,.sheethead{display:none}
+ .sheetbox{margin:0;border:1px solid var(--line);border-radius:10px;padding-top:10px}
+ .tabs{height:auto;border:1px solid var(--line);border-radius:10px;padding:4px}
+ .toasts{bottom:16px}
 }
