@@ -4,6 +4,15 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9.7 (2026-12-08)
+
+- **Build:** Calmer rarity palette (Common #7d786e, Uncommon #5e9a6b, Rare #5f8ec4, Epic #8f6fc4) with lighter versions for item names; used on tiles, the item card, found messages, loot orbs and the hero's gear trim.
+- **Build:** Item tiles: neutral dark background, thin rarity border, a rarity strip along the bottom, rarity-coloured icon; grey item level and padlock, green ▲ bottom-left.
+- **Build:** A gold NEW tag on the tile's corner replaces the new-item ring; it goes once the item's card has been opened.
+- **Build:** The item card closes with a round ✕ in its top-right corner (the Close link is gone); tapping outside the card closes it too.
+- **Build:** The "?" button is gone; How to play is the first row in ⚙ Settings. The settings button has a proper cog icon.
+- **Tuning:** Gold "+X g" from auto-salvaged drops uses the UI gold instead of the bright crit yellow.
+
 ## v0.4.9.6 (2026-12-08)
 
 - **Design:** Rare and Epic orbs again wait 0.5s at the drop spot before flying to the hero, and Epics flash the arena again: the v0.4.9.4 effect minus the beam.

@@ -1,4 +1,4 @@
-// In-game help text (the "?" button). Player-facing rules of thumb only.
+// In-game help text (How to play, in ⚙ Settings). Player-facing rules of thumb only.
 'use strict';
 
 // ================= HELP (player-facing rules of thumb; exact numbers live in the Game Data Reference) =================

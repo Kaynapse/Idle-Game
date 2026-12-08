@@ -15,8 +15,7 @@
     <span class="lvl" id="lvl">Lv 1</span>
     <div class="bar xp"><i id="xpbar"></i></div>
     <span class="gold" id="gold">0 g</span>
-    <button class="iconb" data-a="help" aria-label="Help"><span>?</span></button>
-    <button class="iconb" data-a="settings" aria-label="Settings"><i class="dot gold ndot" id="ndot" hidden></i><span class="plain"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span></button>
+    <button class="iconb" data-a="settings" aria-label="Settings"><i class="dot gold ndot" id="ndot" hidden></i><span class="plain"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.3 3h3.4l.5 2.4 1.8.8 2.1-1.3 2.4 2.4-1.3 2.1.8 1.8 2.4.5v3.4l-2.4.5-.8 1.8 1.3 2.1-2.4 2.4-2.1-1.3-1.8.8-.5 2.4h-3.4l-.5-2.4-1.8-.8-2.1 1.3-2.4-2.4 1.3-2.1-.8-1.8L3 13.7v-3.4l2.4-.5.8-1.8-1.3-2.1 2.4-2.4 2.1 1.3 1.8-.8z"/></svg></span></button>
   </div>
   <div class="stage" id="stagerow">
     <h1 id="stagelbl">Stage 1-1</h1>
@@ -72,7 +71,8 @@
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
 <div class="modal" id="settings"><div class="card">
   <h2>Settings</h2>
-  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.9.6 · Warrior only</span></div>
+  <div class="row"><span class="small">Rules and tips</span><button class="btn" data-a="help">How to play</button></div>
+  <div class="row"><span class="k">Version</span><span class="v">Prototype v0.4.9.7 · Warrior only</span></div>
   <div class="row"><span class="small">Patch notes</span><button class="btn" data-a="notes">What's new<i class="dot gold" id="ndot2" hidden></i></button></div>
   <div class="row"><span class="small">Auto-salvage new drops</span><select id="autosalv" data-set="autoSalv" aria-label="Auto-salvage new drops"><option value="0">Off</option><option value="1">Common</option><option value="2">Up to Uncommon</option><option value="3">Up to Rare</option></select></div>
   <div class="row"><span class="small" id="sync">Connecting save…</span><button class="btn" data-a="save">Save now</button></div>

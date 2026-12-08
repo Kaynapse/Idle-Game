@@ -26,7 +26,7 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='wipe'){if(Date.now()-wipeArmed<3000){wipeGame();S=newState();R.hero.hp=stats().hp;resetStage();saveGame();cloudSave(true);toast('Save reset');}
   else{wipeArmed=Date.now();toast('Tap Reset save again within 3s to confirm');return;}}
  else if(a==='closeSheet'){closeSheet();return;}
- else if(a==='help'){showModal(HELP_HTML,'help');return;}
+ else if(a==='help'){$('settings').classList.remove('show');showModal(HELP_HTML,'help');return;}
  else if(a==='sub'){R.sub={...R.sub,[tab]:el.dataset.k};dirty();return;}
  else if(a==='settings'){$('autosalv').value=S.autoSalv;$('settings').classList.add('show');return;}
  else if(a==='notes'){$('settings').classList.remove('show');showNotes();return;}
@@ -35,7 +35,8 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='save'){manualSave();return;}
  else if(a==='closeModal'){closeCard();$('modal').classList.remove('show');return;}
  saveGame();dirty();}
-document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)onAction(el);});
+document.addEventListener('click',e=>{if(e.target.id==='modal'&&R.card){closeCard();return;}// a tap outside the item card closes it
+ const el=e.target.closest('[data-a]');if(el)onAction(el);});
 document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
  if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
  dirty();});

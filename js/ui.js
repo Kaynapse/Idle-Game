@@ -5,7 +5,8 @@
 const $=id=>document.getElementById(id);
 function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));const u=['K','M','B','T','Qa','Qi'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return n.toFixed(n<10?2:n<100?1:0)+u[i];}
 const bagLabel=()=>`+${BAG.row} slots · ${fmt(bagCost()).replace(/(\.\d*?)0+(?=[A-Z])/,'$1').replace(/\.(?=[A-Z])/,'')} g`;// 8.00K -> 8K
-function toast(t,top){if(R.quiet)return;const box=$(top?'ltoasts':'toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);if(top)placeTopToasts();}
+function toast(t,top,name,nc){if(R.quiet)return;const box=$(top?'ltoasts':'toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';
+ if(name){const b=document.createElement('b');b.textContent=name;b.style.color=nc;d.append(b,t);}else d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);if(top)placeTopToasts();}
 // Item-found toasts sit at the top of the arena: under the boss banner when one shows, or under the combat strip (HP) when the menu sheet covers the arena
 function placeTopToasts(){const box=$('ltoasts');if(!box.firstChild)return;const sheet=panelOpen&&!WIDE_MQ.matches,ref=$(sheet?'cstrip':'frame').getBoundingClientRect();
  const top=sheet?ref.bottom:$('bossui').hidden?ref.top:$('bossui').getBoundingClientRect().bottom;
@@ -48,11 +49,11 @@ const ICON={greatsword:'<path d="M14 4h6v6L9 21l-6-6z"/><path d="M5 13l6 6"/>',b
 const icon=(k,s=30)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[k]}</svg>`;
 const lockSvg=(on,s=12)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s<16?2.4:2}" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on?'M8 11V8a4 4 0 0 1 8 0v3':'M8 11V7a4 4 0 0 1 8 0'}"/></svg>`;
 const handText=it=>it.kind==='shield'?'Shield':WEP[it.kind].twoHand?'Two-handed':'One-handed';
-// One item tile: rarity frame + tint, icon, item level, ▲ upgrade, padlock; a light outer ring while new (not opened yet).
+// One item tile: rarity frame + bottom strip, icon, item level, ▲ upgrade, padlock; a gold NEW pill while new (card not opened yet).
 function tile(it,salv){const up=!isEquipped(it)&&isUpgrade(it),sel=salv&&R.salv.has(it.id),off=salv&&it.locked;
  const lab=`${itemName(it)}, iLvl ${it.ilvl}${up?', upgrade':''}${it.locked?', locked':''}${it.fresh?', new':''}${sel?', selected':''}`;
  return `<button class="tile${it.fresh?' fresh':''}${sel?' sel':''}" style="--rc:${RAR[it.rar].c}" data-a="${salv?'salvSel':'card'}" data-id="${it.id}" aria-label="${lab}"${off?' disabled':''}${salv?` aria-pressed="${sel}"`:''}>
-  ${icon(it.kind)}<span class="til">${it.ilvl}</span>${up?'<span class="tup">▲</span>':''}${it.locked?`<span class="tlk">${lockSvg(true)}</span>`:''}
+  ${icon(it.kind)}<span class="tstrip"></span><span class="til">${it.ilvl}</span>${up?'<span class="tup">▲</span>':''}${it.locked?`<span class="tlk">${lockSvg(true)}</span>`:''}${it.fresh?'<span class="tnew">NEW</span>':''}
   ${sel?'<span class="tck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span>':''}</button>`;}
 // Item card (modal): stats, extra stats, comparison with what's equipped, Equip / Lock / Salvage. Equipped items: Lock only.
 function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(it),kv=(k,v)=>`<span class="k">${k}</span><span class="v">${v}</span>`;
@@ -64,16 +65,16 @@ function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(
   cmp=`<div class="cmp">${Math.abs(r.d-1)<0.005&&Math.abs(r.t-1)<0.005?'<span>Same as equipped</span>':part(r.d,'DPS')+part(r.t,'Toughness')}</div>`;
   if(it.kind!=='shield'&&!!WEP[it.kind].twoHand!==twoHanded())note=`<p class="small">${WEP[it.kind].twoHand?'Your shield is unused with this weapon.':'Your shield comes back into use with this weapon.'}</p>`;}
  return `<div class="ihead"><div class="tile big" style="--rc:${c}">${icon(it.kind,34)}</div>
-  <div class="iname"><h2 style="color:${c}">${itemName(it)}</h2><span class="small">${handText(it)} · iLvl ${it.ilvl}</span></div>
+  <div class="iname"><h2 style="color:${RAR[it.rar].t}">${itemName(it)}</h2><span class="small">${handText(it)} · iLvl ${it.ilvl}</span>
   ${up?'<span class="upb">▲ Upgrade</span>':''}${eq?'<span class="eqb">Equipped</span>':''}</div>
+  <button class="xbtn cardx" data-a="closeModal" aria-label="Close">✕</button></div>
   <div class="istats">${base}</div>${aff?`<div class="iaff">${aff}</div>`:''}${cmp}${note}
   <div class="iacts">${eq?'':`<button class="btn gold" data-a="equip" data-id="${it.id}">Equip</button>`}
   <button class="btn lockb" data-a="lock" data-id="${it.id}" aria-pressed="${!!it.locked}" aria-label="${it.locked?'Unlock item':'Lock item'}">${lockSvg(it.locked,20)}</button>
-  ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage ${fmt(salvageVal(it))} g</button>`}</div>
-  <button class="btn link" data-a="closeModal">Close</button>`;}
+  ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage ${fmt(salvageVal(it))} g</button>`}</div>`;}
 function closeCard(){if(R.card){R.card=null;$('modal').classList.remove('show');}}
 function openCard(id){const it=findItem(id);if(!it)return;if(it.fresh){delete it.fresh;saveGame();dirty();}
- showModal(cardHtml(it),'icard',RAR[it.rar].c);R.card=id;}
+ showModal(cardHtml(it),'icard');$('mcard').style.borderTopColor=RAR[it.rar].c;R.card=id;}
 // What's new: patch notes, newest first; opening them clears the gold dot on ⚙.
 const notesUnread=()=>S.seenNotes!==PATCH_NOTES[0][0];
 function showNotes(){S.seenNotes=PATCH_NOTES[0][0];saveGame();

@@ -9,7 +9,7 @@ const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6;
 // Loot orbs (visual only). A drop's orb flies from the kill spot to the hero in fly s (eased, arcing arc units up); a kept Rare/Epic orb first
 // glows at the kill spot for hold s. Epic also flashes the arena (flash s, flashA opacity). At most max in flight;
 // extras skip to the burst. A boss's second drop starts stagger s later, offset units to the side. Salvaged drops fly as a salvC orb and end as gold text.
-const LOOT_FX={max:8,fly:0.45,hold:0.5,flash:0.15,flashA:0.25,arc:18,orbR:3.5,stagger:0.12,offset:10,burstR:16,salvC:'#8a8f99',goldC:'#ffd34d'};
+const LOOT_FX={max:8,fly:0.45,hold:0.5,flash:0.15,flashA:0.25,arc:18,orbR:3.5,stagger:0.12,offset:10,burstR:16,salvC:'#8a8f99',goldC:'#d8b25a'};
 const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20;
 // Bag: starts at base slots; buy one grid row (+row slots) at a time, up to maxRows. Next row costs c0 * g^(rows bought).
 const BAG={base:30,row:5,maxRows:10,c0:2000,g:4};
@@ -19,7 +19,8 @@ const BOSS_TIME_S=60;// a boss not beaten within this many seconds of game time 
 const DROP_CHANCE=0.03, PACK_EVERY=3.5, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
 // Two-handed weapons have no Shield tree, so their path gets twice the milestones (6 picks, like weapon + shield).
 const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;
-const RAR=[{n:'Common',c:'#b9b2a3',m:1,w:70},{n:'Uncommon',c:'#5fbf75',m:1.3,w:22},{n:'Rare',c:'#6fb2ff',m:1.7,w:7},{n:'Epic',c:'#b77cf0',m:2.3,w:1}];
+// c = rarity colour (tile frame, strip, icon, loot orb); t = lighter readable version for item names
+const RAR=[{n:'Common',c:'#7d786e',t:'#b8b2a5',m:1,w:70},{n:'Uncommon',c:'#5e9a6b',t:'#8cc29a',m:1.3,w:22},{n:'Rare',c:'#5f8ec4',t:'#8fb2dc',m:1.7,w:7},{n:'Epic',c:'#8f6fc4',t:'#b9a2e0',m:2.3,w:1}];
 const WEP={greatsword:{n:'Greatsword',aps:1.2,mult:1.25,range:30,twoHand:true},blunt:{n:'Hammer',aps:0.8,mult:1.4,range:26}};
 const TWO_HAND_HP=0.6;// two-handed weapons carry 60% of a same-level shield's HP to make up for the empty slot
 const twoHanded=()=>!!WEP[S.equip.weapon.kind].twoHand;
@@ -85,6 +86,7 @@ const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.9.7',["Calmer rarity colours on items, cards, messages and loot orbs","Item tiles: dark with a rarity strip; NEW tag on items you haven't opened","Item card closes with a round ✕ (or tap outside)","How to play moved into ⚙ Settings; new cog icon"]],
  ['0.4.9.6',["Rare and Epic orbs glow where they dropped for a moment before flying to you","Epic drops flash the arena again"]],
  ['0.4.9.5',["Loot beams and the Epic flash are gone: drops are just orbs now","Item found messages now show at the top of the arena, under the boss bar"]],
  ['0.4.9.4',["Loot beams are softer: a dimmer cone that widens upward","Rare and Epic beams are now the same height"]],

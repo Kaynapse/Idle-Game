@@ -74,7 +74,8 @@ async def test_boot_and_fight(browser):
         await page.wait_for_timeout(200)
         text = await page.inner_text('#panel')
         check(f'{tab} tab renders', len(text) > 20 and not errors, errors or 'empty panel')
-    await page.click('[data-a=help]')
+    await page.click('[data-a=settings]')
+    await page.click('#settings [data-a=help]')
     shown = await page.is_visible('#modal.show')
     await page.click('[data-a=closeModal]')
     check('help opens and closes', shown and not await page.is_visible('#modal.show') and not errors, errors)
@@ -276,7 +277,8 @@ async def test_sheet(browser):
     # A fall flashes the strip; modals still show above an open sheet.
     await page.evaluate('R.fails=(R.fails||0)+1;updateHud();')
     flash = await page.evaluate("document.getElementById('cstrip').classList.contains('flash')")
-    await page.click('[data-a=help]')
+    await page.click('[data-a=settings]')
+    await page.click('#settings [data-a=help]')
     top = await page.evaluate("""()=>{const m=document.getElementById('mcard').getBoundingClientRect();
       return document.getElementById('modal').contains(document.elementFromPoint(m.left+m.width/2,m.top+20));}""")
     check('sheet: a fall flashes the combat strip; help modal shows above the sheet', flash and top and not errors,
@@ -595,12 +597,12 @@ async def test_gear_grid(browser):
     r = await page.evaluate('''()=>[...document.querySelectorAll('#panel .grid .tile')].map(t=>{const it=findItem(t.dataset.id);
       return {id:t.dataset.id,up:!!t.querySelector('.tup'),lock:!!t.querySelector('.tlk'),il:t.querySelector('.til').textContent,
        ilOk:t.querySelector('.til').textContent===String(it.ilvl),rc:t.style.getPropertyValue('--rc')===RAR[it.rar].c,
-       border:getComputedStyle(t).borderTopWidth,fresh:t.classList.contains('fresh')};})''')
+       border:getComputedStyle(t).borderTopWidth,fresh:!!t.querySelector('.tnew')};})''')
     ids = sorted(t['id'] for t in r)
     markers = {t['id']: (t['up'], t['lock']) for t in r}
     want = {i: (i == 'UP', i in ('LOCK', 'E1')) for i in ids}
     tiles_ok = (ids == sorted(['LOCK', 'UP', 'C1', 'C2', 'C3', 'U1', 'U2', 'R1', 'E1']) and markers == want
-                and all(t['ilOk'] and t['rc'] and t['border'] == '2px' and not t['fresh'] for t in r))
+                and all(t['ilOk'] and t['rc'] and t['border'] in ('1px', '1.5px') and not t['fresh'] for t in r))
     top = await page.evaluate('''()=>({eq:[...document.querySelectorAll('.eqrow .tile[data-id]')].map(t=>t.dataset.id),
       ids:[S.equip.weapon.id,S.equip.shield.id],adds:document.querySelector('.gadds').innerText,
       want:`${sgn(stats().dmg-stats(baseEquip()).dmg,fmt)} dmg · ${sgn(stats().hp-stats(baseEquip()).hp,fmt)} HP`,
@@ -631,7 +633,7 @@ async def test_item_card(browser):
     page, errors = await gear_page(browser)
     await card(page, 'UP')
     txt = await page.inner_text('#mcard')
-    border = await page.evaluate("document.getElementById('mcard').style.borderColor")
+    border = await page.evaluate("document.getElementById('mcard').style.borderTopColor")
     up_ok = ('Upgrade' in txt and 'Two-handed · iLvl 90' in txt and 'DPS' in txt and 'Toughness' in txt
              and 'Your shield is unused with this weapon.' in txt and 'Bonus HP' in txt
              and await page.is_visible('#mcard [data-a=equip]') and border != '')
@@ -653,7 +655,7 @@ async def test_item_card(browser):
     await page.click('#mcard [data-a=lock]')
     locked = await page.evaluate("S.equip.weapon.locked")
     await page.click('#mcard [data-a=closeModal]')
-    eq_card = btns == ['lock', 'closeModal'] and 'Equipped' in etxt and 'DPS' not in etxt and locked is True
+    eq_card = btns == ['closeModal', 'lock'] and 'Equipped' in etxt and 'DPS' not in etxt and locked is True
     # The card closes itself when its item leaves the bag (e.g. salvaged by other means)
     await card(page, 'C1')
     await page.evaluate("S.inv=S.inv.filter(i=>i.id!=='C1')")
@@ -782,20 +784,20 @@ async def test_new_ring(browser):
     page, errors = await gear_page(browser)
     await page.evaluate("for(const id of ['N1','N2']){const it=makeItem('blunt',3,1);it.id=id;giveItem(it);}dirty();")
     await page.wait_for_timeout(100)
-    rings = await page.evaluate("[...document.querySelectorAll('#panel .tile.fresh')].map(t=>t.dataset.id).sort()")
+    rings = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id).sort()")
     await card(page, 'N1')
     await page.click('#mcard [data-a=closeModal]')
     await page.wait_for_timeout(100)
-    rings2 = await page.evaluate("[...document.querySelectorAll('#panel .tile.fresh')].map(t=>t.dataset.id)")
+    rings2 = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id)")
     await page.evaluate('saveGame()')
     await page.reload()
     await booted(page)
     saved = await page.evaluate("({n1:findItem('N1').fresh,n2:findItem('N2').fresh})")
     await page.click('[data-tab=gear]')
     await page.wait_for_timeout(150)
-    rings3 = await page.evaluate("[...document.querySelectorAll('#panel .tile.fresh')].map(t=>t.dataset.id)")
+    rings3 = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id)")
     ok = rings == ['N1', 'N2'] and rings2 == ['N2'] and saved == {'n1': None, 'n2': True} and rings3 == ['N2']
-    check('new items: ring on new drops only, cleared by opening the card, kept across a reload',
+    check('new items: NEW pill on new drops only, cleared by opening the card, kept across a reload',
           ok and not errors, errors or dict(rings=rings, rings2=rings2, saved=saved, rings3=rings3))
     await page.context.close()
 
@@ -812,7 +814,7 @@ async def test_v6_migrates_to_v7(browser):
     st = await page.evaluate('({v:S.v,best:S.best,level:S.level,gold:S.gold,equip:S.equip,inv:S.inv,training:S.training})')
     await page.click('[data-tab=gear]')
     await page.wait_for_timeout(150)
-    rings = await page.locator('#panel .tile.fresh').count()
+    rings = await page.locator('#panel .tile .tnew').count()
     want_inv = [{k: v for k, v in i.items() if k != 'fresh'} for i in save['inv']]
     ok = (st['v'] >= 8 and st['inv'] == want_inv and list(st['equip'].values()) == list(save['equip'].values())
           and st['best'] == 15 and st['level'] == 7 and st['gold'] >= 1234 and st['training'] == save['training'] and rings == 0)
@@ -937,12 +939,12 @@ async def test_loot_beams(browser):
     c = await page.evaluate("""()=>{drop(0);const l=R.loot.map(l=>({c:l.c,hold:l.hold}));step(0.5);
       return {l,left:R.loot.length,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[0].c),inv:S.inv.length};}""")
     check('loot: a drop flies an orb in its rarity colour that ends in a burst on the hero within 1s',
-          c == {'l': [{'c': '#b9b2a3', 'hold': 0}], 'left': 0, 'ring': True, 'inv': 1}, c)
+          c == {'l': [{'c': '#7d786e', 'hold': 0}], 'left': 0, 'ring': True, 'inv': 1}, c)
     e = await page.evaluate("""()=>{R.fx=[];drop(3);const o={c:R.loot[0].c,hold:R.loot[0].hold,flash:R.flash>0};step(0.2);o.flashGone=R.flash===0;
       step(0.5);o.still=R.loot.length;step(0.3);o.left=R.loot.length;o.ring=R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c);
       o.top=document.getElementById('ltoasts').textContent;o.bottom=document.getElementById('toasts').textContent;return o;}""")
     check('loot: an Epic orb waits at the drop spot, flashes the arena, lands, and its toast shows at the top',
-          e['c'] == '#b77cf0' and e['hold'] == 0.5 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0 and e['ring'] and 'Epic' in e['top'] and 'found!' in e['top']
+          e['c'] == '#8f6fc4' and e['hold'] == 0.5 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0 and e['ring'] and 'Epic' in e['top'] and 'found!' in e['top']
           and 'found!' not in e['bottom'], e)
     r = await page.evaluate("()=>{drop(2);const o={hold:R.loot[0].hold,flash:R.flash};step(1.2);R.fx=[];return o;}")
     check('loot: a Rare orb also waits at the drop spot, without a flash', r == {'hold': 0.5, 'flash': 0}, r)
@@ -963,7 +965,7 @@ async def test_loot_beams(browser):
       step(0.5);const t=R.fx.find(f=>f.k==='t');o.text=t&&t.t;o.tc=t&&t.c;o.ring=R.fx.some(f=>f.k==='r');S.autoSalv=0;return o;}""")
     check('loot: an auto-salvaged drop flies a grey orb that turns into gold "+X g" text',
           sv['c'] == '#8a8f99' and sv['paid'] and not sv['kept'] and (sv['text'] or '').startswith('+') and sv['text'].endswith(' g')
-          and sv['tc'] == '#ffd34d' and not sv['ring'], sv)
+          and sv['tc'] == '#d8b25a' and not sv['ring'], sv)
     cap = await page.evaluate("""()=>{R.fx=[];for(let k=0;k<12;k++)drop(0);return {loot:R.loot.length,rings:R.fx.filter(f=>f.k==='r').length};}""")
     two = await page.evaluate("()=>{step(1);R.loot=[];drop(0);drop(0,1);return R.loot.map(l=>[l.x,+l.t.toFixed(2)]);}")
     check('loot: at most 8 in flight, extras burst at once; a boss second drop starts later and to the side',
@@ -984,6 +986,57 @@ async def test_loot_beams(browser):
     check('loot: with reduced motion, only a rarity ring on the hero (no flight, no flash)',
           rm == {'loot': 0, 'flash': 0, 'ring': True} and not errs, errs or rm)
     await ctx.close()
+
+
+async def test_cleanup1(browser):
+    page, errors = await gear_page(browser)
+    await page.evaluate("findItem('R1').fresh=true;dirty();")
+    await page.wait_for_timeout(150)
+    t = await page.evaluate("""()=>{const q=(t,s)=>t.querySelector(s),cs=e=>e&&getComputedStyle(e),tiles=[...document.querySelectorAll('#panel .grid .tile')];
+      const one=id=>tiles.find(t=>t.dataset.id===id);const r=one('R1'),up=one('UP'),lk=one('LOCK');
+      return {pal:RAR.map(r=>[r.c,r.t]),bg:cs(r).backgroundColor,border:cs(r).borderTopColor,strip:cs(q(r,'.tstrip')).backgroundColor,icon:cs(r).color,
+        il:cs(q(r,'.til')).color,upPos:[cs(q(up,'.tup')).left,cs(q(up,'.tup')).bottom,cs(q(up,'.tup')).color],lock:cs(q(lk,'.tlk')).color,
+        nw:!!q(r,'.tnew'),nwText:q(r,'.tnew')&&q(r,'.tnew').textContent,nwTop:q(r,'.tnew')&&q(r,'.tnew').getBoundingClientRect().top<r.getBoundingClientRect().top,
+        others:tiles.filter(t=>t!==r&&q(t,'.tnew')).length};}""")
+    check('cleanup: calm rarity palette and lighter name colours in config',
+          t['pal'] == [['#7d786e', '#b8b2a5'], ['#5e9a6b', '#8cc29a'], ['#5f8ec4', '#8fb2dc'], ['#8f6fc4', '#b9a2e0']], t['pal'])
+    check('cleanup: tiles are neutral with a 60% rarity border, rarity strip and icon; grey item level and padlock, green ▲ bottom-left',
+          t['bg'] == 'rgb(34, 37, 44)' and t['border'] == 'color(srgb 0.372549 0.556863 0.768627 / 0.6)' and t['strip'] == 'rgb(95, 142, 196)'
+          and t['icon'] == 'rgb(95, 142, 196)' and t['il'] == 'rgb(184, 178, 165)' and t['upPos'][0] == '4px' and t['upPos'][2] == 'rgb(95, 191, 117)'
+          and t['lock'] == 'rgb(184, 178, 165)', t)
+    check('cleanup: a gold NEW pill sticks out of an unseen tile, only there', t['nw'] and t['nwText'] == 'NEW' and t['nwTop'] and t['others'] == 0, t)
+    await card(page, 'R1')
+    c = await page.evaluate("""()=>({x:!!document.querySelector('#mcard .cardx[data-a=closeModal]'),link:!!document.querySelector('#mcard .btn.link'),
+      name:getComputedStyle(document.querySelector('#mcard h2')).color,top:getComputedStyle(document.getElementById('mcard')).borderTopColor,
+      xr:document.querySelector('#mcard .cardx').getBoundingClientRect().right,cr:document.getElementById('mcard').getBoundingClientRect().right,
+      xh:document.querySelector('#mcard .cardx').getBoundingClientRect().height})""")
+    await page.click('#mcard .cardx')
+    await page.wait_for_timeout(100)
+    closed = not await page.is_visible('#modal.show')
+    gone = await page.evaluate("!document.querySelector('#panel .tile[data-id=R1] .tnew')")
+    await card(page, 'C1')
+    await page.mouse.click(5, 5)  # tap outside the card
+    await page.wait_for_timeout(100)
+    outside = not await page.is_visible('#modal.show')
+    check('cleanup: item card has a round ✕ top-right (no Close link), name in the light colour; ✕ and a tap outside close it; NEW goes once opened',
+          c['x'] and not c['link'] and c['name'] == 'rgb(143, 178, 220)' and c['top'] == 'rgb(95, 142, 196)' and c['cr'] - c['xr'] < 20
+          and c['xh'] >= 40 and closed and outside and gone, dict(c=c, closed=closed, outside=outside, gone=gone))
+    # Toast: item name in its light rarity colour
+    tc = await page.evaluate("""()=>{rollRarity=()=>3;dropItem(5,false,40,60);const b=document.querySelector('#ltoasts .toast:last-child b');
+      return {name:b&&b.textContent,color:b&&getComputedStyle(b).color,text:document.querySelector('#ltoasts .toast:last-child').textContent};}""")
+    check('cleanup: found toasts show the item name in its light rarity colour',
+          tc['color'] == 'rgb(185, 162, 224)' and tc['text'] == tc['name'] + ' found!' and tc['name'].startswith('Epic'), tc)
+    # "?" is gone from the top strip; How to play is the first row in Settings and opens help
+    q = await page.evaluate("({top:!!document.querySelector('#toprow [data-a=help]'),cog:document.querySelectorAll('#toprow [data-a=settings] svg path').length})")
+    await page.click('[data-a=settings]')
+    first = await page.evaluate("document.querySelector('#settings .row [data-a]').dataset.a")
+    await page.click('#settings [data-a=help]')
+    await page.wait_for_timeout(100)
+    h = await page.evaluate("({help:document.getElementById('mcard').classList.contains('help'),modal:document.getElementById('modal').classList.contains('show'),settings:document.getElementById('settings').classList.contains('show')})")
+    check('cleanup: no "?" in the top strip; the cog opens Settings, whose first row How to play opens help',
+          not q['top'] and q['cog'] == 1 and first == 'help' and h == {'help': True, 'modal': True, 'settings': False}, dict(q=q, first=first, h=h))
+    check('cleanup: no page errors', not errors, errors)
+    await page.context.close()
 
 
 CLOUD_MOCK = ("window.__sets=[];window.claude={use:async n=>n==='user'?{id:async()=>'u1'}:n==='db'?"
@@ -1022,7 +1075,8 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_split, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
-         test_bag_expand, test_v8_migrates_to_v9, test_loot_beams, test_cloud_save)
+         test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
+         test_cleanup1, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 
