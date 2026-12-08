@@ -2,7 +2,7 @@
 
 A tap-free idle RPG: your hero fights on his own in a box arena, grows from how he fights (mastery and mutations), and keeps progressing while you're away.
 
-Current build: **v0.4.93** (Warrior-only prototype).
+Current build: **v0.4.94** (Warrior-only prototype).
 
 ## Run it
 

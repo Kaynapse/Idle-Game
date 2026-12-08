@@ -4,6 +4,10 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.94 (2026-12-08)
+
+- **Tuning:** Smaller jump between chapters: enemy HP ×1.4 per chapter (was ×1.5), enemy hit ×1.35 (was ×1.42). Applies to every enemy and boss, so it grows from chapter 2 on. Boss bot (3 × 8h): the chapter 7 boss falls on the first try (was 7–23 tries), bosses 1–6 within 3 tries, and the bot is about one chapter further at 3h. The chapter 8 boss is still a wall.
+
 ## v0.4.93 (2026-12-08)
 
 - **Code:** New tools/data_reference.py writes docs/DATA.md, the Game Data Reference, from the live config.js (stages and enemies, roles, spawn patterns, bosses, items, rarities and extra stats, weapons, hero, training, mutations, bag, drops, offline, glossary). A test fails while it is out of date. It replaces the Claude Docs copy.

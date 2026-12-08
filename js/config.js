@@ -91,7 +91,7 @@ const HERO_HP_PER_LVL=0.05;// +5% max HP per player level
 // Scaling formulas
 // Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
 const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);
-const enemyHp=i=>12*1.11**i*1.5**chap(i), enemyDmg=i=>1.6*1.08**i*1.42**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
+const enemyHp=i=>12*1.11**i*1.4**chap(i), enemyDmg=i=>1.6*1.08**i*1.35**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
 const itemGrowth=il=>1.08**il, xpNeed=l=>30*1.25**(l-1), mNeed=l=>100*1.15**l;
 // p = effect per level (0.1 = +10%), shown on the Training card as the total so far
 const TRAIN={str:{n:'Strength',d:'+10% damage per level',p:0.1,c0:15,g:1.6},vit:{n:'Vitality',d:'+10% max HP per level',p:0.1,c0:15,g:1.6},
@@ -129,6 +129,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.94',["Later chapters are gentler: enemies and bosses gain less HP and damage from one chapter to the next","The chapter 7 boss can now be beaten after normal play instead of many retries"]],
  ['0.4.92',["Sound! Hits, crits, kills, loot, level ups, bosses and buttons all make cheerful little noises","Volume slider in ⚙ Settings (starts at 60%)","Enemies flash white when you hit them, brighter on crits","Blocking makes a soft shield clink"]],
  ['0.4.91',["Mastery is a tree of icons: tap one to read it, then choose it","How to play is six short topics, one open at a time","Settings is cleaner: Sound switch (for later), Auto-salvage, save status with how long ago it saved","The While you were away summary shows gold, levels, enemies, mastery and the items you found by rarity"]],
  ['0.4.9.9',["Hero › Stats is grouped into Offense, Defense and Bonuses, with one big tile per stat","Tap a stat to see how much comes from your gear","Damage per second now counts crits (same number as on item cards)","Training: each upgrade is a card showing its level and total bonus; gold button when you can afford it"]],
