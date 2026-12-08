@@ -15,6 +15,7 @@ from playwright.async_api import async_playwright
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 NOW = int(time.time() * 1000)
+SAVE_V = 11  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
@@ -988,7 +989,7 @@ async def test_v8_migrates_to_v9(browser):
     save['inv'] = [{'id': 'n', 'kind': 'blunt', 'ilvl': 5, 'rar': 1, 'aff': {}, 'val': 20, 'locked': False}]
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate('({v:S.v,rows:S.bagRows,cap:invCap(),inv:S.inv,best:S.best,level:S.level,seen:S.seenNotes})')
-    ok = (st['v'] == 10 and st['rows'] == 0 and st['cap'] == 30 and st['inv'] == save['inv'] and st['best'] == 15
+    ok = (st['v'] == SAVE_V and st['rows'] == 0 and st['cap'] == 30 and st['inv'] == save['inv'] and st['best'] == 15
           and st['level'] == 7 and st['seen'] == '0.4.9.1')
     check('v8 save migrates to v9: starts with 0 extra bag rows (30 slots), nothing else changed', ok and not errors, errors or st)
     await page.context.close()
@@ -1239,7 +1240,7 @@ async def test_save_code(browser):
     m = await page.evaluate("({v:S.v,best:S.best,gold:S.gold,locked:S.inv[0].locked,bagRows:S.bagRows,seen:S.seenNotes,"
                             "fresh:Date.now()-S.lastSave<5000,toast:document.getElementById('toasts').innerText})")
     check('save code: an older (v5) code migrates to the current save with no offline reward',
-          m['v'] == 10 and m['best'] == 25 and m['gold'] == 4321 and m['locked'] is True and m['bagRows'] == 0 and m['fresh']
+          m['v'] == SAVE_V and m['best'] == 25 and m['gold'] == 4321 and m['locked'] is True and m['bagRows'] == 0 and m['fresh']
           and 'Save code loaded' in m['toast'], m)
 
     await page.click('[data-a=settings]')
@@ -1341,7 +1342,7 @@ async def test_settings_and_help(browser):
     sav = await page.evaluate("({s:document.getElementById('sync').textContent,a:document.getElementById('syncago').textContent,"
                               "dev:!document.getElementById('devonly').hidden,sw:document.getElementById('soundsw').getAttribute('aria-checked')})")
     check('settings: icon rows How to play / What\'s new / Sound / Auto-salvage, then the save status card',
-          rows == ['How to play*', "What's new*", 'Sound*', 'Auto-salvage*'] and sav['s'] == 'Saved on this device only'
+          rows == ['How to play*', "What's new*", 'Sound*', 'Volume*', 'Auto-salvage*'] and sav['s'] == 'Saved on this device only'
           and sav['a'].startswith('Saved ') and sav['a'].endswith(('ago', 'just now')) and sav['dev'] and sav['sw'] == 'true', (rows, sav))
 
     await page.select_option('#autosalv', '1')
@@ -1442,8 +1443,131 @@ async def test_v9_migrates_to_v10(browser):
     save.update({'v': 9, 'seenNotes': '0.4.9.9', 'bagRows': 2})
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate("({v:S.v,sound:S.sound,rows:S.bagRows,best:S.best,level:S.level})")
-    check('v9 save migrates to v10: sound on, nothing else changed', st == {'v': 10, 'sound': True, 'rows': 2, 'best': 15, 'level': 7}
+    check('v9 save migrates to v10: sound on, nothing else changed', st == {'v': SAVE_V, 'sound': True, 'rows': 2, 'best': 15, 'level': 7}
           and not errors, (st, errors))
+    await page.context.close()
+
+FAKE_AUDIO = """window.__snd=[];window.__gains=[];class FP{constructor(){this.value=0;this.peak=0}setValueAtTime(v){this.value=v}linearRampToValueAtTime(v){this.peak=Math.max(this.peak,v)}exponentialRampToValueAtTime(){}}
+class FN{constructor(){this.gain=new FP();this.frequency=new FP();this.playbackRate=new FP()}connect(){}start(){window.__snd.push(this)}stop(){}}
+window.AudioContext=class{constructor(){this.currentTime=0;this.sampleRate=8000;this.destination={}}resume(){}createGain(){const g=new FN();__gains.push(g);return g}
+ createOscillator(){return new FN()}createBufferSource(){return new FN()}createBiquadFilter(){return new FN()}createBuffer(c,n){return{getChannelData:()=>new Float32Array(n)}}
+ decodeAudioData(){return Promise.resolve({})}};"""
+SOUND_EVENTS = ['hit', 'crit', 'bossHit', 'kill', 'hurt', 'block', 'bossDown', 'fall', 'clear', 'levelUp',
+                'loot0', 'loot1', 'loot2', 'loot3', 'coin', 'buy', 'mutation', 'tap']
+
+
+async def test_sound_play(browser):
+    page, errors = await open_game(browser, FAKE_AUDIO)
+    await page.evaluate("update=()=>{};")
+    locked = await page.evaluate("play('levelUp')")
+    await page.mouse.click(5, 5)  # first tap unlocks audio
+    r = await page.evaluate("""(()=>{const out={};const reset=()=>{for(const k in sndLast)delete sndLast[k];};
+      S.sound=true;S.volume=0.5;reset();out.on=play('levelUp');
+      reset();S.sound=false;out.off=play('levelUp');S.sound=true;
+      reset();S.volume=0;out.zero=play('levelUp');S.volume=0.5;
+      reset();R.quiet=true;out.quiet=play('levelUp');R.quiet=false;
+      reset();const n0=__snd.length;play('loot3');out.nodes=__snd.length-n0;out.peak=__gains.at(-1).gain.peak;
+      reset();const ks=[];for(let i=0;i<8;i++){delete sndLast.kill;ks.push(play('kill').vol);}out.kills=ks;
+      reset();out.h1=!!play('hit');out.h2=!!play('hit');out.u1=!!play('hurt');out.u2=!!play('hurt');
+      return out;})()""")
+    await page.wait_for_timeout(70)
+    later = await page.evaluate("({hit:!!play('hit'),hurt:!!play('hurt')})")
+    await page.wait_for_timeout(200)
+    hurt_ok = await page.evaluate("!!play('hurt')")
+    await page.evaluate("Object.defineProperty(document,'hidden',{get:()=>true,configurable:true});for(const k in sndLast)delete sndLast[k];")
+    hidden = await page.evaluate("play('levelUp')")
+    on = r['on']
+    ok = (locked is False and on and abs(on['vol'] - 0.5 * 0.4) < 1e-9 and 0.94 <= on['rate'] <= 1.06
+          and r['off'] is False and r['zero'] is False and r['quiet'] is False and hidden is False
+          and r['nodes'] == 5 and abs(r['peak'] - 0.5 * 0.4) < 1e-9)
+    check('sound: play() waits for the first tap, then applies volume × sound volume and ±6% pitch; silent when off, at 0%, offline or hidden',
+          ok, dict(locked=locked, r=r, hidden=hidden))
+    ks = r['kills']
+    check('sound: rate limits (hit 60ms, hurt 250ms) and kills get quieter when they repeat quickly',
+          r['h1'] and not r['h2'] and later['hit'] and r['u1'] and not r['u2'] and not later['hurt'] and hurt_ok
+          and all(a >= b for a, b in zip(ks, ks[1:])) and ks[0] > ks[-1] and ks[-1] >= 0.4 * ks[0] - 1e-9 and not errors,
+          dict(r=r, later=later, hurt_ok=hurt_ok, errors=errors))
+    await page.context.close()
+
+
+async def test_sound_table(browser):
+    page, errors = await open_game(browser, FAKE_AUDIO)
+    t = await page.evaluate("SOUNDS")
+    bad = [k for k in SOUND_EVENTS if k not in t]
+    shape = [k for k, s in t.items() if not (s['w'] in ('sine', 'triangle', 'square', 'sawtooth', 'noise') and 0 < s['d'] <= 0.7
+             and 0 < s['v'] <= 0.5 and (s['w'] == 'noise' or s['f'] > 0))]
+    gaps = {k: t[k].get('gap') for k in ('hit', 'crit', 'kill', 'hurt', 'block')}
+    loud = sorted(t, key=lambda k: -t[k]['v'])[:4]
+    check('sound: every game event has a SOUNDS entry; recipes are short and soft, loud only for level up / boss / Epic',
+          not bad and not shape and t['hit']['d'] < 0.15 and gaps == {'hit': 60, 'crit': 80, 'kill': 80, 'hurt': 250, 'block': 150}
+          and set(loud) <= {'levelUp', 'bossDown', 'loot3', 'mutation'} and t['tap']['v'] <= 0.05, dict(bad=bad, shape=shape, gaps=gaps, loud=loud))
+    await page.mouse.click(5, 5)
+    f = await page.evaluate("""(async()=>{const urls=[];window.fetch=u=>{urls.push(u);return Promise.resolve({arrayBuffer:()=>Promise.resolve(new ArrayBuffer(8))})};
+      SOUNDS.test='audio/test.ogg';SOUNDS.test2={file:'audio/t2.ogg',v:0.5};const a=play('test');await new Promise(r=>setTimeout(r,60));
+      delete sndLast.test;const n0=__snd.length;const b=play('test');const c=play('test2');return {a:!!a,b:!!b,c:c&&c.vol,urls,started:__snd.length-n0}})()""")
+    check('sound: an entry can be an audio file path instead of a recipe (loaded once, then played)',
+          f['a'] and f['b'] and f['urls'] == ['audio/test.ogg', 'audio/t2.ogg'] and f['started'] == 1 and abs(f['c'] - 0.3) < 1e-9 and not errors, f)
+    await page.context.close()
+
+
+async def test_sound_hooks(browser):
+    page, errors = await open_game(browser, FAKE_AUDIO + "window.__played=[];")
+    await page.evaluate("const p0=play;play=n=>{__played.push(n);return p0(n)};")
+    await page.wait_for_function("__played.includes('hit')&&__played.includes('kill')", timeout=15000)
+    await page.evaluate("__played.length=0;update=()=>{};S.gold=1e9")
+    await page.click('[data-tab=hero]')
+    await page.click('.seg [data-k=training]')
+    await page.click('[data-a=train][data-k=str]')
+    await page.evaluate("S.mastery.greatsword.lvl=5;S.equip.weapon=makeItem('greatsword',0,0);dirty();")
+    await page.click('[data-tab=mastery]')
+    await page.click('.mcard [data-a=pick]')
+    await page.evaluate("addXp(xpNeed(S.level)*3);const e={x:50,y:50,r:9,hp:1e9,max:1e9,boss:false,role:'grunt'};hit(e,5);const h1=[e.flash,e.flashCrit];hit(e,5,{crit:true});__fl=[h1,[e.flash,e.flashCrit]]")
+    got = await page.evaluate("__played")
+    fl = await page.evaluate("[__fl,HIT_FLASH]")
+    check('sound: fighting plays hit and kill; tabs tap; training buys and mutation picks play their own sound (not tap); level up once',
+          got.count('tap') == 3 and got.count('buy') == 1 and got.count('mutation') == 1 and got.count('levelUp') == 1, got)
+    check('hit flash: enemies flash white briefly when hit, longer and fully white on crits',
+          fl[0][0] == [fl[1]['hit'], False] and fl[0][1] == [fl[1]['crit'], True] and fl[1]['crit'] > fl[1]['hit'] and not errors, (fl, errors))
+    await page.context.close()
+
+
+async def test_sound_missing(browser):
+    page, errors = await open_game(browser, "delete window.AudioContext;delete window.webkitAudioContext;")
+    await page.mouse.click(5, 5)
+    await page.wait_for_function('R.kills>0||S.best>=0', timeout=15000)
+    r = await page.evaluate("[play('hit'),play('levelUp'),AC]")
+    check('sound: without Web Audio the game runs silently with no errors', r == [False, False, None] and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_volume_setting(browser):
+    page, errors = await open_game(browser, FAKE_AUDIO + "window.__played=[];")
+    await page.evaluate("const p0=play;play=n=>{__played.push(n);return p0(n)};update=()=>{};")
+    await page.click('[data-a=settings]')
+    start = await page.evaluate("({v:document.getElementById('volume').value,t:document.getElementById('volv').textContent,s:S.volume})")
+    await page.fill('#volume', '30')
+    await page.dispatch_event('#volume', 'change')
+    mid = await page.evaluate("({s:S.volume,t:document.getElementById('volv').textContent,prev:__played.includes('clear')})")
+    await page.click('#soundsw')
+    off = await page.evaluate("({d:document.getElementById('volume').disabled,dim:document.getElementById('volrow').classList.contains('off')})")
+    await page.click('#soundsw')
+    await page.reload()
+    await booted(page)
+    await page.click('[data-a=settings]')
+    kept = await page.evaluate("({s:S.volume,v:document.getElementById('volume').value,t:document.getElementById('volv').textContent})")
+    check('volume: starts at 60%, the slider sets it with a preview sound, is greyed out while Sound is off, and is saved',
+          start == {'v': '60', 't': '60%', 's': 0.6} and mid == {'s': 0.3, 't': '30%', 'prev': True} and off == {'d': True, 'dim': True}
+          and kept == {'s': 0.3, 'v': '30', 't': '30%'} and not errors, dict(start=start, mid=mid, off=off, kept=kept, errors=errors))
+    await page.context.close()
+
+
+async def test_v10_migrates_to_v11(browser):
+    save = save_v5(15, 7, NOW, gold=50)
+    save.update({'v': 10, 'seenNotes': '0.4.91', 'bagRows': 1, 'sound': False})
+    page, errors = await open_game(browser, seed(save))
+    st = await page.evaluate("({v:S.v,sound:S.sound,volume:S.volume,rows:S.bagRows,best:S.best})")
+    check('v10 save migrates to v11: sound on at 60%, nothing else changed',
+          st == {'v': 11, 'sound': True, 'volume': 0.6, 'rows': 1, 'best': 15} and not errors, (st, errors))
     await page.context.close()
 
 
@@ -1452,7 +1576,7 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
-         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_device_only_warning, test_save_code, test_cloud_save)
+         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

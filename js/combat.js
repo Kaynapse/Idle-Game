@@ -66,8 +66,8 @@ function fxRing(x,y,r,c){R.fx.push({k:'r',x,y,r,c,life:0.35});}
 // Loot orb for a drop at (x,y): kept items end in a rarity-coloured burst on the hero, salvaged ones in "+X g" (see LOOT_FX)
 const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
 function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
- const end=()=>kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-16,`+${fmt(salvageVal(it))} g`,L.goldC);
- if(REDUCED_MQ.matches){fxRing(R.hero.x,R.hero.y,L.burstR,c);return;}// no flying or flash: just a ring on the hero
+ const end=()=>{play(kept?'loot'+it.rar:'coin');kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-16,`+${fmt(salvageVal(it))} g`,L.goldC);};
+ if(REDUCED_MQ.matches){play(kept?'loot'+it.rar:'coin');fxRing(R.hero.x,R.hero.y,L.burstR,c);return;}// no flying or flash: just a ring on the hero
  if(kept&&it.rar===3)R.flash=L.flash;
  if(R.loot.length>=L.max){end();return;}
  R.loot.push({x:x+n*L.offset,y,c,t:-n*L.stagger,hold:kept&&it.rar>=2?L.hold:0,end});}
@@ -75,7 +75,7 @@ function hit(e,dmg,o={}){if(e.dead)return;
  if(e.sunder>0)dmg*=1.15;
  if(o.src!=='shield'&&act('greatsword','heavy')&&e.hp>e.max*0.5)dmg*=1.25;
  if(e.stun>0&&act('blunt','punish'))dmg*=1.6;
- const real=Math.min(dmg,e.hp);e.hp-=dmg;
+ const real=Math.min(dmg,e.hp);e.hp-=dmg;e.flash=Math.max(e.flash||0,o.crit?HIT_FLASH.crit:HIT_FLASH.hit);e.flashCrit=!!(o.crit||e.flashCrit&&e.flash>HIT_FLASH.hit);
  if(o.src!=='shield')addMastery(S.equip.weapon.kind,real/enemyHp(stageIdx())*4);
  if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?'#ffd34d':'#ddd6c8',o.crit);
  if(e.hp<=0)kill(e,o);}
@@ -85,7 +85,7 @@ function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.w
  const gb=act('greatsword','guardbreak')&&h.attacks%6===0;if(gb){dmg*=2;stunEnemy(t,0.5);}
  if(wk==='blunt'){h.hits++;if(act('blunt','crusher')&&h.hits%5===0)dmg*=3;}
  if(act('greatsword','exec')&&!t.boss&&t.hp/t.max<0.15)dmg=Math.max(dmg,t.hp+1);
- const tx=t.x,ty=t.y;hit(t,dmg,{crit});
+ const tx=t.x,ty=t.y;play(crit?'crit':t.boss?'bossHit':'hit');hit(t,dmg,{crit});
  if(crit&&act('greatsword','bleed')&&!t.dead){t.bleed=dmg*0.6/3;t.bleedT=3;}
  if(wk==='blunt'&&!t.dead){
   if(act('blunt','sunder'))t.sunder=3;
@@ -94,7 +94,7 @@ function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.w
   if(act('blunt','punish')&&h.hits%4===0)stunEnemy(t,0.5);}
  if(act('greatsword','cleave'))for(const e of R.enemies)if(e!==t&&!e.dead&&Math.hypot(e.x-tx,e.y-ty)<CLEAVE_R)hit(e,dmg*0.5,{});
  if(act('greatsword','whirl')&&h.attacks%10===0)aoe(h.x,h.y,90,st.dmg*1.5,{});}
-function kill(e,o){e.dead=true;const i=stageIdx(),st=stats(),ro=roleOf(e);
+function kill(e,o){e.dead=true;play(e.boss?'bossDown':'kill');const i=stageIdx(),st=stats(),ro=roleOf(e);
  S.gold+=goldFor(i)*(e.boss?BOSS.gold:ro.loot)*st.goldM;addXp(xpFor(i)*(e.boss?BOSS.xp:ro.loot)*st.xpM);
  if(e.boss){const first=i>S.best,used=bossUsed(i);
   if(first||used<BOSS_DAILY){if(!first)S.bossDay.c[i]=used+1;dropItem(i,true,e.x,e.y);if(Math.random()<0.5)dropItem(i,true,e.x,e.y,1);}
@@ -108,14 +108,14 @@ function kill(e,o){e.dead=true;const i=stageIdx(),st=stats(),ro=roleOf(e);
  if(isBoss()){if(e.boss)R.clear=true;}else if((R.kills+=ro.prog)>=KILLS_PER_STAGE)R.clear=true;}
 function damageHero(e){const h=R.hero,st=stats();
  if(h.immune>0){fxText(h.x,h.y-16,'Immune','#7fd3ff');return;}
- if(Math.random()<st.block){addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-16,'Block','#8fc1ff');
+ if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-16,'Block','#8fc1ff');
   if(act('shield','bash'))stunEnemy(e,1);
   if(act('shield','thorns'))hit(e,st.dmg*0.5,{src:'shield'});
   if(act('shield','bulwark')&&++h.blocks%5===0)aoe(h.x,h.y,90,st.dmg*2,{src:'shield'});
   return;}
  let dmg=e.dmg;
  if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=3)dmg*=0.8;
- h.hp-=dmg;R.hurtT=0.45;fxText(h.x,h.y-16,'-'+fmt(dmg),'#ff6b5e');
+ h.hp-=dmg;R.hurtT=0.45;play('hurt');fxText(h.x,h.y-16,'-'+fmt(dmg),'#ff6b5e');
  if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-28,'Second Wind','#7fe08a',true);}
  if(h.hp<=0)R.death=true;}
 
@@ -145,6 +145,7 @@ function update(dt){const h=R.hero,st=stats();
  h.x=clampX(h.x,HERO_R);h.y=clampY(h.y,HERO_R);
  for(const e of R.enemies){if(e.dead)continue;
   if(e.sunder>0)e.sunder-=dt;
+  if(e.flash>0)e.flash-=dt;
   if(e.bleedT>0){e.bleedT-=dt;hit(e,e.bleed*dt,{quiet:true});if(e.dead)continue;}
   e.x+=e.vx*dt;e.y+=e.vy*dt;const f=0.02**dt;e.vx*=f;e.vy*=f;
   e.moving=false;if(e.stun>0){e.stun-=dt;continue;}
@@ -159,12 +160,12 @@ function update(dt){const h=R.hero,st=stats();
  for(const l of R.loot)if((l.t+=dt)>=l.hold+LOOT_FX.fly){l.end();l.done=true;}R.loot=R.loot.filter(l=>!l.done);R.flash=Math.max(0,R.flash-dt);
  for(const f of R.fx){f.life-=dt;if(f.k==='t')f.y-=28*dt;}R.fx=R.fx.filter(f=>f.life>0);
  // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.
- if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
+ if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;play('fall');R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
   if(up)toast(`Time's up! The chapter ${S.chapter} boss survived.`);
   if(i>S.best){const back=Math.max(0,i-1);if(!up)toast(`You fell at ${lbl(i)}. Back to ${lbl(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}
   else{if(!up)toast(`You fell at ${lbl(i)}. Restarting the stage.`);resetStage();}// already-cleared stage: no step back
   dirty();}
- else if(R.clear){R.clear=false;const i=stageIdx();S.best=Math.max(S.best,i);
+ else if(R.clear){R.clear=false;const i=stageIdx();S.best=Math.max(S.best,i);if(!isBoss())play('clear');// the boss has its own sound on the kill
   if(isBoss())toast(`Boss of chapter ${S.chapter} defeated!`);
   if(S.autoPush)setIdx(i+1);else resetStage();dirty();}}
 

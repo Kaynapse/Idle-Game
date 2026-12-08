@@ -2,7 +2,7 @@
 
 A tap-free idle RPG: your hero fights on his own in a box arena, grows from how he fights (mastery and mutations), and keeps progressing while you're away.
 
-Current build: **v0.4.91** (Warrior-only prototype).
+Current build: **v0.4.92** (Warrior-only prototype).
 
 ## Run it
 
@@ -19,6 +19,7 @@ Progress saves in the browser. Cloud save across devices works only when the gam
 | `index.html` | Page layout only. Loads the CSS and the scripts in order. |
 | `css/style.css` | All styles. |
 | `js/config.js` | **Tuning numbers and content data**: formulas, rarities, weapons, training, extra stats, mutations. Balance changes go here. |
+| `js/audio.js` | Sound: `play(name)` for every game sound, built from the `SOUNDS` table in config.js (synth recipes now, audio files later). |
 | `js/save.js` | Saving and loading: the only code that touches storage (device and cloud). |
 | `js/state.js` | The saved game state, new games, save migrations, hero stats. |
 | `js/combat.js` | Stages, enemy spawning, targeting, combat, mutation effects, death and stage clears. |

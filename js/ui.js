@@ -174,7 +174,8 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
  isDirty=false;}
 // Settings rows that show saved values (opened, or after a change)
 function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textContent=$('autosalv').selectedOptions[0].text;
- $('soundsw').setAttribute('aria-checked',String(!!S.sound));saveAgo();}
+ $('soundsw').setAttribute('aria-checked',String(!!S.sound));const v=Math.round(S.volume*100);$('volume').value=v;$('volv').textContent=v+'%';
+ $('volume').disabled=!S.sound;$('volrow').classList.toggle('off',!S.sound);saveAgo();}
 function updateHud(){const st=stats(),h=R.hero;placeTopToasts();if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar

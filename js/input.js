@@ -4,8 +4,8 @@
 // ================= INPUT =================
 let wipeArmed=0;
 function onAction(el){const a=el.dataset.a;
- if(a==='train'){const k=el.dataset.k,t=TRAIN[k],c=trainCost(k,S.training[k]);if(S.gold>=c&&!(t.max&&S.training[k]>=t.max)){S.gold-=c;S.training[k]++;}}
- else if(a==='pick'){const {p,ms,id}=el.dataset;if(mutState(p,+ms,id)!=='avail')return;S.picks[p][ms]=id;toast('Mutation chosen: '+MUT[p][ms].find(x=>x[0]===id)[1]);}
+ if(a==='train'){const k=el.dataset.k,t=TRAIN[k],c=trainCost(k,S.training[k]);if(S.gold>=c&&!(t.max&&S.training[k]>=t.max)){S.gold-=c;S.training[k]++;play('buy');}}
+ else if(a==='pick'){const {p,ms,id}=el.dataset;if(mutState(p,+ms,id)!=='avail')return;S.picks[p][ms]=id;play('mutation');toast('Mutation chosen: '+MUT[p][ms].find(x=>x[0]===id)[1]);}
  else if(a==='mut'){R.mutSel={p:el.dataset.p,ms:+el.dataset.ms,id:el.dataset.id};dirty();return;}
  else if(a==='resetPicks'){S.picks[el.dataset.p]={};R.mutSel=null;toast(PATHS[el.dataset.p].n+' picks reset');}
  else if(a==='equip'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const it=S.inv[i],slot=it.kind==='shield'?'shield':'weapon';
@@ -13,7 +13,7 @@ function onAction(el){const a=el.dataset.a;
   closeCard();}
  else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}closeCard();}
  else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);if(R.card===it.id)openCard(it.id);}}
- else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;S.bagRows++;toast(`Bag expanded to ${invCap()} slots`);}
+ else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;S.bagRows++;play('buy');toast(`Bag expanded to ${invCap()} slots`);}
  else if(a==='card'){openCard(el.dataset.id);return;}
  else if(a==='stat'){R.statOpen=R.statOpen===el.dataset.k?null:el.dataset.k;dirty();return;}// one breakdown open at a time
  else if(a==='filter'){R.bagFilter=el.dataset.k;dirty();return;}
@@ -46,15 +46,18 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='closeModal'){closeCard();R.codeSave=null;$('modal').classList.remove('show');return;}
  saveGame();dirty();}
 document.addEventListener('click',e=>{if(e.target.id==='modal'&&R.card){closeCard();return;}// a tap outside the item card closes it
- const el=e.target.closest('[data-a]');if(el)onAction(el);});
+ const el=e.target.closest('[data-a]');if(el){if(!['train','buyBag','pick'].includes(el.dataset.a))play('tap');onAction(el);}});// those three have their own sound
 document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
  if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;syncSettings();saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
  dirty();});
-for(const t of document.querySelectorAll('.tab[data-tab]'))t.addEventListener('click',()=>{
+for(const t of document.querySelectorAll('.tab[data-tab]'))t.addEventListener('click',()=>{play('tap');
  if(!WIDE_MQ.matches)panelOpen=!(panelOpen&&tab===t.dataset.tab);tab=t.dataset.tab;showTabs();});
-$('push').addEventListener('click',()=>{S.autoPush=!S.autoPush;saveGame();});
-$('prev').addEventListener('click',()=>{if(stageIdx()>0){setIdx(stageIdx()-1);dirty();}});
-$('next').addEventListener('click',()=>{if(stageIdx()<S.best+1){setIdx(stageIdx()+1);dirty();}});
+// Volume slider: live while dragging, with a short preview sound (rate-limited); saved when let go
+$('volume').addEventListener('input',e=>{S.volume=+e.target.value/100;$('volv').textContent=e.target.value+'%';play('clear');});
+$('volume').addEventListener('change',()=>saveGame());
+$('push').addEventListener('click',()=>{play('tap');S.autoPush=!S.autoPush;saveGame();});
+$('prev').addEventListener('click',()=>{play('tap');if(stageIdx()>0){setIdx(stageIdx()-1);dirty();}});
+$('next').addEventListener('click',()=>{play('tap');if(stageIdx()<S.best+1){setIdx(stageIdx()+1);dirty();}});
 
 // Sheet: tap the combat strip to return to the fight; swipe down to close. A swipe may start on the strip, the handle,
 // the header, or the list once it is scrolled to the top (so scrolling a long list never closes it by accident).

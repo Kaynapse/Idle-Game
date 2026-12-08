@@ -2,7 +2,7 @@
 'use strict';
 
 // ================= PROGRESSION =================
-function addXp(a){S.xp+=a;while(S.xp>=xpNeed(S.level)){S.xp-=xpNeed(S.level);S.level++;toast(`Player level ${S.level}`);dirty();}}
+function addXp(a){S.xp+=a;const l0=S.level;while(S.xp>=xpNeed(S.level)){S.xp-=xpNeed(S.level);S.level++;toast(`Player level ${S.level}`);dirty();}if(S.level>l0)play('levelUp');}
 function addMastery(p,a){const m=S.mastery[p];m.xp+=a;
  while(m.xp>=mNeed(m.lvl)){m.xp-=mNeed(m.lvl);m.lvl++;
   if(msFor(p).includes(m.lvl))toast(`${PATHS[p].n} mastery ${m.lvl}: choose a mutation!`);dirty();}}

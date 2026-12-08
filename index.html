@@ -75,6 +75,8 @@
     <button class="srow" data-a="help"><span class="sic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/></svg></span><span class="sn">How to play</span><span class="chev">›</span></button>
     <button class="srow" data-a="notes"><span class="sic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 5 5 .5-4 3.5 1.2 5L12 14.5 7.8 17l1.2-5-4-3.5 5-.5z"/></svg></span><span class="sn">What's new</span><i class="dot gold" id="ndot2" hidden></i><span class="chev">›</span></button>
     <button class="srow" data-a="sound" role="switch" aria-checked="true" id="soundsw"><span class="sic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg></span><span class="sn">Sound</span><span class="sw" aria-hidden="true"><i></i></span></button>
+    <label class="srow vol" id="volrow"><span class="sic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></span><span class="sn">Volume</span>
+      <input type="range" id="volume" min="0" max="100" step="5" aria-label="Volume"><span class="sval" id="volv">60%</span></label>
     <label class="srow"><span class="sic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 7v12h10V7M9 7V4h6v3"/></svg></span><span class="sn">Auto-salvage</span><span class="sval" id="autosalvv">Off</span><span class="chev">›</span>
       <select id="autosalv" data-set="autoSalv" aria-label="Auto-salvage new drops"><option value="0">Off</option><option value="1">Commons</option><option value="2">Up to Uncommon</option><option value="3">Up to Rare</option></select></label>
   </div>
@@ -82,10 +84,11 @@
     <div class="saverow"><div class="sinfo"><div><b id="sync">Connecting save…</b> <span class="flag warn" id="devonly" hidden>⚠ Device only</span></div><div class="small" id="syncago"></div></div><button class="btn gold" data-a="save">Save now</button></div>
     <div class="saverow"><span class="small">Back up your save</span><span class="btns"><button class="btn" data-a="codeCopy">Copy code</button><button class="btn" data-a="codeLoad">Load code</button></span></div>
   </div>
-  <div class="sfoot"><span class="small" id="version">Prototype v0.4.91 · Warrior only</span><button class="btn danger" data-a="wipe">Reset save</button></div>
+  <div class="sfoot"><span class="small" id="version">Prototype v0.4.92 · Warrior only</span><button class="btn danger" data-a="wipe">Reset save</button></div>
 </div></div>
 
 <script src="js/config.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/save.js"></script>
 <script src="js/state.js"></script>
 <script src="js/combat.js"></script>

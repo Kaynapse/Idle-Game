@@ -4,6 +4,14 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.92 (2026-12-08)
+
+- **Build:** Sound. Short, cartoony synth sounds for hits, crits, boss hits, kills, getting hurt, blocks, boss defeated, falling, stage clear, level up, loot landing (by rarity), salvage gold, buying, choosing a mutation, and button taps. Loud only for level up, boss defeated and Epic loot.
+- **Build:** ⚙ Settings has a Volume slider (0-100%, starts at 60%) under the Sound switch, with a preview sound while you drag; greyed out while Sound is off.
+- **Build:** Enemies flash white for a moment when hit; crits flash longer and fully white.
+- **Design:** Each sound has a rate limit (hit 60ms, crit and kill 80ms, block 150ms, hurt 250ms) and a random ±6% pitch; kills get quieter when many land close together. Nothing plays while the page is hidden or while offline progress is counted.
+- **Code:** New js/audio.js with play(name), the only way to make sound. SOUNDS in config.js holds a synth recipe per sound; an entry can later be an audio file path. Audio starts on the first tap and stays silent without Web Audio. Save format v11 (volume); older saves get Sound on at 60%.
+
 ## v0.4.91 (2026-12-08)
 
 - **Build:** Mastery tab is an icon tree: path chips with mastery levels (dot when a pick waits), a compact header with "Next at N", and one row per milestone with its two mutations as icon nodes. Edge colours show chosen (green), available (yellow), not chosen (faded) and locked (dim dashed). Tap a node to read it in the card below; available picks have a Choose button, with Reset picks (free) beside it. A waiting pick is preselected.

@@ -99,8 +99,37 @@ const TRAIN={str:{n:'Strength',d:'+10% damage per level',p:0.1,c0:15,g:1.6},vit:
  fer:{n:'Ferocity',d:'+10% crit damage per level',p:0.1,c0:30,g:1.7}};
 const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
 
+// Sounds: name → synth recipe, or an audio file ("audio/hit.ogg", or {file:'audio/hit.ogg',v:0.5,gap:60}) to swap in later.
+// Recipe: w = wave (sine, triangle, square, sawtooth or noise), f = start pitch (Hz), to = end pitch, d = length (s),
+// a = attack (s), v = volume (0-1, × the master volume), lp / hp = low- / high-pass filter (Hz), notes = pitch ratios played
+// one after another every step s (chimes), gap = minimum ms between two plays, crowd = quieter when it repeats quickly.
+// Every play gets a random pitch of ±SND_PITCH. Cartoony and short; only rare moments (level up, boss, Epic) are loud.
+// Hit flash: an enemy turns white for this long when hit (about 2 frames; crits 4 frames and fully white), a = white strength
+const HIT_FLASH={hit:0.035,crit:0.07,hitA:0.55,critA:1};
+const SND_PITCH=0.06, VOLUME_DEFAULT=0.6;
+const SOUNDS={
+ hit:     {w:'triangle',f:520,to:780,d:0.07,v:0.12,gap:60},
+ crit:    {w:'triangle',f:660,to:1100,d:0.1,v:0.22,notes:[1,2],step:0.03,gap:80},
+ bossHit: {w:'triangle',f:240,to:330,d:0.1,v:0.18,lp:1800,gap:60},
+ kill:    {w:'sine',f:420,to:170,d:0.12,v:0.18,gap:80,crowd:true},
+ hurt:    {w:'noise',d:0.12,v:0.22,lp:650,gap:250},
+ block:   {w:'square',f:1400,to:1250,d:0.05,v:0.06,hp:900,gap:150},
+ bossDown:{w:'triangle',f:330,to:440,d:0.4,v:0.4,notes:[1,1.25,1.5,2],step:0.09},
+ fall:    {w:'sine',f:440,to:110,d:0.6,v:0.3},
+ clear:   {w:'sine',f:660,to:990,d:0.12,v:0.22,notes:[1,1.5],step:0.07,gap:150},
+ levelUp: {w:'sine',f:523,d:0.22,v:0.4,notes:[1,1.26,1.5,2],step:0.08,gap:300},
+ loot0:   {w:'triangle',f:1200,d:0.04,v:0.08},
+ loot1:   {w:'sine',f:880,d:0.12,v:0.15,notes:[1,1.5],step:0.05},
+ loot2:   {w:'sine',f:988,d:0.25,v:0.25,notes:[1,1.26,1.5],step:0.06},
+ loot3:   {w:'sine',f:784,d:0.45,v:0.4,notes:[1,1.26,1.5,2,2.52],step:0.07},
+ coin:    {w:'square',f:1568,d:0.05,v:0.06,notes:[1,1.33],step:0.05,lp:5000},
+ buy:     {w:'triangle',f:660,d:0.1,v:0.2,notes:[1,1.5],step:0.06},
+ mutation:{w:'sine',f:392,d:0.35,v:0.32,notes:[1,1.5,2,3],step:0.06},
+ tap:     {w:'sine',f:1000,to:800,d:0.025,v:0.05,gap:30}};
+
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.92',["Sound! Hits, crits, kills, loot, level ups, bosses and buttons all make cheerful little noises","Volume slider in ⚙ Settings (starts at 60%)","Enemies flash white when you hit them, brighter on crits","Blocking makes a soft shield clink"]],
  ['0.4.91',["Mastery is a tree of icons: tap one to read it, then choose it","How to play is six short topics, one open at a time","Settings is cleaner: Sound switch (for later), Auto-salvage, save status with how long ago it saved","The While you were away summary shows gold, levels, enemies, mastery and the items you found by rarity"]],
  ['0.4.9.9',["Hero › Stats is grouped into Offense, Defense and Bonuses, with one big tile per stat","Tap a stat to see how much comes from your gear","Damage per second now counts crits (same number as on item cards)","Training: each upgrade is a card showing its level and total bonus; gold button when you can afford it"]],
  ['0.4.9.8',["A one-time warning when your progress is only saved in this browser, plus a ⚠ Device only tag in ⚙ Settings","Copy code in ⚙ Settings gives you your whole save as text to keep as a backup","Load code brings a save back, in this or another browser"]],
