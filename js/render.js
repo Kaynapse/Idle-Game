@@ -78,7 +78,7 @@ function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.widt
  if(h.immune>0){c.strokeStyle=FX_COL.guard;c.lineWidth=2;c.beginPath();c.arc(h.x,h.y-6,22,0,7);c.stroke();}
  for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
  // damage numbers (colours in FX_COL): small white hits, bigger yellow crits, red for damage to the hero; they fade out
- c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`${f.big?13:9}px 'Lilita One',sans-serif`;
+ c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`700 ${f.big?15:11}px 'Rajdhani','Barlow Condensed',sans-serif`;
   c.strokeStyle='#14101e';c.lineWidth=2.5;c.lineJoin='round';c.strokeText(f.t,f.x,f.y);c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}
  // loot orbs: a glowing orb (Rare/Epic first wait at the drop spot) that arcs to the hero; Epic flashes the arena
  const L=LOOT_FX;for(const l of R.loot){if(l.t<0)continue;

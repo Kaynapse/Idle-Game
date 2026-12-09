@@ -15,5 +15,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){saveGame()
 addEventListener('pagehide',()=>{saveGame();cloudSave(true);});
 
 // ================= BOOT =================
+// Fetch the fonts now, so the arena's first numbers already use them; without them the fallback fonts stay
+for(const f of ['700 16px Rajdhani','500 16px "Barlow Condensed"','600 16px "Barlow Condensed"'])document.fonts?.load(f).catch(()=>{});
 const away=(Date.now()-S.lastSave)/1000;
 R.hero.hp=stats().hp;resetStage();applyOffline(away);sizeCanvas();showTabs();updateHud();renderPanel();requestAnimationFrame(frame);initCloud();

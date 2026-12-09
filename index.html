@@ -6,15 +6,15 @@
 <title>Idle RPG v0</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="css/style.css">
-<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <div id="app">
  <div class="game" id="game">
   <div class="top" id="toprow">
     <div class="pill lvlp"><span class="lvl" id="lvl">Lv 1</span><div class="bar xp"><i id="xpbar"></i></div></div>
-    <div class="pill goldp"><svg width="18" height="18" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#ffb51f"/><circle cx="12" cy="12" r="5.2" fill="none" stroke="#c77a00" stroke-width="1.6"/></svg><span class="gold" id="gold">0 g</span></div>
-    <button class="iconb" data-a="settings" aria-label="Settings"><i class="dot gold ndot" id="ndot" hidden></i><span><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2L14.7 5.5L19.1 4.9L18.5 9.3L22 12L18.5 14.7L19.1 19.1L14.7 18.5L12 22L9.3 18.5L4.9 19.1L5.5 14.7L2 12L5.5 9.3L4.9 4.9L9.3 5.5Z" fill="#cfd6e6"/><circle cx="12" cy="12" r="3.2" fill="#fff"/></svg></span></button>
+    <div class="pill goldp"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8l4 4-4 4-4-4z"/></svg><span class="gold" id="gold">0 g</span></div>
+    <button class="iconb" data-a="settings" aria-label="Settings"><i class="dot gold ndot" id="ndot" hidden></i><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9.8 2.6L14.2 2.6L14.0 5.3L15.3 5.8L17.1 3.9L20.1 6.9L18.2 8.7L18.7 10.0L21.4 9.8L21.4 14.2L18.7 14.0L18.2 15.3L20.1 17.1L17.1 20.1L15.3 18.2L14.0 18.7L14.2 21.4L9.8 21.4L10.0 18.7L8.7 18.2L6.9 20.1L3.9 17.1L5.8 15.3L5.3 14.0L2.6 14.2L2.6 9.8L5.3 10.0L5.8 8.7L3.9 6.9L6.9 3.9L8.7 5.8L10.0 5.3z"/><circle cx="12" cy="12" r="3"/></svg></span></button>
   </div>
   <div class="stage" id="stagerow">
     <h1 id="stagelbl">Stage 1-1</h1>
@@ -23,22 +23,22 @@
   </div>
   <div class="frame" id="frame"><canvas id="cv"></canvas>
     <div class="bossui" id="bossui" hidden>
-      <svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" class="crown"><path d="M2.5 18.5h19l-1.6-11-5 4-2.9-7.5-2.9 7.5-5-4z" fill="#ffd34a"/></svg>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" class="crown"><path d="M4 19h16l1.5-11-5 4L12 5l-4.5 7-5-4z"/></svg>
       <div class="bossmid"><div class="bosshead"><span class="bossname" id="bossname">Warlord</span><span class="bosshp" id="bosshp"></span></div>
         <div class="bossbar"><i id="bossbar"></i></div></div>
       <span class="bosstime" id="bosstime">1:00</span>
     </div>
   </div>
-  <div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><svg width="14" height="14" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" class="heart"><path d="M12 21s-8.2-5-8.2-11A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 20.2 10c0 6-8.2 11-8.2 11z" fill="#fff"/></svg><span class="hpnum" id="hptxt">HP</span></div>
+  <div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" class="heart"><path d="M12 20l-8-8V7l3-3h2l3 3 3-3h2l3 3v5z"/></svg><span class="hpnum" id="hptxt">HP</span></div>
   <div class="ctl" id="ctlrow">
-    <button class="btn arrow" id="prev" aria-label="Previous stage">◀</button>
+    <button class="btn arrow" id="prev" aria-label="Previous stage"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="slots">
-      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="#8b84a0"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#8b84a0" stroke-width="2.6"/></svg></div>
-      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="#8b84a0"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#8b84a0" stroke-width="2.6"/></svg></div>
-      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="#8b84a0"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#8b84a0" stroke-width="2.6"/></svg></div>
+      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></div>
+      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></div>
+      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></div>
       <button class="slot push on" id="push" aria-label="Auto-push">AUTO<br>PUSH</button>
     </div>
-    <button class="btn arrow" id="next" aria-label="Next stage">▶</button>
+    <button class="btn arrow" id="next" aria-label="Next stage"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
  </div>
  <div class="side" id="side">
@@ -52,39 +52,39 @@
     </div>
     <section class="sheetbox" id="sheetbox" aria-labelledby="sheettitle">
       <div class="grab" aria-hidden="true"></div>
-      <div class="sheethead" id="sheethead"><h2 id="sheettitle">Hero</h2><button class="xbtn" data-a="closeSheet" aria-label="Close menu">✕</button></div>
+      <div class="sheethead" id="sheethead"><h2 id="sheettitle">Hero</h2><button class="xbtn" data-a="closeSheet" aria-label="Close menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="panel" id="panel"></div>
     </section>
   </div>
   <nav class="tabs" id="tabs">
-    <button class="tab" data-tab="hero"><svg width="24" height="24" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="7.5" r="4.2" fill="#6ff7e1"/><path d="M3.5 21.5c1-5.5 4.6-7.6 8.5-7.6s7.5 2.1 8.5 7.6z" fill="#6ff7e1"/></svg>Hero<span class="badge goldb" id="hbadge" hidden>▲</span></button>
-    <button class="tab" data-tab="mastery"><svg width="24" height="24" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2.5l2.8 5.9 6.4.8-4.8 4.4 1.3 6.4L12 16.8l-5.7 3.2 1.3-6.4L2.8 9.2l6.4-.8z" fill="#ffd34a"/></svg>Mastery<span class="badge" id="mbadge" hidden></span></button>
-    <button class="tab" data-tab="gear"><svg width="24" height="24" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.5 8h15l-1.2 13H5.7z" fill="#ffb05a"/><path d="M9 8V6a3 3 0 0 1 6 0v2" fill="none"/></svg>Gear<span class="badge okb" id="gbadge" aria-label="upgrades in your bag" hidden></span></button>
-    <span class="tab locked" aria-label="Locked, coming later"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="#8b84a0"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#8b84a0" stroke-width="2.6"/></svg>Soon</span>
-    <span class="tab locked" aria-label="Locked, coming later"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="#8b84a0"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#8b84a0" stroke-width="2.6"/></svg>Soon</span>
+    <button class="tab" data-tab="hero"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>Hero<span class="badge goldb" id="hbadge" hidden>▲</span></button>
+    <button class="tab" data-tab="mastery"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg>Mastery<span class="badge" id="mbadge" hidden></span></button>
+    <button class="tab" data-tab="gear"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M14.5 4l5.5 0 0 5.5-9 9-5.5-5.5z"/><path d="M4 20l4-4"/></svg>Gear<span class="badge okb" id="gbadge" aria-label="upgrades in your bag" hidden></span></button>
+    <span class="tab locked" aria-label="Locked, coming later"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>Soon</span>
+    <span class="tab locked" aria-label="Locked, coming later"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>Soon</span>
   </nav>
  </div>
 </div>
 <div class="toasts" id="toasts"></div>
 <div class="toasts top" id="ltoasts"></div>
-<div class="modal" id="modal"><div class="mwrap"><div class="card" id="mcard"></div><i class="stud s1"></i><i class="stud s2"></i><i class="stud s3"></i><i class="stud s4"></i></div></div>
-<div class="modal" id="settings"><div class="card scard" role="dialog" aria-label="Settings">
-  <div class="shead"><h2>Settings</h2><button class="xbtn" data-a="closeSettings" aria-label="Close">✕</button></div>
+<div class="modal" id="modal"><div class="mwrap"><div class="card" id="mcard"></div></div></div>
+<div class="modal" id="settings"><div class="mwrap"><div class="card scard" role="dialog" aria-label="Settings">
+  <div class="shead"><h2>Settings</h2><button class="xbtn" data-a="closeSettings" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="slist">
-    <button class="srow" data-a="help"><span class="sic"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 5.5c3-1.3 6-1.3 9 .5v15c-3-1.8-6-1.8-9-.5z" fill="#6fb6ff"/><path d="M21 5.5c-3-1.3-6-1.3-9 .5v15c3-1.8 6-1.8 9-.5z" fill="#6fb6ff"/></svg></span><span class="sn">How to play</span><span class="chev">›</span></button>
-    <button class="srow" data-a="notes"><span class="sic"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 1.8l2.4 6 6.4.4-4.9 4.1 1.6 6.3L12 15.1l-5.5 3.5 1.6-6.3-4.9-4.1 6.4-.4z" fill="#ffd34a"/><circle cx="19.5" cy="19.5" r="2" fill="#ffd34a"/><circle cx="4.5" cy="20.5" r="1.4" fill="#ffd34a"/></svg></span><span class="sn">What's new</span><i class="dot gold" id="ndot2" hidden></i><span class="chev">›</span></button>
-    <button class="srow" data-a="sound" role="switch" aria-checked="true" id="soundsw"><span class="sic"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 8.5h4.5L13 4v16l-5.5-4.5H3z" fill="#cfd6e6"/><path d="M16 9a4 4 0 0 1 0 6" fill="none" stroke-width="4.4"/><path d="M16 9a4 4 0 0 1 0 6" fill="none" stroke="#cfd6e6" stroke-width="2"/></svg></span><span class="sn">Sound</span><span class="sw" aria-hidden="true"><i></i></span></button>
-    <label class="srow vol" id="volrow"><span class="sic"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 8.5h4.5L13 4v16l-5.5-4.5H3z" fill="#cfd6e6"/><path d="M16 9a4 4 0 0 1 0 6" fill="none" stroke-width="4.4"/><path d="M16 9a4 4 0 0 1 0 6" fill="none" stroke="#cfd6e6" stroke-width="2"/><path d="M18.8 6a8 8 0 0 1 0 12" fill="none" stroke-width="4.4"/><path d="M18.8 6a8 8 0 0 1 0 12" fill="none" stroke="#cfd6e6" stroke-width="2"/></svg></span><span class="sn">Volume</span>
+    <button class="srow" data-a="help"><span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 6.5C9.5 5 6.5 4.5 3 5v13c3.5-.5 6.5 0 9 1.5 2.5-1.5 5.5-2 9-1.5V5c-3.5-.5-6.5 0-9 1.5zM12 6.5v13"/></svg></span><span class="sn">How to play</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></button>
+    <button class="srow" data-a="notes"><span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8zM19 17v4M17 19h4"/></svg></span><span class="sn">What's new</span><i class="dot gold" id="ndot2" hidden></i><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></button>
+    <button class="srow" data-a="sound" role="switch" aria-checked="true" id="soundsw"><span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 9.5v5h4l5 4.5V5L8 9.5zM17 9.5a4 4 0 0 1 0 5"/></svg></span><span class="sn">Sound</span><span class="sw" aria-hidden="true"><i></i></span></button>
+    <label class="srow vol" id="volrow"><span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 9.5v5h4l5 4.5V5L8 9.5zM17 9.5a4 4 0 0 1 0 5M19.5 7a8 8 0 0 1 0 10"/></svg></span><span class="sn">Volume</span>
       <input type="range" id="volume" min="0" max="100" step="5" aria-label="Volume"><span class="sval" id="volv">60%</span></label>
-    <label class="srow"><span class="sic"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5.5 7.5h13l-1.2 14H6.7z" fill="#ffb05a"/><rect x="3.5" y="4.5" width="17" height="3.5" rx="1.2" fill="#ffb05a"/><path d="M9.5 4.5V2.8h5v1.7M10 11v7M14 11v7" fill="none"/></svg></span><span class="sn">Auto-salvage</span><span class="sval" id="autosalvv">Off</span><span class="chev">›</span>
+    <label class="srow"><span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5l1 14h10l1-14M10 11v5.5M14 11v5.5"/></svg></span><span class="sn">Auto-salvage</span><span class="sval" id="autosalvv">Off</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
       <select id="autosalv" data-set="autoSalv" aria-label="Auto-salvage new drops"><option value="0">Off</option><option value="1">Commons</option><option value="2">Up to Uncommon</option><option value="3">Up to Rare</option></select></label>
   </div>
   <div class="savecard">
     <div class="saverow"><div class="sinfo"><div><b id="sync">Connecting save…</b> <span class="flag warn" id="devonly" hidden>⚠ Device only</span></div><div class="small" id="syncago"></div></div><button class="btn gold" data-a="save">Save now</button></div>
     <div class="saverow"><span class="small">Back up your save</span><span class="btns"><button class="btn" data-a="codeCopy">Copy code</button><button class="btn" data-a="codeLoad">Load code</button></span></div>
   </div>
-  <div class="sfoot"><span class="small" id="version">Prototype v0.4.96 · Warrior only</span><button class="btn danger" data-a="wipe">Reset save</button></div>
-</div></div>
+  <div class="sfoot"><span class="small" id="version">Prototype v0.4.97 · Warrior only</span><button class="btn danger" data-a="wipe">Reset save</button></div>
+</div></div></div>
 
 <script src="js/config.js"></script>
 <script src="js/audio.js"></script>

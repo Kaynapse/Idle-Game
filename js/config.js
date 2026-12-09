@@ -6,12 +6,12 @@
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
 const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6, HERO_TXT_Y=27;// HERO_TXT_Y: how far above the hero his own numbers start (over his head)
-// Damage-number colours (Lilita One, dark stroke): hit, crit, damage taken, heal, block/immune.
-const FX_COL={hit:'#ffffff',crit:'#ffd34a',taken:'#ff4b5c',heal:'#22d36a',guard:'#7af2ff'};
+// Damage-number colours (Rajdhani, dark stroke): hit, crit, damage taken, heal, block/immune.
+const FX_COL={hit:'#ffffff',crit:'#ffd257',taken:'#ff4d5e',heal:'#5be37a',guard:'#6fe6ff'};
 // Loot orbs (visual only). A drop's orb flies from the kill spot to the hero in fly s (eased, arcing arc units up); a kept Rare/Epic orb first
 // glows at the kill spot for hold s. Epic also flashes the arena (flash s, flashA opacity). At most max in flight;
 // extras skip to the burst. A boss's second drop starts stagger s later, offset units to the side. Salvaged drops fly as a salvC orb and end as gold text.
-const LOOT_FX={max:8,fly:0.45,hold:0.5,flash:0.15,flashA:0.25,arc:18,orbR:3.5,stagger:0.12,offset:10,burstR:16,salvC:'#8a8f99',goldC:'#ffb51f'};
+const LOOT_FX={max:8,fly:0.45,hold:0.5,flash:0.15,flashA:0.25,arc:18,orbR:3.5,stagger:0.12,offset:10,burstR:16,salvC:'#8a8f99',goldC:'#ffd257'};
 const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20;
 // Bag: starts at base slots; buy one grid row (+row slots) at a time, up to maxRows. Next row costs c0 * g^(rows bought).
 const BAG={base:30,row:5,maxRows:10,c0:2000,g:4};
@@ -21,7 +21,7 @@ const BOSS_TIME_S=60;// a boss not beaten within this many seconds of game time 
 const DROP_CHANCE=0.03, PACK_EVERY=3.5, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
 // Two-handed weapons have no Shield tree, so their path gets twice the milestones (6 picks, like weapon + shield).
 const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;
-// c = rarity colour (tile frame and glow, icon, loot orb, reward-frame ring); t = lighter readable version for item names
+// c = rarity colour (tile edge and tint, icon, loot orb, reward edge); t = lighter readable version for item names
 const RAR=[{n:'Common',c:'#a8a196',t:'#cfc9bf',m:1,w:70},{n:'Uncommon',c:'#4fb86c',t:'#8fdca2',m:1.3,w:22},{n:'Rare',c:'#3d8fe0',t:'#8fc0f2',m:1.7,w:7},{n:'Epic',c:'#9a63ea',t:'#c7a6f7',m:2.3,w:1}];
 const WEP={greatsword:{n:'Greatsword',aps:1.2,mult:1.25,range:30,twoHand:true},blunt:{n:'Hammer',aps:0.8,mult:1.4,range:26}};
 const TWO_HAND_HP=0.6;// two-handed weapons carry 60% of a same-level shield's HP to make up for the empty slot
@@ -97,13 +97,13 @@ const ENEMY_PALETTE_ACTS=[[1,'normal'],[5,'glow'],[8,'void']];
 const SWING_S=0.18;
 // Sprite movement (visual only): bob = [min,max] ms per cycle, fade = death fade (s), hitGap = least time between two flinches (s),
 // frameMin = shortest attack frame (ms), turn = how far sideways (units) the other side must be before a sprite turns around
-const SPRITE_FX={bob:[600,900],fade:0.15,hitGap:0.5,frameMin:40,turn:3,aura:'#9a5bff',bleed:'#ff4b5c'};
+const SPRITE_FX={bob:[600,900],fade:0.15,hitGap:0.5,frameMin:40,turn:3,aura:'#9a5bff',bleed:'#ff4d5e'};
 // Arenas: odd chapters Earth, even chapters Mars; from chapter 3 each has a small colour shift (hue, degrees, in a repeating cycle).
 // Chapters in the void act are night (night = saturation and lightness multipliers). horizon = where the sky ends, in arena units.
 const ARENA={horizon:38,hue:[8,-8,-14,5],night:[0.75,0.5],
  earth:{sky:['#2a2546','#5b4a6e','#a3656b','#d89a6e'],city:'#1f1b33',light:'#e8c170',moon:['#d9d4c7','#b5afa0'],
   ground:['#2f4a35','#3e6143','#557d4f','#7aa05e'],path:['#6b5038','#85664a','#a3825e'],pod:['#3a3f4f','#5a6275','#8a93a6'],glow:'#5fd3c9'},
- mars:{sky:['#3b2433','#6b3a35','#9a5a3e'],moon:'#8a7a6e',ground:['#55301f','#6e3f2a','#8c5535','#a86d44'],rock:['#2e2a33','#4a4350','#6a6070']}};
+ mars:{sky:['#3b2433','#6b3a35','#9a5a3e'],moon:'#8a7a6e',ground:['#3e2c27','#52382d','#664534','#7d5740'],rock:['#29262e','#433c48','#5f5665']}};
 const EMPTY_WAVE_S=0.8, WAVE_LOW_N=2;// with WAVE_LOW_N or fewer enemies left, the next wave comes after EMPTY_WAVE_S × the last pattern's wait
 // Chapter boss, relative to a normal enemy of the stage. atk = seconds between hits, spd px/s, r size, gold/xp loot multipliers,
 // adds = most other enemies on screen during a boss fight.
@@ -150,6 +150,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.97',["New holo look: sci-fi panels, condensed fonts, cleaner icons","Mars ground is darker, so its enemies stand out","Gameplay is unchanged"]],
  ['0.4.96',["Pixel art: Leo the lion is your hero, with his greatsword or hammer and shield","Ten aliens replace the circles; their colours change in chapters 5 and 8","Fight on Earth and Mars, in turn each chapter","Bosses have names: The Overseer and the Olympus Wyrm","Pixel icons for your gear","Gameplay is unchanged"]],
  ['0.4.95',["New look: the game now takes place in space, with a starry background, glass panels, new fonts and chunky filled icons","Rare and Epic finds, and the While you were away summary, get a carved gold frame","Brighter rarity colours and damage numbers","Gameplay is unchanged"]],
  ['0.4.94',["Later chapters are gentler: enemies and bosses gain less HP and damage from one chapter to the next","The chapter 7 boss can now be beaten after normal play instead of many retries"]],

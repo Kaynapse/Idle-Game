@@ -4,6 +4,15 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.97 (2026-12-09)
+
+- **Build:** Holo UI (Reskin 1b): dark see-through panels with thin cyan edges and two cut corners replace the chunky glass; HP, XP, stage and boss bars are square; the stage bar is 10 segments. Rajdhani for titles, values and buttons, Barlow Condensed for text, labels and live numbers. Body text is 14px and nothing is under 12px.
+- **Build:** Reward moments (Rare and Epic item cards, the offline summary, found toasts) get a glowing edge in the rarity colour and one scan sweep on opening, instead of the carved gold frame.
+- **Build:** Thin line icons for tabs, settings, arrows, close and locks. Item and mutation icons are unchanged.
+- **Design:** Glow only on affordable gold buttons, reward edges and boss UI. Item tiles have a 2px rarity edge and a faint rarity tint. Upgrade badges use dark text on green; salvage and reset buttons are a deeper red with white text. Damage numbers are larger and use the new colours.
+- **Fix:** The Mars ground and rocks are darker, so the Dune Skitter and Crag Crab stand out.
+- **Code:** One selector list in style.css gives every panel its edge and fill; only those background layers are cut, so badges, focus rings and glows are not. New tests for the holo rules and Mars contrast.
+
 ## v0.4.96 (2026-12-09)
 
 - **Build:** Pixel-art sprites (Reskin 2): Leo with his greatsword or hammer and shield (idle, walk, attack, flinch), eight aliens by role and odd/even chapter, and two bosses, in three palettes (normal, glow from chapter 5, void from chapter 8). Enemies bob, lean, squash and flash when hit, turn towards the hero and fade out when they die. A sprite that fails to load falls back to a circle.

@@ -5,14 +5,14 @@
 const $=id=>document.getElementById(id);
 function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));const u=['K','M','B','T','Qa','Qi'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return n.toFixed(n<10?2:n<100?1:0)+u[i];}
 const bagLabel=()=>`+${BAG.row} slots · ${fmt(bagCost()).replace(/(\.\d*?)0+(?=[A-Z])/,'$1').replace(/\.(?=[A-Z])/,'')} g`;// 8.00K -> 8K
-function toast(t,top,name,nc){if(R.quiet)return;const box=$(top?'ltoasts':'toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast'+(top?' reward':'');if(top&&nc)d.style.setProperty('--rr',nc);
+function toast(t,top,name,nc){if(R.quiet)return;const box=$(top?'ltoasts':'toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast'+(top?' prize':'');if(top&&nc)d.style.setProperty('--rr',nc);
  if(name){const b=document.createElement('b');b.textContent=name;b.style.color=nc;d.append(b,t);}else d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);if(top)placeTopToasts();}
 // Item-found toasts sit at the top of the arena: under the boss banner when one shows, or under the combat strip (HP) when the menu sheet covers the arena
 function placeTopToasts(){const box=$('ltoasts');if(!box.firstChild)return;const sheet=panelOpen&&!WIDE_MQ.matches,ref=$(sheet?'cstrip':'frame').getBoundingClientRect();
  const top=sheet?ref.bottom:$('bossui').hidden?ref.top:$('bossui').getBoundingClientRect().bottom;
  box.style.top=top+6+'px';box.style.left=ref.left+8+'px';box.style.width=ref.width-16+'px';}
-// cls 'reward' gives the carved frame (reward moments only); rr = its inner ring colour (rarity), accent by default
-function showModal(html,cls='',rr=''){const c=$('mcard');c.className='card '+cls;c.style.cssText=rr?'--rr:'+rr:'';c.innerHTML=html;R.card=null;$('modal').classList.add('show');}
+// prize = the edge and glow colour of a reward moment (a rarity colour, or gold); plain cyan edge without it
+function showModal(html,cls='',prize=''){const c=$('mcard'),w=c.parentNode;c.className='card '+cls;w.className='mwrap'+(prize?' prize':'');w.style.cssText=prize?'--rr:'+prize:'';c.innerHTML=html;R.card=null;$('modal').classList.add('show');}
 let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
 // Phones: a tab opens its menu as a sheet over the arena (the fight keeps running underneath, a slim combat strip
 // stays on top); the same tab, ✕, a tap on the strip or a swipe down closes it. Wide screens: the menu is the right-hand panel.
@@ -45,7 +45,11 @@ const isUpgrade=it=>upgrades().has(it.id);
 function baseEquip(){const k=S.equip.weapon.kind;return{weapon:{kind:k,ilvl:0,rar:0,val:10,...(WEP[k].twoHand?{hp:30*TWO_HAND_HP}:{}),aff:{}},
  shield:{kind:'shield',ilvl:0,rar:0,val:30,block:0.10,aff:{}}};}
 function gearAff(){const A={};for(const it of twoHanded()?[S.equip.weapon]:[S.equip.weapon,S.equip.shield])for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];return A;}
-// Filled chunky icons: shapes in currentColor (the rarity colour on tiles) with a dark outline from the outer <svg>.
+// Chrome icons: thin lines in the colour of the text (index.html draws its own in the same style)
+const SVG_LINE='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"';
+const UI_ICON={x:'<path d="M6 6l12 12M18 6L6 18"/>',right:'<path d="M9 5l7 7-7 7"/>',left:'<path d="M15 5l-7 7 7 7"/>',sort:'<path d="M8 4v15M4.5 15.5L8 19l3.5-3.5M16 20V5M12.5 8.5L16 5l3.5 3.5"/>'};
+const lineIcon=(inner,s=18)=>`<svg width="${s}" height="${s}" ${SVG_LINE}>${inner}</svg>`,uiIcon=k=>lineIcon(UI_ICON[k]);
+// Content icons (items, mutations): filled shapes in currentColor with a dark outline from the outer <svg>.
 const SVG_OUT='viewBox="0 0 24 24" fill="none" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"';
 const ICON={greatsword:'<path d="M14.5 3H21v6.5L9.5 21 3 14.5z" fill="currentColor"/><path d="M8 13l3 3"/>',
  blunt:'<path d="M12.5 10L4 20.5" stroke-width="5.4"/><path d="M12.5 10L4 20.5" stroke="currentColor" stroke-width="2.6"/><rect x="9" y="2.5" width="12.5" height="8" rx="1.8" fill="currentColor"/>',
@@ -53,10 +57,10 @@ const ICON={greatsword:'<path d="M14.5 3H21v6.5L9.5 21 3 14.5z" fill="currentCol
 // Item icons are pixel art (32×32, shown at whole multiples); a kind without one, or one that failed to load, keeps the drawn icon.
 const svgIcon=(k,s=30)=>`<svg width="${s}" height="${s}" ${SVG_OUT}>${ICON[k]}</svg>`;
 const icon=(k,s=32)=>{const f=iconFile(k);return f?`<img class="pxi" src="${SPRITE_DIR+f}" width="${s}" height="${s}" alt="" draggable="false">`:svgIcon(k,s);};
-// Padlock: filled body; the shackle is drawn in the icon colour so locked (closed) and unlocked (open) stay readable at 12px
-const lockSvg=(on,s=12)=>`<svg width="${s}" height="${s}" ${SVG_OUT}><path d="${on?'M8 11V8a4 4 0 0 1 8 0v3':'M8 11V7a4 4 0 0 1 8 0'}" stroke="currentColor" stroke-width="2.8"/><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="currentColor"/></svg>`;
+// Padlock: closed = locked, open shackle = unlocked
+const lockSvg=(on,s=14)=>lineIcon(`<rect x="6" y="11" width="12" height="9"/><path d="${on?'M8.5 11V8a3.5 3.5 0 0 1 7 0v3':'M8.5 11V6.5a3.5 3.5 0 0 1 7 0'}"/>`,s);
 const handText=it=>it.kind==='shield'?'Shield':WEP[it.kind].twoHand?'Two-handed':'One-handed';
-// One item tile: rarity frame and glow, icon, item level, ▲ upgrade, padlock; a gold NEW pill while new (card not opened yet),
+// One item tile: rarity edge and tint, icon, item level, ▲ upgrade, padlock; a gold NEW pill while new (card not opened yet),
 // an accent E on equipped items.
 function tile(it,salv){const up=!isEquipped(it)&&isUpgrade(it),sel=salv&&R.salv.has(it.id),off=salv&&it.locked;
  const lab=`${itemName(it)}, iLvl ${it.ilvl}${up?', upgrade':''}${it.locked?', locked':''}${it.fresh?', new':''}${sel?', selected':''}`;
@@ -75,14 +79,14 @@ function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(
  return `<div class="ihead"><div class="tile big" style="--rc:${c}">${icon(it.kind,64)}</div>
   <div class="iname"><h2 style="color:${RAR[it.rar].t}">${itemName(it)}</h2><span class="small">${handText(it)} · iLvl ${it.ilvl}</span>
   ${up?'<span class="upb">▲ Upgrade</span>':''}${eq?'<span class="eqb">Equipped</span>':''}</div>
-  <button class="xbtn cardx" data-a="closeModal" aria-label="Close">✕</button></div>
+  <button class="xbtn cardx" data-a="closeModal" aria-label="Close">${uiIcon('x')}</button></div>
   <div class="istats">${base}</div>${aff?`<div class="iaff">${aff}</div>`:''}${cmp}${note}
   <div class="iacts">${eq?'':`<button class="btn gold" data-a="equip" data-id="${it.id}">Equip</button>`}
-  <button class="btn lockb" data-a="lock" data-id="${it.id}" aria-pressed="${!!it.locked}" aria-label="${it.locked?'Unlock item':'Lock item'}">${lockSvg(it.locked,20)}</button>
+  <button class="btn lockb" data-a="lock" data-id="${it.id}" aria-pressed="${!!it.locked}" aria-label="${it.locked?'Unlock item':'Lock item'}">${lockSvg(it.locked,18)}</button>
   ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage ${fmt(salvageVal(it))} g</button>`}</div>`;}
 function closeCard(){if(R.card){R.card=null;$('modal').classList.remove('show');}}
 function openCard(id){const it=findItem(id);if(!it)return;if(it.fresh){delete it.fresh;saveGame();dirty();}
- showModal(cardHtml(it),'icard'+(it.rar>=2?' reward':''),RAR[it.rar].c);R.card=id;}// Rare and Epic: the carved reward frame
+ showModal(cardHtml(it),'icard',it.rar>=2?RAR[it.rar].c:'');R.card=id;}// Rare and Epic are reward moments
 // What's new: patch notes, newest first; opening them clears the gold dot on ⚙.
 const notesUnread=()=>S.seenNotes!==PATCH_NOTES[0][0];
 function showNotes(){S.seenNotes=PATCH_NOTES[0][0];saveGame();
@@ -147,7 +151,7 @@ function masteryHtml(p){const m=S.mastery[p],on=p==='shield'?!twoHanded():S.equi
  if(sel){const mu=MUT[p][sel.ms].find(x=>x[0]===sel.id),st=mutState(p,sel.ms,sel.id);
   card=`<div class="mct">${mutIcon(mu)}<b>${mu[1]}</b><span class="small">Mastery ${sel.ms} · ${{avail:'pick 1 of 2',chosen:'chosen',lost:'not chosen',locked:'locked'}[st]}</span></div>
    <div class="mcd">${mu[2]}</div>`;
-  card=`<div class="mcard ${st}">${card}${st==='avail'||Object.keys(S.picks[p]).length?`<div class="mcb">${st==='avail'?`<button class="btn gold" data-a="pick" data-p="${p}" data-ms="${sel.ms}" data-id="${sel.id}">Choose ${mu[1]}</button>`:''}${Object.keys(S.picks[p]).length?`<button class="btn" data-a="resetPicks" data-p="${p}">Reset picks (free)</button>`:''}</div>`:''}</div>`;}
+  card=`<div class="mcard ${st}">${card}${st==='avail'||Object.keys(S.picks[p]).length?`<div class="mcb">${st==='avail'?`<button class="btn gold" data-a="pick" data-p="${p}" data-ms="${sel.ms}" data-id="${sel.id}">Choose ${mu[1]}</button>`:''}${Object.keys(S.picks[p]).length?`<button class="btn" data-a="resetPicks" data-p="${p}">Reset picks</button>`:''}</div>`:''}</div>`;}
  else card=`<div class="mcard">${card}</div>`;
  return `<div class="mhead"><b class="mlv">${m.lvl}</b><div class="mprog"><div class="bar"><i data-mbar="${p}"></i></div>
    <div class="mmeta"><span>${PATHS[p].src} · ${on?'active':'inactive'}</span><span>${next?'Next at '+next:'All unlocked'}</span></div></div></div>
@@ -174,7 +178,7 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
     <div class="gadds"><span class="small">Gear adds</span><span><b>${sgn(st.dmg-b.dmg,fmt)}</b> dmg · <b>${sgn(st.hp-b.hp,fmt)}</b> HP</span>
     <span class="aff">${Object.keys(A).length?Object.entries(A).map(([k,v])=>affText(k,v)).join(' · '):'<span class="small">No extra stats</span>'}</span></div></div>
    <div class="chips">${[['all',`All ${S.inv.length}`],['greatsword','Swords'],['blunt','Hammers'],['shield','Shields']].map(([k,t])=>chip(F===k,'filter',k,t)).join('')}
-    <label class="chip sort"><span>⇅</span><select data-set="bagSort" aria-label="Sort: ${SORTS.find(x=>x[0]===SO)[1]}">${SORTS.map(([k,n])=>`<option value="${k}"${SO===k?' selected':''}>${n}</option>`).join('')}</select></label></div>
+    <label class="chip sort"><span>${uiIcon('sort')}</span><select data-set="bagSort" aria-label="Sort: ${SORTS.find(x=>x[0]===SO)[1]}">${SORTS.map(([k,n])=>`<option value="${k}"${SO===k?' selected':''}>${n}</option>`).join('')}</select></label></div>
    <div class="scroll">${grid}</div>
    <div class="bagbar"><span class="small"><span class="${S.inv.length>=invCap()?'full':''}">Bag ${S.inv.length}/${invCap()}</span>${S.bagRows>=BAG.maxRows?' · max':''} · ${ups} upgrade${ups===1?'':'s'}</span>${S.bagRows<BAG.maxRows?`<button class="btn buy" data-a="buyBag" data-cost="${bagCost()}" data-label="${bagLabel()}">${bagLabel()}</button>`:''}<button class="btn" data-a="salvMode">Salvage</button></div>`;}}
  if(tab==='gear')$('sheettitle').textContent=R.salv?'Salvage':'Gear';
