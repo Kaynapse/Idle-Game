@@ -99,8 +99,9 @@ const SWING_S=0.18;
 // frameMin = shortest attack frame (ms), turn = how far sideways (units) the other side must be before a sprite turns around
 const SPRITE_FX={bob:[600,900],fade:0.15,hitGap:0.5,frameMin:40,turn:3,aura:'#9a5bff',bleed:'#ff4d5e'};
 // Arenas: odd chapters Earth, even chapters Mars; from chapter 3 each has a small colour shift (hue, degrees, in a repeating cycle).
-// Chapters in the void act are night (night = saturation and lightness multipliers). horizon = where the sky ends, in arena units.
-const ARENA={horizon:38,hue:[8,-8,-14,5],night:[0.75,0.5],
+// Chapters in the void act are night (night = saturation and lightness multipliers). horizon = where the sky ends, in arena units;
+// gap = ground kept free below it, so that sprites don't stick up into the sky.
+const ARENA={horizon:38,gap:20,hue:[8,-8,-14,5],night:[0.75,0.5],
  earth:{sky:['#2a2546','#5b4a6e','#a3656b','#d89a6e'],city:'#1f1b33',light:'#e8c170',moon:['#d9d4c7','#b5afa0'],
   ground:['#2f4a35','#3e6143','#557d4f','#7aa05e'],path:['#6b5038','#85664a','#a3825e'],pod:['#3a3f4f','#5a6275','#8a93a6'],glow:'#5fd3c9'},
  mars:{sky:['#3b2433','#6b3a35','#9a5a3e'],moon:'#8a7a6e',ground:['#3e2c27','#52382d','#664534','#7d5740'],rock:['#29262e','#433c48','#5f5665']}};
@@ -150,6 +151,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.98',["Enemies appear and walk on the ground, not on the skyline"]],
  ['0.4.97',["New holo look: sci-fi panels, condensed fonts, cleaner icons","Mars ground is darker, so its enemies stand out","Gameplay is unchanged"]],
  ['0.4.96',["Pixel art: Leo the lion is your hero, with his greatsword or hammer and shield","Ten aliens replace the circles; their colours change in chapters 5 and 8","Fight on Earth and Mars, in turn each chapter","Bosses have names: The Overseer and the Olympus Wyrm","Pixel icons for your gear","Gameplay is unchanged"]],
  ['0.4.95',["New look: the game now takes place in space, with a starry background, glass panels, new fonts and chunky filled icons","Rare and Epic finds, and the While you were away summary, get a carved gold frame","Brighter rarity colours and damage numbers","Gameplay is unchanged"]],

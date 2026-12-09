@@ -4,6 +4,10 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.98 (2026-12-09)
+
+- **Fix:** Enemies, bosses and Leo stay on the ground: nothing appears, walks or gets knocked above the horizon anymore. The fight area is 15% shorter, and Leo starts each stage in the middle of it. Pacing is unchanged (boss bot, 16 × 3h before and after).
+
 ## v0.4.97 (2026-12-09)
 
 - **Build:** Holo UI (Reskin 1b): dark see-through panels with thin cyan edges and two cut corners replace the chunky glass; HP, XP, stage and boss bars are square; the stage bar is 10 segments. Rajdhani for titles, values and buttons, Barlow Condensed for text, labels and live numbers. Body text is 14px and nothing is under 12px.

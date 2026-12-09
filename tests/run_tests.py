@@ -337,7 +337,7 @@ async def test_spawn_patterns(browser):
           &&new Set(sp.map(s=>s.role)).size===1&&['grunt','rusher'].includes(sp[0].role);
         let inside=true;for(const [x,y] of [[15,15],[ARENA_W-15,20],[ARENA_W/2,ARENA_H-15],[12,200]]){R.hero.x=x;R.hero.y=y;
           for(const key of ['ring','burst','pincer','pack'])for(const s of rollWave(key)){const r=ENEMY_ROLES[s.role].r;
-            if(s.x<r||s.y<r||s.x>ARENA_W-r||s.y>ARENA_H-r)if(key==='ring'||key==='burst')inside=false;}}
+            if(s.x<r||s.y<GROUND_TOP+r||s.x>ARENA_W-r||s.y>ARENA_H-r)if(key==='ring'||key==='burst')inside=false;}}
         return {even,inside};}''')
     check('patterns: ring spawns evenly around the hero, ring/burst always inside the arena',
           ring['even'] and ring['inside'] and not errors, errors or ring)
@@ -365,6 +365,28 @@ async def test_spawn_patterns(browser):
         for(const k in W)SPAWN_PATTERNS[k].w=W[k];return out;}''')
     ok = all(w['marked'] and 0.5 <= w['t'] <= 0.7 and w['n'] > 0 for w in warn.values())
     check('patterns: ring/burst show markers first, enemies appear ~0.6s later', ok and not errors, errors or warn)
+    await page.context.close()
+
+
+async def test_ground(browser):
+    # Nothing stands on the skyline: enemies, bosses and the hero stay below the horizon, also after a knockback
+    page, errors = await open_game(browser)
+    r = await page.evaluate('''()=>{const H=GROUND_TOP;let top=1e9,n=0,upper=0;const look=()=>{for(const e of [...R.enemies,{...R.hero,r:HERO_R}]){n++;top=Math.min(top,e.y-e.r-H);if(e.y<H+60)upper++;}};
+        S.autoPush=false;S.equip.weapon.val=1e-9;for(const i of [3,9,14,19,34,39,75]){setIdx(i);for(let k=0;k<1200;k++){R.hero.immune=1e9;R.bossT=1e9;
+            if(k%40===0){for(const e of R.enemies)e.vy=-400;R.hero.y=H;}if(k%200===0)R.enemies=R.enemies.filter(e=>e.boss);update(0.05);look();}}
+        setIdx(5);return {top,n,upper,mid:R.hero.y===(H+ARENA_H)/2};}''')
+    check('arena: enemies, bosses and the hero stay on the ground, never on the skyline; stages start in the middle of the ground',
+          r['top'] >= -1e-9 and r['n'] > 5000 and r['upper'] > 100 and r['mid'] and not errors, errors or r)
+    # At the top edge, whole sprites fit below the horizon on a normal phone (bosses tower above it, feet on the ground)
+    ctx = await browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
+    phone = await ctx.new_page()
+    await phone.goto(GAME)
+    await booted(phone)
+    heads = await phone.evaluate('''()=>{const V=VIEW,sky=ARENA.horizon*V.k+V.oy,out=[],look=(n,d,size,r)=>{const q=spriteRect(120,GROUND_TOP+r*2,size[0],size[1],d.anchor[0],d.anchor[1],false);if(q.y<sky-1)out.push([n,Math.round(sky-q.y)]);};
+        for(const r in ENEMY_SPRITES)for(const s of ENEMY_SPRITES[r])look(s,SPRITES.enemies[s],SPRITES.enemies[s].size,ENEMY_ROLES[r].r);
+        for(const s in SPRITES.hero)look(s,SPRITES.hero[s],SPRITES.hero[s].cell,HERO_R);return out;}''')
+    check('arena: at the top edge of the ground, no enemy or hero sprite reaches into the skyline', not heads, heads)
+    await ctx.close()
     await page.context.close()
 
 
@@ -1865,7 +1887,7 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
          test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts,
-         test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas, test_mars_contrast)
+         test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas, test_mars_contrast, test_ground)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

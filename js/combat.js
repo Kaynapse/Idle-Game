@@ -2,14 +2,16 @@
 'use strict';
 
 // ================= RUNTIME (not saved) =================
-const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:ARENA_H/2,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0,moving:false,hitT:0,hitCd:0},
+// The fight happens on the ground only: from a little below the horizon to the bottom edge. The hero starts each stage in the middle of it.
+const GROUND_TOP=ARENA.horizon+ARENA.gap, GROUND_MID=(GROUND_TOP+ARENA_H)/2;
+const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:GROUND_MID,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0,moving:false,hitT:0,hitCd:0},
  enemies:[],dying:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
-function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=ARENA_H/2;
+function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=GROUND_MID;
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
 
-function edgePoint(side=Math.random()*4|0){const px=20+Math.random()*(ARENA_W-40),py=20+Math.random()*(ARENA_H-40),m=14;
- return [[px,m],[ARENA_W-m,py],[px,ARENA_H-m],[m,py]][side%4];}
+function edgePoint(side=Math.random()*4|0){const px=20+Math.random()*(ARENA_W-40),py=GROUND_TOP+20+Math.random()*(ARENA_H-GROUND_TOP-40),m=14;
+ return [[px,GROUND_TOP+m],[ARENA_W-m,py],[px,ARENA_H-m],[m,py]][side%4];}
 const rollN=([lo,hi])=>lo+Math.floor(Math.random()*(hi-lo+1));
 // Weighted pick among the table entries unlocked at this stage (optionally limited to some keys).
 function pickWeighted(T,keys=Object.keys(T)){const i=stageIdx(),open=keys.filter(k=>T[k].from<=i);
@@ -17,7 +19,7 @@ function pickWeighted(T,keys=Object.keys(T)){const i=stageIdx(),open=keys.filter
 // Enemy roles (ENEMY_ROLES in config): each pack is one role, picked by weight among the roles unlocked at this stage.
 const pickRole=keys=>pickWeighted(ENEMY_ROLES,keys);
 const roleOf=e=>ENEMY_ROLES[e.role]||ENEMY_ROLES.grunt;
-const clampX=(v,r)=>Math.max(r,Math.min(ARENA_W-r,v)),clampY=(v,r)=>Math.max(r,Math.min(ARENA_H-r,v));
+const clampX=(v,r)=>Math.max(r,Math.min(ARENA_W-r,v)),clampY=(v,r)=>Math.max(GROUND_TOP+r,Math.min(ARENA_H-r,v));
 // A pack: one role, from one edge point, so they reach the hero bunched up. Returns spawn spots [{x,y,role}].
 function rollPack(side){const role=pickRole(),ro=ENEMY_ROLES[role],[px,py]=edgePoint(side),spread=ro.pack[1]>4?50:36;
  return Array.from({length:rollN(ro.pack)},()=>({x:px+(Math.random()-0.5)*spread,y:py+(Math.random()-0.5)*spread,role}));}
@@ -28,7 +30,7 @@ function rollWave(key){const P=SPAWN_PATTERNS[key],h=R.hero;
  if(key==='ring'){const role=pickRole(P.roles),r=ENEMY_ROLES[role].r,n=rollN(P.count),a0=Math.random()*Math.PI*2;
   return Array.from({length:n},(_,k)=>{const a=a0+k/n*Math.PI*2;return{x:clampX(h.x+Math.cos(a)*P.radius,r),y:clampY(h.y+Math.sin(a)*P.radius,r),role,a};});}
  if(key==='burst'){const sw=ENEMY_ROLES[P.role].from<=stageIdx(),role=sw?P.role:P.alt.role,n=rollN(sw?P.count:P.alt.count);
-  const cx=Math.random()<0.5?40:ARENA_W-40,cy=Math.random()<0.5?40:ARENA_H-40,r=ENEMY_ROLES[role].r;
+  const cx=Math.random()<0.5?40:ARENA_W-40,cy=Math.random()<0.5?GROUND_TOP+40:ARENA_H-40,r=ENEMY_ROLES[role].r;
   return Array.from({length:n},()=>({x:clampX(cx+(Math.random()-0.5)*56,r),y:clampY(cy+(Math.random()-0.5)*56,r),role}));}
  return rollPack();}
 function spawnWave(capLeft){let key=isBoss()?'pack':pickWeighted(SPAWN_PATTERNS),spots=rollWave(key);
