@@ -186,16 +186,16 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
  isDirty=false;}
 // Settings rows that show saved values (opened, or after a change)
 function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textContent=$('autosalv').selectedOptions[0].text;
- $('soundsw').setAttribute('aria-checked',String(!!S.sound));const v=Math.round(S.volume*100);$('volume').value=v;$('volv').textContent=v+'%';
+ $('soundsw').setAttribute('aria-checked',String(!!S.sound));$('fxsw').setAttribute('aria-checked',String(!!S.fx));const v=Math.round(S.volume*100);$('volume').value=v;$('volv').textContent=v+'%';
  $('volume').disabled=!S.sound;$('volrow').classList.toggle('off',!S.sound);saveAgo();}
 function updateHud(){const st=stats(),h=R.hero;placeTopToasts();if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar
- const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs;$('stwrap').hidden=bs;
+ const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs||!!R.intro;$('stwrap').hidden=bs;
  if(bs){const boss=R.enemies.find(e=>e.boss),hp=boss?Math.max(0,boss.hp):0,t=Math.ceil(R.bossT);
   $('sttxt').textContent=i>S.best?'First kill: full loot':`Full loot left: ${Math.max(0,BOSS_DAILY-bossUsed(i))}`;
   $('bossname').textContent=SPRITES.bosses[bossSlug(S.chapter)].name;
-  $('bossbar').style.width=(boss?hp/boss.max*100:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)}`:'';
+  $('bossbar').style.width=(boss?hp/boss.max*100:R.bossSpawned?0:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)}`:'';
   $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',R.bossT<10);}
  else{$('stbar').style.width=(R.kills/KILLS_PER_STAGE*100)+'%';$('sttxt').textContent=`${Math.floor(R.kills)}/${KILLS_PER_STAGE}`;}
  updateStrip(st,bs);$('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;

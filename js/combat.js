@@ -7,6 +7,7 @@ const GROUND_TOP=ARENA.horizon+ARENA.gap, GROUND_MID=(GROUND_TOP+ARENA_H)/2;
 const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:GROUND_MID,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0,moving:false,hitT:0,hitCd:0},
  enemies:[],dying:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
 function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=GROUND_MID;
+ R.hold=R.clear=R.death=false;if(R.intro)endIntro();// a stage end still waiting, or a boss's entrance, is dropped
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
 
@@ -62,15 +63,18 @@ function pickTarget(st){const a=R.enemies.filter(e=>!e.dead);if(!a.length)return
  return best;}
 
 // ================= COMBAT =================
-function fxText(x,y,t,c,big){const T=R.fx.filter(f=>f.k==='t');if(T.length>=FX_TEXT_MAX)R.fx.splice(R.fx.indexOf(T[0]),1);// oldest number goes first
- R.fx.push({k:'t',x,y,t,c,big,life:FX_TEXT_LIFE});}
-function fxRing(x,y,r,c){R.fx.push({k:'r',x,y,r,c,life:0.35});}
+const dmgTxt=n=>fmt(n<10?Math.round(n*10)/10:n);// one decimal under 10, and only when it isn't .0
+function fxText(x,y,t,c,big){const T=R.fx.filter(f=>f.k==='t'),N=GAME_FEEL.num,life=big?N.critLife:FX_TEXT_LIFE;
+ x+=(fxRnd()*2-1)*N.dx;for(let k=0;k<N.steps&&T.some(f=>Math.hypot(f.x-x,f.y-y)<N.near);k++)y-=N.up;// not on top of another number
+ if(T.length>=FX_TEXT_MAX)R.fx.splice(R.fx.indexOf(T[0]),1);// oldest number goes first
+ R.fx.push({k:'t',x,y,t,c,big,life,max:life,v:N.v});}
+function fxRing(x,y,r,c,wait=0){R.fx.push({k:'r',x,y,r,c,life:0.35+wait});}// wait = seconds until it shows
 // Loot orb for a drop at (x,y): kept items end in a rarity-coloured burst on the hero, salvaged ones in "+X g" (see LOOT_FX)
 const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
 function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
  const end=()=>{play(kept?'loot'+it.rar:'coin');kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-HERO_TXT_Y,`+${fmt(salvageVal(it))} g`,L.goldC);};
  if(REDUCED_MQ.matches){play(kept?'loot'+it.rar:'coin');fxRing(R.hero.x,R.hero.y,L.burstR,c);return;}// no flying or flash: just a ring on the hero
- if(kept&&it.rar===3)R.flash=L.flash;
+ if(kept&&it.rar===3){if(!calmFx())R.flash=L.flash;shake('epic');}
  if(R.loot.length>=L.max){end();return;}
  R.loot.push({x:x+n*L.offset,y,c,t:-n*L.stagger,hold:kept&&it.rar>=2?L.hold:0,end});}
 function hit(e,dmg,o={}){if(e.dead)return;
@@ -79,7 +83,7 @@ function hit(e,dmg,o={}){if(e.dead)return;
  if(e.stun>0&&act('blunt','punish'))dmg*=1.6;
  const real=Math.min(dmg,e.hp);e.hp-=dmg;e.flash=Math.max(e.flash||0,o.crit?HIT_FLASH.crit:HIT_FLASH.hit);e.flashCrit=!!(o.crit||e.flashCrit&&e.flash>HIT_FLASH.hit);
  if(o.src!=='shield')addMastery(S.equip.weapon.kind,real/enemyHp(stageIdx())*4);
- if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?FX_COL.crit:FX_COL.hit,o.crit);
+ if(!o.quiet){fxText(e.x,e.y-e.r,dmgTxt(dmg),o.crit?FX_COL.crit:FX_COL.hit,o.crit);feelHit(e,o.crit);}
  if(e.hp<=0)kill(e,o);}
 function aoe(x,y,rad,dmg,o){fxRing(x,y,rad,o.src==='shield'?'#6fb2ff':'#d8b25a');for(const e of R.enemies)if(!e.dead&&Math.hypot(e.x-x,e.y-y)<rad+e.r)hit(e,dmg,o);}
 function attack(t,st){const h=R.hero;h.swing=SWING_S;h.attacks++;const wk=S.equip.weapon.kind;
@@ -96,7 +100,7 @@ function attack(t,st){const h=R.hero;h.swing=SWING_S;h.attacks++;const wk=S.equi
   if(act('blunt','punish')&&h.hits%4===0)stunEnemy(t,0.5);}
  if(act('greatsword','cleave'))for(const e of R.enemies)if(e!==t&&!e.dead&&Math.hypot(e.x-tx,e.y-ty)<CLEAVE_R)hit(e,dmg*0.5,{});
  if(act('greatsword','whirl')&&h.attacks%10===0)aoe(h.x,h.y,90,st.dmg*1.5,{});}
-function kill(e,o){e.dead=true;R.dying.push({e,ch:S.chapter,t:SPRITE_FX.fade});play(e.boss?'bossDown':'kill');const i=stageIdx(),st=stats(),ro=roleOf(e);
+function kill(e,o){e.dead=true;R.dying.push({e,ch:S.chapter,t:SPRITE_FX.fade});feelKill(e);play(e.boss?'bossDown':'kill');const i=stageIdx(),st=stats(),ro=roleOf(e);
  S.gold+=goldFor(i)*(e.boss?BOSS.gold:ro.loot)*st.goldM;addXp(xpFor(i)*(e.boss?BOSS.xp:ro.loot)*st.xpM);
  if(e.boss){const first=i>S.best,used=bossUsed(i);
   if(first||used<BOSS_DAILY){if(!first)S.bossDay.c[i]=used+1;dropItem(i,true,e.x,e.y);if(Math.random()<0.5)dropItem(i,true,e.x,e.y,1);}
@@ -110,21 +114,21 @@ function kill(e,o){e.dead=true;R.dying.push({e,ch:S.chapter,t:SPRITE_FX.fade});p
  if(isBoss()){if(e.boss)R.clear=true;}else if((R.kills+=ro.prog)>=KILLS_PER_STAGE)R.clear=true;}
 function damageHero(e){const h=R.hero,st=stats();
  if(h.immune>0){fxText(h.x,h.y-HERO_TXT_Y,'Immune',FX_COL.guard);return;}
- if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-HERO_TXT_Y,'Block',FX_COL.guard);
+ if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-HERO_TXT_Y,'Block',FX_COL.guard);feelBlock();
   if(act('shield','bash'))stunEnemy(e,1);
   if(act('shield','thorns'))hit(e,st.dmg*0.5,{src:'shield'});
   if(act('shield','bulwark')&&++h.blocks%5===0)aoe(h.x,h.y,90,st.dmg*2,{src:'shield'});
   return;}
  let dmg=e.dmg;
  if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=3)dmg*=0.8;
- h.hp-=dmg;R.hurtT=0.45;if(h.hitCd<=0){h.hitT=HERO_HIT_S;h.hitCd=SPRITE_FX.hitGap;}play('hurt');fxText(h.x,h.y-HERO_TXT_Y,'-'+fmt(dmg),FX_COL.taken);
+ h.hp-=dmg;R.hurtT=0.45;feelHurt(e,dmg/st.hp);if(h.hitCd<=0){h.hitT=HERO_HIT_S;h.hitCd=SPRITE_FX.hitGap;}play('hurt');fxText(h.x,h.y-HERO_TXT_Y,'-'+dmgTxt(dmg),FX_COL.taken);
  if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-HERO_TXT_Y-10,'Second Wind',FX_COL.heal,true);}
  if(h.hp<=0)R.death=true;}
 
-function update(dt){const h=R.hero,st=stats();
+function update(dt){if(R.hold){R.hold=false;endStage();}const h=R.hero,st=stats();
  // A warned wave (ring/burst) appears when its markers run out; the next wave's timer only runs once it's on the field.
  if(R.pending){if((R.pending.t-=dt)<=0){R.pending.spots.forEach(placeSpot);R.pending=null;}}else R.spawnT-=dt;
- if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;R.bossT=BOSS_TIME_S;}
+ if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;R.bossT=BOSS_TIME_S;bossArrives(R.enemies[R.enemies.length-1]);}
  // Boss timer runs on game time; when it hits 0 with the boss alive the attempt fails like a death.
  else if(R.bossSpawned&&!R.clear&&R.enemies.some(e=>e.boss&&!e.dead)&&(R.bossT-=dt)<=0){R.bossT=0;R.timeUp=true;}
  if(R.enemies.length<=WAVE_LOW_N&&!R.pending&&R.spawnT>EMPTY_WAVE_S*R.waveWait)R.spawnT=EMPTY_WAVE_S*R.waveWait;// few left: next wave comes quickly, so waves overlap
@@ -134,8 +138,7 @@ function update(dt){const h=R.hero,st=stats();
  {const pct=Math.max(0,h.hp/st.hp);R.hpShow+=(pct-R.hpShow)*Math.min(1,dt*14);R.hurtT-=dt;
   if(pct>=R.hpTrail)R.hpTrail=R.hpShow;else if(R.hurtT<=0)R.hpTrail=Math.max(R.hpShow,R.hpTrail-dt*0.9);}
  if(h.immune>0)h.immune-=dt;
- // Looks only: flinch timers and enemies fading out after death (they outlive a stage reset, so a boss is seen dying)
- h.hitT-=dt;h.hitCd-=dt;for(const d of R.dying)d.t-=dt;R.dying=R.dying.filter(d=>d.t>0);
+ h.hitT-=dt;h.hitCd-=dt;// flinch timers (looks only)
  if(R.swCd>0)R.swCd-=dt;if(R.momT>0&&(R.momT-=dt)<=0)R.mom=0;
  if(act('shield','fortress')&&(h.fortT+=dt)>=20){h.fortT=0;h.immune=2;}
  // Commit to a target until it dies; switch early only if it drifted out of reach while another enemy is in reach.
@@ -161,8 +164,12 @@ function update(dt){const h=R.hero,st=stats();
   if(o>0){const k=o/d/2;p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k;}}
  for(const e of L){e.x=clampX(e.x,e.r);e.y=clampY(e.y,e.r);}
  R.enemies=L.filter(e=>!e.dead);
- for(const l of R.loot)if((l.t+=dt)>=l.hold+LOOT_FX.fly){l.end();l.done=true;}R.loot=R.loot.filter(l=>!l.done);R.flash=Math.max(0,R.flash-dt);
- for(const f of R.fx){f.life-=dt;if(f.k==='t')f.y-=28*dt;}R.fx=R.fx.filter(f=>f.life>0);
+ stepFx(dt);
+ // After a boss kill the stage ends once the freeze is over (see feelKill), so the kill is seen in its own arena; the clear counts right away.
+ if(R.hold){if(!R.death){S.best=Math.max(S.best,stageIdx());return;}R.hold=false;}
+ endStage();}
+// How the stage ends, if it does: checked after every tick.
+function endStage(){
  // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.
  if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;play('fall');R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx(),lbl=j=>`${chap(j)+1}-${j%STAGES_PER_CHAPTER+1}`;
   if(up)toast(`Time's up! The chapter ${S.chapter} boss survived.`);

@@ -7,7 +7,7 @@ Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m play
 Tests run side by side, each in its own browser context; output is printed in a fixed order.
 Exits with code 1 if any test fails. Takes about 15 seconds.
 """
-import asyncio, contextvars, json, os, re, sys, time, zlib
+import asyncio, collections, contextvars, json, os, re, sys, time, zlib
 sys.stdout.reconfigure(errors='backslashreplace')  # Windows consoles can't print every symbol
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -15,7 +15,7 @@ from playwright.async_api import async_playwright
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 NOW = int(time.time() * 1000)
-SAVE_V = 11  # current save format: migration tests expect old saves to end up here
+SAVE_V = 12  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
@@ -352,7 +352,7 @@ async def test_spawn_patterns(browser):
         return {worst,lim,used};}''')
     check('patterns: the arena cap is never exceeded', cap['worst'] <= cap['lim'] and len(cap['used']) == 4 and not errors,
           errors or cap)
-    boss = await page.evaluate('''()=>{S.autoPush=false;setIdx(29);S.equip.weapon.val=1e-9;const used=new Set();
+    boss = await page.evaluate('''()=>{S.autoPush=false;setIdx(29);R.lastWave=null;S.equip.weapon.val=1e-9;const used=new Set();
         for(let k=0;k<6000;k++){R.hero.immune=1e9;R.bossT=1e9;update(0.05);if(R.lastWave)used.add(R.lastWave);R.lastWave=null;
           for(const e of R.enemies)if(!e.boss)e.dead=true;R.enemies=R.enemies.filter(e=>!e.dead);}
         return {stage:S.stage,used:[...used]};}''')
@@ -1054,8 +1054,7 @@ async def test_loot_beams(browser):
     # Item-found toasts: under the stage bar, under the boss banner when it shows, under the combat strip when the sheet is open
     gap = """()=>{placeTopToasts();const t=document.getElementById('ltoasts').getBoundingClientRect().top,a=document.getElementById(ANCHOR).getBoundingClientRect();return Math.round(t-ANCHOR_EDGE);}"""
     g1 = await page.evaluate(gap.replace('ANCHOR_EDGE', 'a.top').replace('ANCHOR', "'frame'"))
-    await page.evaluate("document.getElementById('bossui').hidden=false")
-    g2 = await page.evaluate(gap.replace('ANCHOR_EDGE', 'a.bottom').replace('ANCHOR', "'bossui'"))
+    g2 = await page.evaluate(gap.replace('()=>{', "()=>{document.getElementById('bossui').hidden=false;").replace('ANCHOR_EDGE', 'a.bottom').replace('ANCHOR', "'bossui'"))
     await page.click('[data-tab=hero]')
     await page.wait_for_timeout(350)
     g3 = await page.evaluate(gap.replace('ANCHOR_EDGE', 'a.bottom').replace('ANCHOR', "'cstrip'"))
@@ -1377,8 +1376,8 @@ async def test_settings_and_help(browser):
     rows = await page.evaluate("[...document.querySelectorAll('#settings .slist .srow')].map(r=>r.querySelector('.sn').textContent+(r.querySelector('.sic svg')?'*':''))")
     sav = await page.evaluate("({s:document.getElementById('sync').textContent,a:document.getElementById('syncago').textContent,"
                               "dev:!document.getElementById('devonly').hidden,sw:document.getElementById('soundsw').getAttribute('aria-checked')})")
-    check('settings: icon rows How to play / What\'s new / Sound / Auto-salvage, then the save status card',
-          rows == ['How to play*', "What's new*", 'Sound*', 'Volume*', 'Auto-salvage*'] and sav['s'] == 'Saved on this device only'
+    check('settings: icon rows How to play / What\'s new / Sound / Volume / Screen effects / Auto-salvage, then the save status card',
+          rows == ['How to play*', "What's new*", 'Sound*', 'Volume*', 'Screen effects*', 'Auto-salvage*'] and sav['s'] == 'Saved on this device only'
           and sav['a'].startswith('Saved ') and sav['a'].endswith(('ago', 'just now')) and sav['dev'] and sav['sw'] == 'true', (rows, sav))
 
     await page.select_option('#autosalv', '1')
@@ -1603,7 +1602,7 @@ async def test_v10_migrates_to_v11(browser):
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate("({v:S.v,sound:S.sound,volume:S.volume,rows:S.bagRows,best:S.best})")
     check('v10 save migrates to v11: sound on at 60%, nothing else changed',
-          st == {'v': 11, 'sound': True, 'volume': 0.6, 'rows': 1, 'best': 15} and not errors, (st, errors))
+          st == {'v': SAVE_V, 'sound': True, 'volume': 0.6, 'rows': 1, 'best': 15} and not errors, (st, errors))
     await page.context.close()
 
 
@@ -1634,7 +1633,7 @@ async def test_reskin(browser):
     html = files['index.html']
     tokens = dict(re.findall(r'--([\w-]+):([^;}]+)', re.search(r':root\{(.*?)\}', css, flags=re.S).group(1)))
     check('holo: Rajdhani and Barlow Condensed are loaded and lead the font tokens; no Lilita One, Nunito, Cinzel or Inter left',
-          not old and 'family=Rajdhani' in html and 'family=Barlow+Condensed' in html
+          not old and css.count('@font-face') == 5 and 'googleapis' not in html
           and tokens['f-title'].startswith("'Rajdhani'") and tokens['f-body'].startswith("'Barlow Condensed'"), (old, tokens['f-title'], tokens['f-body']))
     flat = lambda v: re.sub(r'\s+', '', v)
     wrong = {k: tokens.get(k) for k, v in HOLO.items() if flat(tokens.get(k, '')) != flat(v)}
@@ -1647,7 +1646,7 @@ async def test_reskin(browser):
     glow = [x for x in re.findall(r'box-shadow:([^;}]+)', css) if re.match(r'(?!inset)\s*0 0 [1-9]', x)]
     check('holo: the carved gold frame and text outlines are gone, no text under 12px, no box-shadow glows', not gone and not small and not glow, (gone, small, glow))
     js = files[str(Path('js/render.js'))]
-    check('holo: damage numbers are Rajdhani 700 at 11px, big ones 15px', "c.font=`700 ${f.big?15:11}px 'Rajdhani'" in js)
+    check('holo: damage numbers are Rajdhani 700 at 11px, big ones 15px', "px=(f.big?15:11)*V.k,font=`700 ${px}px 'Rajdhani'" in js)
 
     page, errors = await open_game(browser)
     await page.click('[data-tab=gear]')
@@ -1688,11 +1687,11 @@ async def test_reskin(browser):
 
 
 async def test_layout_without_fonts(browser):
-    # If Google Fonts is slow or blocked, the fallback fonts must keep the one-screen layout intact
+    # If the font files don't load, the fallback fonts must keep the one-screen layout intact
     bad = {}
     for w, h in ((360, 640), (390, 844)):
         ctx = await browser.new_context(viewport={'width': w, 'height': h})
-        await ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'), lambda r: r.abort())
+        await ctx.route('**/*.woff2', lambda r: r.abort())
         page = await ctx.new_page()
         await page.goto(GAME)
         await booted(page)
@@ -1702,10 +1701,10 @@ async def test_layout_without_fonts(browser):
                 await page.wait_for_timeout(350)
             r = await page.evaluate("""(()=>{const s=document.scrollingElement;return {sh:s.scrollHeight<=innerHeight,sw:s.scrollWidth<=innerWidth,
               frame:document.getElementById('frame').getBoundingClientRect().height,font:document.fonts.check('700 15px Rajdhani')}})()""")
-            if not (r['sh'] and r['sw'] and r['frame'] >= 150):
+            if not (r['sh'] and r['sw'] and r['frame'] >= 150 and not r['font']):
                 bad[f'{w}x{h} {step}'] = r
         await ctx.close()
-    check('layout: one screen with no sideways scroll at 360x640 and 390x844 when Google Fonts is blocked', not bad, bad)
+    check('layout: one screen with no sideways scroll at 360x640 and 390x844 when the fonts don\'t load', not bad, bad)
 
 
 async def test_sprite_files(browser):
@@ -1805,8 +1804,8 @@ async def test_pixel_icons(browser):
     await page.context.close()
 
 
-def png_lightness(path):
-    """Average HSL lightness (0-100) of a PNG's opaque pixels, decoded with the standard library (8-bit RGB, RGBA or palette)."""
+def png_pixels(path):
+    """Colours of a PNG's opaque pixels, decoded with the standard library (8-bit RGB, RGBA or palette)."""
     data, pos, idat, plte, trns = path.read_bytes(), 8, b'', b'', b''
     while pos < len(data):
         n, kind = int.from_bytes(data[pos:pos + 4], 'big'), data[pos + 4:pos + 8]
@@ -1822,7 +1821,7 @@ def png_lightness(path):
         pos += 12 + n
     assert depth == 8 and ctype in (2, 3, 6), (path, depth, ctype)
     bpp = {2: 3, 3: 1, 6: 4}[ctype]
-    raw, prev, total, count = zlib.decompress(idat), bytearray(w * bpp), 0, 0
+    raw, prev, out = zlib.decompress(idat), bytearray(w * bpp), []
     for y in range(h):
         mode, row = raw[y * (w * bpp + 1)], bytearray(raw[y * (w * bpp + 1) + 1:(y + 1) * (w * bpp + 1)])
         for i in range(len(row)):
@@ -1837,8 +1836,14 @@ def png_lightness(path):
             else:
                 alpha = p[3] if ctype == 6 else 255
             if alpha == 255:
-                total, count = total + (max(p[:3]) + min(p[:3])) / 510 * 100, count + 1
-    return total / count
+                out.append(tuple(p[:3]))
+    return out
+
+
+def png_lightness(path):
+    """Average HSL lightness (0-100) of a PNG's opaque pixels."""
+    px = png_pixels(path)
+    return sum((max(p) + min(p)) / 510 * 100 for p in px) / len(px)
 
 
 async def test_mars_contrast(browser):
@@ -1881,13 +1886,208 @@ async def test_arenas(browser):
     await page.context.close()
 
 
+# A page whose game loop never runs, so a test drives the fight and the effects itself; seedRnd(n) makes every roll repeatable
+STILL = """window.requestAnimationFrame=()=>0;window.seedRnd=s=>{Math.random=()=>{s=(s+0x6D2B79F5)>>>0;let t=Math.imul(s^s>>>15,1|s);t=(t+Math.imul(t^t>>>7,61|t))^t;return((t^t>>>14)>>>0)/4294967296}};"""
+CLEAN = "R.fx=[];R.dying=[];R.enemies=[];R.trauma=R.stopT=R.debt=0;for(const p of POOL)p.life=0;"
+
+
+async def test_feel_same_fight(browser):
+    # Effects never change the fight: 60 s at a fixed seed (farming, then a boss) end the same with effects on and off
+    ends, fired, errs = [], [], []
+    for fx in ('true', 'false'):
+        page, errors = await open_game(browser, STILL)
+        r = await page.evaluate("""fx=>{seedRnd(7);S=newState();S.fx=fx;S.training.str=S.training.vit=8;S.training.prec=20;S.best=8;setIdx(8);Object.assign(R.hero,{atkCd:0,swing:0,hitT:0,hitCd:0});
+          let dmg=0,frozen=0,held=0,parts=0;const oh=hit,ok=kill;let kills=0;hit=(e,d,o)=>{dmg+=d;oh(e,d,o)};kill=(e,o)=>{kills++;ok(e,o)};
+          for(let k=0;k<1200;k++){if(k===300){S.autoPush=true;setIdx(9);}if(k>=300)for(const e of R.enemies)if(e.boss)e.hp=Math.min(e.hp,40);
+            R.live=true;update(.05);R.live=false;R.realT+=.05;if(R.stopT){frozen++;R.stopT=0;}if(R.hold)held++;parts=Math.max(parts,POOL.filter(p=>p.life>0).length);R.intro=null;}
+          update(.05);return {end:[kills,dmg,S.gold,S.xp,S.level,S.best,stageIdx(),R.hero.hp,R.hero.x,S.inv.map(i=>i.val)],frozen,held,parts};}""", fx == 'true')
+        ends.append(r['end'])
+        fired.append((r['frozen'], r['held'], r['parts']))
+        errs += errors
+        await page.context.close()
+    on, off = fired
+    check('game feel: 60 s of fighting at a fixed seed ends exactly the same with effects on and off',
+          ends[0] == ends[1] and ends[0][0] > 20 and on[0] > 5 and on[1] >= 1 and on[2] > 20 and off[0] == off[1] == 0 and not errs, (ends, fired, errs))
+
+
+async def test_feel_freeze(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("()=>{" + CLEAN + """S.best=99;const o={};R.realT=10;
+      o.dead=freeze('crit');R.live=true;
+      o.first=freeze('crit');o.shorter=freeze('kill');o.longer=freeze('brute');o.len=R.stopT;
+      R.stopT=0;R.realT+=.1;o.gap=freeze('heavy');R.realT+=.03;o.after=freeze('crit');
+      R.stopT=0;R.realT+=.05;o.boss=freeze('bossKill');
+      R.stopT=0;R.realT+=5;spawnEnemy(false,120,200,'grunt');for(let k=0;k<12;k++)feelKill(R.enemies[0]);R.stopT=0;R.realT+=.5;o.twelve=freeze('crit');
+      R.stopT=0;R.realT+=.2;feelKill(R.enemies[0]);o.fast=freeze('crit');R.realT+=1.1;R.stopT=0;o.slow=freeze('crit');
+      R.stopT=0;R.realT+=1;panelOpen=true;o.menu=freeze('crit');panelOpen=false;
+      S.fx=false;R.trauma=0;o.off=freeze('crit');shake('bossKill');o.offShake=R.trauma;S.fx=true;o.on=freeze('crit');return o;}""")
+    check('freezes: only from the game loop; a longer one replaces a shorter one; 0.12 s apart (a boss kill always); none over 12 kills a second, behind a menu or with effects off',
+          r == {'dead': False, 'first': True, 'shorter': False, 'longer': True, 'len': .05, 'gap': False, 'after': True, 'boss': True, 'twelve': True, 'fast': False,
+                'slow': True, 'menu': False, 'off': False, 'offShake': 0, 'on': True} and not errors, (r, errors))
+    r = await page.evaluate("()=>{" + CLEAN + """setIdx(9);R.bossSpawned=true;R.bossT=40;let sim=0;const u=update;update=dt=>{sim+=dt;};
+      R.stopT=.3;R.stopSpd=.25;const f0=R.fxT;fxText(100,100,'9','#fff');const y0=R.fx[0].y;advance(.2);const o={frozen:sim,bossT:R.bossT,left:R.stopT,fx:R.fxT-f0,moved:y0-R.fx[0].y>0};
+      advance(.1);o.still=sim;for(let k=0;k<400;k++)advance(.01);o.sim=sim;update=u;return o;}""")
+    check('freezes: the fight and the boss timer stand still, effects run at a quarter speed, and the lost time is made up afterwards',
+          r['frozen'] == 0 and r['still'] < 1e-6 and r['bossT'] == 40 and abs(r['left'] - .1) < 1e-9 and abs(r['fx'] - .05) < 1e-9 and r['moved'] and abs(r['sim'] - 4.3) < 1e-6 and not errors, (r, errors))
+    # A boss kill: the next stage waits for the freeze, but the clear counts at once and leaving the stage keeps it
+    r = await page.evaluate("()=>{" + CLEAN + """S.autoPush=true;S.best=18;setIdx(19);const fight=()=>{advance(.05);R.intro=null;for(const e of R.enemies){if(e.boss){e.hp=1;e.x=R.hero.x;e.y=R.hero.y+20;}}for(let k=0;k<200&&!R.hold;k++)advance(.01);};
+      fight();const o={hold:R.hold,stage:stageIdx(),best:S.best};advance(.6);o.next=stageIdx();o.held=R.hold;
+      S.best=18;setIdx(19);R.stopT=0;fight();o.again=R.hold;setIdx(18);advance(.7);o.left=[stageIdx(),S.best,R.hold];return o;}""")
+    check('freezes: a boss kill is seen in its own arena, then the next stage starts; the clear is safe straight away',
+          r == {'hold': True, 'stage': 19, 'best': 19, 'next': 20, 'held': False, 'again': True, 'left': [18, 19, False]} and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_feel_shake(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("()=>{" + CLEAN + """let max=0,whole=true,moved=0;for(let k=0;k<2000;k++){R.trauma=k%2?1:fxRnd();R.fxT+=.0137;for(const v of shakeOffset()){max=Math.max(max,Math.abs(v));whole=whole&&Number.isInteger(v);if(v)moved++;}}
+      R.live=true;R.trauma=0;for(let k=0;k<9;k++)shake('bossKill');const cap=R.trauma;for(let k=0;k<50;k++)stepFx(.01);const end=R.trauma,rest=shakeOffset().map(Math.abs);
+      R.trauma=1;R.fxT=.01;const o0=[VIEW.ox,VIEW.oy];draw();const kept=VIEW.ox===o0[0]&&VIEW.oy===o0[1];
+      R.trauma=0;const one={};for(const k of ['crit','brute','heavy','bossHit','epic','land','bossKill']){R.trauma=0;shake(k);let m=0;for(let j=0;j<300;j++){R.fxT+=.0137;m=Math.max(m,...shakeOffset().map(Math.abs));}one[k]=m;}
+      return {max,whole,moved:moved>500,cap,end,rest,kept,one};}""")
+    check('shake: whole art pixels, 4 at most; gone within 0.5 s; every event can be seen (at least 1 px)',
+          r['max'] <= 4 and r['whole'] and r['moved'] and r['cap'] == 1 and r['end'] == 0 and r['rest'] == [0, 0] and r['kept']
+          and r['one'] == {'crit': 1, 'brute': 1, 'heavy': 1, 'bossHit': 1, 'epic': 1, 'land': 2, 'bossKill': 3} and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_feel_particles(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("()=>{" + CLEAN + """const first=POOL[0];for(let k=0;k<10000;k++)particle(1,1,0,1,9,1,2,'#ffffff','');
+      const o={n:POOL.length,same:POOL[0]===first,live:POOL.filter(p=>p.life>0).length,newest:Math.min(...POOL.map(p=>p.born))===bornN-95};
+      const live=f=>{for(const p of POOL)p.life=0;f();return POOL.filter(p=>p.life>0).length;},E=role=>{R.enemies=[];spawnEnemy(role==='boss',160,200,role==='boss'?'grunt':role);const e=R.enemies[0];e.hp=e.max=1e9;return e;};
+      const g=E('grunt');R.live=true;o.hit=live(()=>hit(g,5));o.crit=live(()=>hit(g,5,{crit:true}));o.star=star.on;o.bleed=live(()=>hit(g,5,{quiet:true}));o.block=live(feelBlock);
+      for(const k of ['swarmer','grunt','rusher','brute','boss']){const e=E(k);R.fx=[];R.flash=0;o[k]=[live(()=>feelKill(e)),R.fx.filter(f=>f.k==='r').length];}o.flash=R.flash;
+      S.fx=false;R.flash=0;const b=E('boss');o.calm=[live(()=>hit(g,5)),live(()=>feelKill(b)),R.flash];S.fx=true;
+      R.live=false;o.bot=live(()=>hit(g,5));return o;}""")
+    check('particles: a fixed pool of 96, oldest reused; sparks per hit, crit and block; shards and rings per kill; a third with effects off; none for the bot',
+          r == {'n': 96, 'same': True, 'live': 96, 'newest': True, 'hit': 4, 'crit': 8, 'star': True, 'bleed': 0, 'block': 5, 'swarmer': [6, 1], 'grunt': [10, 1],
+                'rusher': [10, 1], 'brute': [16, 1], 'boss': [40, 3], 'flash': .1, 'calm': [1, 13, 0], 'bot': 0} and not errors, (r, errors))
+    root, burst = Path(__file__).resolve().parent.parent / 'assets/sprites', {}
+    data = await page.evaluate("[...Object.values(SPRITES.enemies),...Object.values(SPRITES.bosses)].flatMap(d=>Object.keys(d.files).map(k=>[d.files[k],d.burst[k]]))")
+    for file, cols in data:
+        px = sorted((c for c in png_pixels(root / file) if c != (34, 24, 52)), key=lambda c: (max(c) + min(c), c))
+        want = ['#%02x%02x%02x' % c for c, _ in collections.Counter(px[len(px) // 2:]).most_common(2)]
+        if cols != want:
+            burst[file] = (cols, want)
+    check('particles: shard colours match every sprite (the two main colours of its brighter half)', len(data) == 30 and not burst, burst)
+    await page.context.close()
+
+
+async def test_feel_numbers(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("()=>{" + CLEAN + """const o={txt:[2,2.04,2.4,9.96,10.6,118,1500].map(dmgTxt)};GF.num.dx=0;for(let k=0;k<5;k++)fxText(100,100,String(k),'#fff');o.ys=R.fx.map(f=>f.y);R.fx=[];
+      fxText(100,100,'1','#fff');fxText(200,100,'2',FX_COL.crit,true);const [a,b]=R.fx;o.life=[a.life,b.life];o.start=[numScale(a),numScale(b)];const ya=a.y;
+      stepFx(.05);o.mid=numScale(a)>1&&numScale(a)<1.4;stepFx(.08);o.end=[numScale(a),numScale(b)];o.up=ya-a.y;stepFx(.6);o.left=R.fx.map(f=>f.t);
+      R.fx=[];S.fx=false;fxText(100,100,'3','#fff');o.calm=numScale(R.fx[0]);stepFx(.1);o.still=R.fx[0].y;S.fx=true;return o;}""")
+    check('damage numbers: decimals only under 10 and never ".0"; they pop in, hop up, and stack instead of overlapping; crits last longer; with effects off they only fade',
+          r['txt'] == ['2', '2', '2.4', '10', '10', '118', '1.50K'] and r['ys'] == [100, 90, 80, 70, 70] and r['life'] == [.6, .85] and r['start'] == [1.4, 1.7] and r['mid']
+          and r['end'] == [1, 1] and 3 < r['up'] < 7 and r['left'] == ['2'] and r['calm'] == 1 and r['still'] == 100 and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_feel_edges(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("()=>{" + CLEAN + """const op=h=>{R.hpShow=h;let lo=9,hi=0;for(let k=0;k<60;k++){R.fxT+=.05;drawEdges();const v=+document.getElementById('redge').style.opacity;lo=Math.min(lo,v);hi=Math.max(hi,v);}return [lo,hi];};
+      const o={full:op(1),low:op(.2),mid:op(.32),ok:op(.4),mid2:op(.32)};S.fx=false;o.calm=op(.2);S.fx=true;op(1);
+      R.live=true;const st=stats();S.equip.shield.block=-1;spawnEnemy(false,120,200);const e=R.enemies[0],h=R.hero;h.immune=0;e.dmg=st.hp*.04;damageHero(e);o.light=R.edgeT;e.dmg=st.hp*.06;damageHero(e);o.heavy=R.edgeT;R.hpShow=1;drawEdges();o.flash=edgeA;stepFx(.2);drawEdges();o.after=edgeA;return o;}""")
+    check('red edges: pulse below 30% HP until above 35% (steady with effects off), and flash on a hit over 5% of max HP',
+          r == {'full': [0, 0], 'low': [.25, .45], 'mid': [.25, .45], 'ok': [0, 0], 'mid2': [0, 0], 'calm': [.3, .3], 'light': 0, 'heavy': .1, 'flash': .35, 'after': 0} and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_feel_boss_intro(browser):
+    ARRIVE = "S.autoPush=true;S.best=18;setIdx(19);R.enemies=[];advance(.01);"
+    LOOK = "({on:!!R.intro,banner:!document.getElementById('bossin').hidden,calm:document.getElementById('bossin').classList.contains('calm'),bossT:R.bossT,trauma:R.trauma,lift:R.enemies.filter(e=>e.boss).map(introLift)[0],dim:introDim()})"
+    STEP_MS = "ms=>{for(let k=0;k<ms/10;k++)advance(.01);}"
+    page, errors = await open_game(browser, STILL)
+    await page.evaluate(ARRIVE + "S.sound=true;window.__p=[];play=n=>{__p.push(n)};")
+    start = await page.evaluate(LOOK)
+    hud = await page.evaluate("(()=>{updateHud();return [document.getElementById('bossui').hidden,document.getElementById('bossinname').textContent]})()")
+    await page.evaluate(STEP_MS, 500)
+    mid = await page.evaluate(LOOK)
+    await page.evaluate(STEP_MS, 310)
+    land = await page.evaluate("({..." + LOOK + ",snd:__p.includes('bossLand'),shards:POOL.filter(p=>p.life>0).length})")
+    await page.evaluate(STEP_MS, 380)
+    late = await page.evaluate(LOOK)
+    await page.evaluate(STEP_MS, 30)
+    end = await page.evaluate("(()=>{draw();updateHud();return {..." + LOOK + ",hud:!document.getElementById('bossui').hidden}})()")
+    check('boss entrance: 1.2 s with the fight and its timer paused; banner, dimming and drop; it lands with a thud, a shake and shards; then the fight starts',
+          start['on'] and start['banner'] and not start['calm'] and start['bossT'] == 60 and start['lift'] == 1 and hud == [True, 'Olympus Wyrm'] and mid['on'] and 0 < mid['lift'] < 1
+          and abs(mid['dim'] - .3) < 1e-9 and land['lift'] == 0 and land['trauma'] > .35 and land['snd'] and land['shards'] == 16 and late['on'] and late['bossT'] == 60
+          and not end['on'] and not end['banner'] and 59.9 < end['bossT'] <= 60 and end['dim'] == 0 and end['hud'] and not errors, (start, hud, mid, land, late, end, errors))
+    await page.evaluate(ARRIVE)
+    await page.mouse.click(200, 300)
+    skip = await page.evaluate(LOOK)
+    await page.evaluate(ARRIVE + "setIdx(3);")
+    left = await page.evaluate(LOOK)
+    await page.evaluate("S.best=30;setIdx(19);R.enemies=[];advance(.01);")
+    beaten = await page.evaluate(LOOK)
+    await page.evaluate("panelOpen=true;" + ARRIVE)
+    menu = await page.evaluate(LOOK)
+    await page.evaluate("panelOpen=false;S.fx=false;" + ARRIVE)
+    calm = await page.evaluate(LOOK)
+    await page.evaluate(STEP_MS, 780)
+    calm2 = await page.evaluate(LOOK)
+    await page.evaluate(STEP_MS, 40)
+    calm3 = await page.evaluate(LOOK)
+    check('boss entrance: a tap skips it; none for a beaten boss or behind a menu; leaving the stage drops it',
+          not any(x['on'] or x['banner'] for x in (skip, left, beaten, menu)) and skip['bossT'] == 60 and not errors, (skip, left, beaten, menu, errors))
+    check('boss entrance: with effects off only the banner, 0.8 s, with no dimming, drop or shake',
+          calm['on'] and calm['banner'] and calm['calm'] and calm['lift'] == 0 and calm['dim'] == 0 and calm2['on'] and calm2['trauma'] == 0 and not calm3['on'] and not errors, (calm, calm2, calm3, errors))
+    await page.context.close()
+    ctx = await browser.new_context(viewport={'width': 400, 'height': 900}, reduced_motion='reduce')
+    page = await ctx.new_page()
+    await page.add_init_script(STILL)
+    await page.goto(GAME)
+    await booted(page)
+    r = await page.evaluate("()=>{" + ARRIVE + "const o={intro:R.intro.calm,len:R.intro.len,anim:getComputedStyle(document.getElementById('bossin')).animationName};endIntro();R.live=true;o.freeze=freeze('bossKill');shake('bossKill');o.trauma=R.trauma;fxText(9,9,'1','#fff');o.num=numScale(R.fx[R.fx.length-1]);return o;}")
+    check('game feel: with reduced motion no freeze, shake, number pop or boss drop', r == {'intro': True, 'len': .8, 'anim': 'none', 'freeze': False, 'trauma': 0, 'num': 1}, r)
+    await ctx.close()
+
+
+async def test_feel_setting(browser):
+    save = save_v5(15, 7, NOW, gold=50)
+    save.update({'v': 11, 'seenNotes': '0.4.98', 'bagRows': 1, 'sound': False, 'volume': 0.3})
+    page, errors = await open_game(browser, seed(save))
+    st = await page.evaluate("({v:S.v,fx:S.fx,sound:S.sound,volume:S.volume,rows:S.bagRows,best:S.best})")
+    check('v11 save migrates to v12: screen effects on, nothing else changed',
+          st == {'v': SAVE_V, 'fx': True, 'sound': False, 'volume': .3, 'rows': 1, 'best': 15} and not errors, (st, errors))
+    read = "({fx:S.fx,a:document.getElementById('fxsw').getAttribute('aria-checked'),h:document.getElementById('fxsw').getBoundingClientRect().height>=44})"
+    await page.click('[data-a=settings]')
+    on = await page.evaluate(read)
+    await page.click('#fxsw')
+    off = await page.evaluate(read)
+    await page.reload()
+    await booted(page)
+    await page.click('[data-a=settings]')
+    kept = await page.evaluate(read)
+    check('settings: the Screen effects switch turns effects off and is saved across a reload',
+          on == {'fx': True, 'a': 'true', 'h': True} and off == kept == {'fx': False, 'a': 'false', 'h': True} and not errors, (on, off, kept, errors))
+    await page.context.close()
+
+
+async def test_fonts(browser):
+    root = Path(__file__).resolve().parent.parent
+    html, css = (root / 'index.html').read_text(encoding='utf-8'), (root / 'css/style.css').read_text(encoding='utf-8')
+    files = re.findall(r'url\(\.\./(assets/fonts/[^)]+)\)', css)
+    real = [f for f in files if (root / f).exists() and (root / f).read_bytes()[:4] == b'wOF2']
+    page, errors = await open_game(browser)
+    loaded = await page.evaluate("Promise.all([...document.fonts].map(f=>f.load())).then(l=>l.map(f=>f.family.replace(/[\"']/g,'')+' '+f.weight).sort())")
+    check('fonts: the five files ship with the game, with their licence, and load; nothing points at Google Fonts',
+          len(files) == len(real) == 5 and (root / 'assets/fonts/OFL.txt').exists() and 'fonts.g' not in html + css
+          and loaded == ['Barlow Condensed 500', 'Barlow Condensed 600', 'Barlow Condensed 700', 'Rajdhani 600', 'Rajdhani 700'] and not errors, (files, real, loaded, errors))
+    await page.context.close()
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
          test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts,
-         test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas, test_mars_contrast, test_ground)
+         test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas, test_mars_contrast, test_ground,
+         test_feel_same_fight, test_feel_freeze, test_feel_shake, test_feel_particles, test_feel_numbers, test_feel_edges, test_feel_boss_intro, test_feel_setting, test_fonts)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 
@@ -1900,6 +2100,18 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         gate = asyncio.Semaphore(PARALLEL)
+        # The whole run is offline: every request that isn't a file is blocked, and fails the last check
+        web, new_context = set(), browser.new_context
+
+        async def block(route):
+            web.add(route.request.url)
+            await route.abort()
+
+        async def offline_context(**kw):
+            ctx = await new_context(**kw)
+            await ctx.route(re.compile(r'^(https?|wss?):'), block)
+            return ctx
+        browser.new_context = offline_context
 
         async def run(test):
             buf = []
@@ -1914,6 +2126,7 @@ async def main():
         for task in [asyncio.create_task(run(t)) for t in tests]:
             for line in await task:
                 print(line)
+        check('offline: the game asks the network for nothing', not web, web)
         await browser.close()
     print()
     print(f'{sum(results)}/{len(results)} passed in {time.time() - t0:.0f}s')

@@ -34,6 +34,7 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='sub'){R.sub={...R.sub,[tab]:el.dataset.k};dirty();return;}
  else if(a==='settings'){syncSettings();$('settings').classList.add('show');return;}
  else if(a==='sound'){S.sound=!S.sound;syncSettings();}// stored only: there is no sound yet
+ else if(a==='fx'){S.fx=!S.fx;syncSettings();}
  else if(a==='notes'){$('settings').classList.remove('show');showNotes();return;}
  else if(a==='closeSettings'){$('settings').classList.remove('show');return;}
  else if(a==='pickSave'){$('modal').classList.remove('show');const r=R.pickRes;R.pickRes=null;if(r)r(el.dataset.k);return;}

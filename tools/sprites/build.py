@@ -1,7 +1,7 @@
 """Builds every game sprite into assets/sprites/: Leo's sheet, weapon icons, the alien roster and bosses
 in three act palettes (normal, glow, void), plus sprites.json with frame sizes, counts and anchors.
 Run from the repo root: python tools/sprites/build.py"""
-import colorsys, json, os, sys
+import collections, colorsys, json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
 import pixkit
@@ -78,30 +78,37 @@ def rim(im, alpha=90):
     return out
 
 
+def burst(im):
+    """Two colours for the pixel shards when it dies: the most common ones in the brighter half of the sprite, so they show up on the
+    ground (leaving out the ink outline and the see-through rim)."""
+    px = sorted((p[:3] for p in im.getdata() if p[3] == 255 and p[:3] != pixkit.INK), key=lambda c: (max(c) + min(c), c))
+    return ["#%02x%02x%02x" % k for k, _ in collections.Counter(px[len(px) // 2:]).most_common(2)]
+
+
 def slug(n):
     return n.lower().replace("the ", "").replace(" ", "_")
 
 
 for n, role, fn in pixaliens.ROSTER:
-    files = {}
+    files, cols = {}, {}
     for v in VARIANTS:
         im = rim(with_palette(v, fn))
         f = "%s_%s.png" % (slug(n), v)
         im.save(os.path.join(OUT, f))
-        files[v] = f
+        files[v], cols[v] = f, burst(im)
         w, h = im.size
     bbox = im.getbbox()
-    meta["enemies"][slug(n)] = {"name": n, "role": role, "files": files, "size": [w, h], "anchor": [(bbox[0] + bbox[2]) // 2, bbox[3] - 1], "faces": FACES.get(slug(n), "none")}
+    meta["enemies"][slug(n)] = {"name": n, "role": role, "files": files, "burst": cols, "size": [w, h], "anchor": [(bbox[0] + bbox[2]) // 2, bbox[3] - 1], "faces": FACES.get(slug(n), "none")}
 
 for n, fn in pixaliens.BOSSES:
-    files = {}
+    files, cols = {}, {}
     for v in VARIANTS:
         im = rim(with_palette(v, fn))
         f = "boss_%s_%s.png" % (slug(n), v)
         im.save(os.path.join(OUT, f))
-        files[v] = f
+        files[v], cols[v] = f, burst(im)
     bbox = im.getbbox()
-    meta["bosses"][slug(n)] = {"name": n, "files": files, "size": list(im.size), "anchor": [(bbox[0] + bbox[2]) // 2, bbox[3] - 1], "faces": FACES.get(slug(n), "none")}
+    meta["bosses"][slug(n)] = {"name": n, "files": files, "burst": cols, "size": list(im.size), "anchor": [(bbox[0] + bbox[2]) // 2, bbox[3] - 1], "faces": FACES.get(slug(n), "none")}
 
 json.dump(meta, open(os.path.join(OUT, "sprites.json"), "w"), indent=1)
 # the game reads the same data from js/sprites.js (works when index.html is opened from disk, where fetch() of JSON is blocked)

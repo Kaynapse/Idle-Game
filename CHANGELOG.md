@@ -4,6 +4,16 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.99 (2026-12-09)
+
+- **Build:** Game feel, with every number in `GAME_FEEL` (config.js). Freeze frames on crits, kills, heavy hits (over 5% of max HP) and boss kills; the fight then runs up to 10% faster until the lost time is made up. Screen shake in whole art pixels. Damage numbers pop, hop and no longer overlap. Impact sparks, a crit star, pixel shards and a ring on kills. Leo lunges into hits and flinches back.
+- **Build:** The arena's edges flash red on a heavy hit and pulse below 30% HP.
+- **Build:** A boss you haven't beaten gets a 1.2 s entrance: its name slides in and it drops from above, with a new landing sound. The fight and its timer wait; a tap skips it.
+- **Build:** Screen effects switch in Settings (on by default, save v12). Off, or with reduced motion: no freezes, shake, flashes, boss drop or number pop, and a third of the particles.
+- **Design:** A boss kill is now seen in its own arena: the next stage starts after the 0.5 s freeze. The clear counts straight away.
+- **Fix:** Damage numbers under 10 no longer show ".0".
+- **Code:** The fonts ship with the game (`assets/fonts/`), so nothing loads from Google anymore. Damage numbers are drawn once each instead of every frame. Effects use their own random numbers: at the same seeds, the bot and offline progress match v0.4.98 exactly. Tests run offline.
+
 ## v0.4.98 (2026-12-09)
 
 - **Fix:** Enemies, bosses and Leo stay on the ground: nothing appears, walks or gets knocked above the horizon anymore. The fight area is 15% shorter, and Leo starts each stage in the middle of it. Pacing is unchanged (boss bot, 16 × 3h before and after).

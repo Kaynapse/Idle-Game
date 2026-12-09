@@ -98,6 +98,27 @@ const SWING_S=0.18;
 // Sprite movement (visual only): bob = [min,max] ms per cycle, fade = death fade (s), hitGap = least time between two flinches (s),
 // frameMin = shortest attack frame (ms), turn = how far sideways (units) the other side must be before a sprite turns around
 const SPRITE_FX={bob:[600,900],fade:0.15,hitGap:0.5,frameMin:40,turn:3,aura:'#9a5bff',bleed:'#ff4d5e'};
+// Game feel (js/feel.js): looks and timing only, never the fight's outcome. Distances are arena units unless noted; times are seconds.
+const GAME_FEEL={
+ // Freeze frames: how long each event pauses the fight. gap = least time between two starts, maxKps = none above this many kills a second,
+ // slow = effects speed during one (a boss kill keeps full speed), catchUp = how much faster the fight runs after it until the time is made up
+ stop:{crit:0.035,kill:0.025,brute:0.05,bossCrit:0.045,heavy:0.06,bossKill:0.5,gap:0.12,maxKps:12,slow:0.25,catchUp:0.1},
+ // Shake: each event adds trauma (0-1), which fades by decay a second; the arena moves by up to trauma × max art pixels, on two waves (hz: x, y)
+ shake:{max:4,decay:2.2,hz:[37,23],crit:0.25,bossCrit:0.25,brute:0.18,heavy:0.3,bossHit:0.35,epic:0.2,land:0.45,bossKill:0.75},
+ heavy:0.05,// a heavy hit takes more than this part of Leo's max HP
+ // Damage numbers: start pop × too big and shrink in popS; dx = random side step; hop up at v, slowed by g; crits live critLife; fade over the last
+ // part of their life; one closer than near to a live number starts up higher, at most steps times
+ num:{pop:1.4,popS:0.08,critPop:1.7,critPopS:0.12,dx:6,v:46,g:60,critLife:0.85,fade:0.4,near:8,up:10,steps:3},
+ pool:96,// most particles at once
+ // Sparks per hit, crit and block: v = speed, cone = degrees, up = start this far above the hitbox edge, star = crit star size (art pixels)
+ spark:{n:4,crit:8,block:5,v:[60,120],cone:70,life:0.18,g:240,up:6,star:9},
+ // Shards per kill: size = art pixels, two kinds in turn; spread = degrees around straight up; ring = radius × sprite width; a boss gets rings rings, ringGap apart, and a white flash
+ shard:{size:[2,1],n:{swarmer:6,grunt:10,rusher:10,brute:16,boss:40},v:[50,130],spread:200,life:[0.35,0.55],g:300,ring:0.6,rings:3,ringGap:0.08,white:0.1},
+ leo:{lunge:2,pain:1},// art pixels: forward on the hit frame, back when hurt
+ // Red edges: a heavy hit flashes them; below on (part of max HP) they pulse between low[0] and low[1] every lowS until above off; still = no motion
+ edge:{flash:0.1,flashA:0.35,on:0.3,off:0.35,low:[0.25,0.45],lowS:0.9,still:0.3},
+ // Boss entrance: its length (calm = with effects off), when the drop starts and lands, how much the arena dims, shards on landing
+ intro:{len:1.2,calm:0.8,drop:[0.3,0.8],dim:0.3,shards:16}};
 // Arenas: odd chapters Earth, even chapters Mars; from chapter 3 each has a small colour shift (hue, degrees, in a repeating cycle).
 // Chapters in the void act are night (night = saturation and lightness multipliers). horizon = where the sky ends, in arena units;
 // gap = ground kept free below it, so that sprites don't stick up into the sky.
@@ -137,6 +158,7 @@ const SOUNDS={
  hurt:    {w:'noise',d:0.12,v:0.22,lp:650,gap:250},
  block:   {w:'square',f:1400,to:1250,d:0.05,v:0.06,hp:900,gap:150},
  bossDown:{w:'triangle',f:330,to:440,d:0.4,v:0.4,notes:[1,1.25,1.5,2],step:0.09},
+ bossLand:{w:'triangle',f:130,to:38,d:0.4,v:0.28,lp:700},
  fall:    {w:'sine',f:440,to:110,d:0.6,v:0.3},
  clear:   {w:'sine',f:660,to:990,d:0.12,v:0.22,notes:[1,1.5],step:0.07,gap:150},
  levelUp: {w:'sine',f:523,d:0.22,v:0.4,notes:[1,1.26,1.5,2],step:0.08,gap:300},
@@ -151,6 +173,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.99',["Hits feel heavier: impact sparks, screen shake and freeze frames on big hits","Bosses you haven't beaten get an entrance (tap to skip)","Enemies burst into pixels; the arena's edges glow red when Leo is low on HP","New Screen effects switch in ⚙ Settings"]],
  ['0.4.98',["Enemies appear and walk on the ground, not on the skyline"]],
  ['0.4.97',["New holo look: sci-fi panels, condensed fonts, cleaner icons","Mars ground is darker, so its enemies stand out","Gameplay is unchanged"]],
  ['0.4.96',["Pixel art: Leo the lion is your hero, with his greatsword or hammer and shield","Ten aliens replace the circles; their colours change in chapters 5 and 8","Fight on Earth and Mars, in turn each chapter","Bosses have names: The Overseer and the Olympus Wyrm","Pixel icons for your gear","Gameplay is unchanged"]],

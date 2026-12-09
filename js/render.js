@@ -26,7 +26,7 @@ const feetY=e=>e.y+e.r;// sprites stand on the bottom of the hitbox circle
 function drawEnemy(e,ch,now,a=1){const c=cx,h=R.hero,V=VIEW,d=enemyArt(e,ch),o=SPR[d.files[paletteFor(ch)]];
  if(o.bad){c.globalAlpha=a;worldView();enemyCircle(e);c.globalAlpha=1;return;}
  if(!o.white)return;// still loading
- const L=e.look||(e.look={ph:Math.random()*7,per:SPRITE_FX.bob[0]+Math.random()*(SPRITE_FX.bob[1]-SPRITE_FX.bob[0]),left:d.faces==='left',hit:false});
+ const L=e.look||(e.look={ph:fxRnd()*7,per:fxSpan(SPRITE_FX.bob),left:d.faces==='left',hit:false});
  if(d.faces!=='none'&&Math.abs(h.x-e.x)>SPRITE_FX.turn&&!e.dead)L.left=h.x<e.x;
  const flip=d.faces!=='none'&&L.left!==(d.faces==='left'),[w,hh]=d.size,r=spriteRect(e.x,feetY(e),w,hh,d.anchor[0],d.anchor[1],flip);
  if(!e.dead&&!REDUCED_MQ.matches){
@@ -34,6 +34,7 @@ function drawEnemy(e,ch,now,a=1){const c=cx,h=R.hero,V=VIEW,d=enemyArt(e,ch),o=S
   if(e.role==='rusher'&&!e.boss&&e.moving)r.x+=Math.sign(h.x-e.x)*V.s;// lean into the charge
   if(e.flash>0&&!L.hit){r.y+=V.s;r.h-=V.s;r.w+=V.s;}}// squash for one frame on a hit
  L.hit=e.flash>0;
+ const up=introLift(e);if(up===1)return;r.y-=Math.round((feetY(e)*V.k+V.oy)*up/V.s)*V.s;// a boss dropping in
  c.globalAlpha=a;blit(o.img,0,0,w,hh,r,flip);
  if(e.flash>0){c.globalAlpha=a*(e.flashCrit?HIT_FLASH.critA:HIT_FLASH.hitA);blit(o.white,0,0,w,hh,r,flip);}
  c.globalAlpha=1;}
@@ -42,7 +43,9 @@ function drawHero(now){const h=R.hero,d=SPRITES.hero[heroSheet(S.equip.weapon.ki
  if(!o.white)return;
  if(t&&Math.abs(t.x-h.x)>SPRITE_FX.turn)h.left=t.x<h.x;
  const near=t&&!t.dead&&dist(t)<=stats().range+t.r+2,[name,f]=heroFrame(d,h,near?h.atkCd:0,now),[w,hh]=d.cell,flip=!!h.left;
- blit(o.img,f*w,d.anims[name].row*hh,w,hh,spriteRect(h.x,h.y+HERO_R,w,hh,d.anchor[0],d.anchor[1],flip),flip);}
+ const r=spriteRect(h.x,h.y+HERO_R,w,hh,d.anchor[0],d.anchor[1],flip),fwd=(flip?-1:1)*VIEW.s;
+ if(!REDUCED_MQ.matches)r.x+=name==='attack'&&f===d.attack_hit_frame?fwd*GF.leo.lunge:name==='hit'&&f===0?-fwd*GF.leo.pain:0;// lunge into a hit, flinch back
+ blit(o.img,f*w,d.anims[name].row*hh,w,hh,r,flip);}
 // Fallback looks, only for a sprite that failed to load
 function enemyCircle(e){const c=cx,ro=roleOf(e);c.fillStyle=e.boss?'#6d3fa0':ro.fill||`hsl(${e.hue},45%,38%)`;c.strokeStyle=e.boss?'#d8b25a':ro.line;c.lineWidth=e.boss?2.5:ro.lw;
  c.beginPath();c.arc(e.x,e.y,e.r,0,7);c.fill();c.stroke();
@@ -50,10 +53,26 @@ function enemyCircle(e){const c=cx,ro=roleOf(e);c.fillStyle=e.boss?'#6d3fa0':ro.
 function heroCircle(){const c=cx,h=R.hero;c.fillStyle='#b8923f';c.strokeStyle='#3a2c12';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,HERO_R,0,7);c.fill();c.stroke();
  const wa=h.swing>0?h.face+1.3-h.swing/SWING_S*2.6:h.face+0.7;c.strokeStyle='#dfe3ea';c.lineWidth=3.5;c.beginPath();c.moveTo(h.x+Math.cos(wa)*8,h.y+Math.sin(wa)*8);c.lineTo(h.x+Math.cos(wa)*30,h.y+Math.sin(wa)*30);c.stroke();}
 
+// Each damage number is drawn once, onto a small canvas of its own, and then copied (outlined text is slow to draw every frame).
+// There are a few more canvases than numbers on screen, so the one used longest ago is always free.
+const NUM_CV=Array.from({length:FX_TEXT_MAX+3},()=>({cv:document.createElement('canvas'),f:null,k:0,base:0}));let numN=0;
+function numImage(f,V){for(const b of NUM_CV)if(b.f===f&&b.k===V.k)return b;
+ const b=NUM_CV[numN++%NUM_CV.length],g=b.cv.getContext('2d'),px=(f.big?15:11)*V.k,font=`700 ${px}px 'Rajdhani','Barlow Condensed',sans-serif`,edge=2.5*V.k,crit=f.c===FX_COL.crit,pad=edge+(crit?2*V.s:0);
+ g.font=font;b.cv.width=Math.ceil(g.measureText(f.t).width+pad*2);b.cv.height=Math.ceil(px*1.3+pad*2);b.f=f;b.k=V.k;b.base=px+pad;
+ const x=b.cv.width/2;g.font=font;g.textAlign='center';g.lineJoin='round';
+ if(crit){g.strokeStyle='#000';g.lineWidth=edge+2*V.s;g.strokeText(f.t,x,b.base);}
+ g.strokeStyle='#14101e';g.lineWidth=edge;g.strokeText(f.t,x,b.base);g.fillStyle=f.c;g.fillText(f.t,x,b.base);return b;}
+
 // Back to front: ground, warning markers, boss aura, shadows, enemies (nearest last), hero on top, effects, damage numbers, loot
-function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.width-V.ox)/V.k,y1=(cv.height-V.oy)/V.k,now=performance.now(),ch=S.chapter;
+function draw(){const c=cx,h=R.hero,V=VIEW,now=performance.now(),ch=S.chapter;
  c.imageSmoothingEnabled=false;screenView();
- const bg=arenaImage();c.drawImage(bg,0,0,bg.width*V.s,bg.height*V.s);worldView();
+ // Screen shake: the whole world moves by whole art pixels; strips of the unshifted background fill the edges it leaves open
+ const bg=arenaImage(),s=V.s,bw=bg.width,bh=bg.height,ox0=V.ox,oy0=V.oy,q=shakeOffset(),ax=q[0],ay=q[1],nx=Math.abs(ax),ny=Math.abs(ay);
+ c.drawImage(bg,ax*s,ay*s,bw*s,bh*s);V.ox+=ax*s;V.oy+=ay*s;
+ if(nx){const x=ax>0?0:bw-nx;c.drawImage(bg,x,0,nx,bh,x*s,0,nx*s,bh*s);}
+ if(ny){const y=ay>0?0:bh-ny;c.drawImage(bg,0,y,bw,ny,0,y*s,bw*s,ny*s);}
+ const dim=introDim();if(dim>0){c.fillStyle='#000';c.globalAlpha=dim;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;}
+ worldView();
  // Warning markers for a ring/burst about to appear: red on the ground, under the enemies; on Mars with a thin white edge
  if(R.pending){const P=R.pending,sp=P.spots,k=1-P.t/SPAWN_PATTERNS[P.key].warn,mark=(x,y,r)=>{c.strokeStyle='#e0574c';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.stroke();
    if(arenaKind(ch)==='mars'){c.strokeStyle='#fff';c.lineWidth=V.s/V.k;c.beginPath();c.arc(x,y,r+1+V.s/V.k/2,0,7);c.stroke();}};
@@ -63,8 +82,8 @@ function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.widt
   c.globalAlpha=1;}
  const E=R.enemies.filter(e=>!e.dead),all=[...E.map(e=>({e,ch})),...R.dying].sort((p,q)=>feetY(p.e)-feetY(q.e));
  for(const e of E)if(e.boss){const y=feetY(e),r=e.r*2.4,g=c.createRadialGradient(e.x,y,e.r*.3,e.x,y,r);g.addColorStop(0,SPRITE_FX.aura+'99');g.addColorStop(1,SPRITE_FX.aura+'00');
-  c.save();c.translate(0,y*.45);c.scale(1,.55);c.fillStyle=g;c.beginPath();c.arc(e.x,y,r,0,7);c.fill();c.restore();}
- c.fillStyle='#0006';for(const e of E){c.beginPath();c.ellipse(e.x,feetY(e)-e.r*.1,e.r,e.r*.4,0,0,7);c.fill();}
+  c.save();c.globalAlpha=introAura();c.translate(0,y*.45);c.scale(1,.55);c.fillStyle=g;c.beginPath();c.arc(e.x,y,r,0,7);c.fill();c.restore();}
+ c.fillStyle='#0006';for(const e of E){if(introLift(e)>0)continue;c.beginPath();c.ellipse(e.x,feetY(e)-e.r*.1,e.r,e.r*.4,0,0,7);c.fill();}
  c.beginPath();c.ellipse(h.x,h.y+HERO_R-1,11,4,0,0,7);c.fill();
  for(const q of all){const k=q.t===undefined?1:q.t/SPRITE_FX.fade;drawEnemy(q.e,q.ch,now,k>.67?1:k>.34?.66:.33);}
  drawHero(now);
@@ -76,14 +95,17 @@ function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.widt
   if(e.bleedT>0){c.fillStyle=SPRITE_FX.bleed;for(const s of[-1,1]){const k=(now/500+(s>0?.5:0))%1;c.fillRect(sx+Math.round(s*e.r*.5*V.k/V.s)*V.s,fy-Math.round((1-k)*e.r*V.k/V.s)*V.s,2*V.s,2*V.s);}}}
  worldView();
  if(h.immune>0){c.strokeStyle=FX_COL.guard;c.lineWidth=2;c.beginPath();c.arc(h.x,h.y-6,22,0,7);c.stroke();}
- for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
- // damage numbers (colours in FX_COL): small white hits, bigger yellow crits, red for damage to the hero; they fade out
- c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`700 ${f.big?15:11}px 'Rajdhani','Barlow Condensed',sans-serif`;
-  c.strokeStyle='#14101e';c.lineWidth=2.5;c.lineJoin='round';c.strokeText(f.t,f.x,f.y);c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}
+ for(const f of R.fx)if(f.k==='r'&&f.life<=0.35){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
+ screenView();drawParticles(c,V);worldView();
+ // damage numbers (colours in FX_COL): small white hits, bigger yellow crits (with a dark outline), red for damage to the hero; they pop in and fade out
+ screenView();for(const f of R.fx)if(f.k==='t'){const b=numImage(f,V),z=numScale(f);c.globalAlpha=Math.min(1,f.life/(f.max*GF.num.fade));c.imageSmoothingEnabled=z!==1;
+  c.drawImage(b.cv,Math.round(f.x*V.k+V.ox-b.cv.width*z/2),Math.round(f.y*V.k+V.oy-b.base*z),Math.round(b.cv.width*z),Math.round(b.cv.height*z));c.globalAlpha=1;}
+ c.imageSmoothingEnabled=false;worldView();
  // loot orbs: a glowing orb (Rare/Epic first wait at the drop spot) that arcs to the hero; Epic flashes the arena
  const L=LOOT_FX;for(const l of R.loot){if(l.t<0)continue;
   const k=Math.max(0,Math.min(1,(l.t-l.hold)/L.fly)),e=k<0.5?2*k*k:1-2*(1-k)**2,ox=l.x+(h.x-l.x)*e,oy=l.y+(h.y-l.y)*e-Math.sin(Math.PI*k)*L.arc;
   c.fillStyle=l.c;c.globalAlpha=0.3;c.beginPath();c.arc(ox,oy,L.orbR*2.2,0,7);c.fill();c.globalAlpha=1;c.beginPath();c.arc(ox,oy,L.orbR,0,7);c.fill();
   c.fillStyle='#fff';c.beginPath();c.arc(ox,oy,L.orbR*0.45,0,7);c.fill();}
- if(R.flash>0){c.globalAlpha=L.flashA*R.flash/L.flash;c.fillStyle='#fff';c.fillRect(x0,y0,x1-x0,y1-y0);c.globalAlpha=1;}}
+ if(R.flash>0){c.globalAlpha=L.flashA*R.flash/L.flash;c.fillStyle='#fff';screenView();c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;}
+ V.ox=ox0;V.oy=oy0;drawEdges();}
 

@@ -1,4 +1,10 @@
 /* Idle RPG styles */
+/* Fonts, bundled (Latin letters; licence in assets/fonts/OFL.txt) */
+@font-face{font-family:'Rajdhani';font-weight:600;font-display:swap;src:url(../assets/fonts/rajdhani-600.woff2) format('woff2')}
+@font-face{font-family:'Rajdhani';font-weight:700;font-display:swap;src:url(../assets/fonts/rajdhani-700.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:500;font-display:swap;src:url(../assets/fonts/barlow-condensed-500.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:600;font-display:swap;src:url(../assets/fonts/barlow-condensed-600.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:700;font-display:swap;src:url(../assets/fonts/barlow-condensed-700.woff2) format('woff2')}
 /* VOICE: a ship's holographic display over a pixel-art fight; thin, dark and quiet, so the arena stays the brightest thing.
    PICTURE: the live arena canvas over a starfield.
    TYPE: Rajdhani 700 for titles, values, item names and buttons; Barlow Condensed for text (500), labels (600) and numbers that
@@ -53,16 +59,16 @@ svg{flex:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* The holo list. ::after is the fill, ::before the edge (a ring, so a see-through fill isn't tinted by it) */
-:where(.pill,.iconb>span,.stage,.frame,.bossui,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
+:where(.pill,.iconb>span,.stage,.frame,.bossui,.bossin,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
  .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip){position:relative;isolation:isolate;border:0;border-radius:0;background:none;
  --cut:8px;--ew:1px;--fill:var(--panel);--edge-c:var(--edge);--in:calc(var(--cut) + var(--ew)*.414);
  --ch:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
  --ring:polygon(evenodd,var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut),var(--cut) 0,
   var(--in) var(--ew),calc(100% - var(--ew)) var(--ew),calc(100% - var(--ew)) calc(100% - var(--in)),calc(100% - var(--in)) calc(100% - var(--ew)),
   var(--ew) calc(100% - var(--ew)),var(--ew) var(--in),var(--in) var(--ew))}
-:where(.pill,.iconb>span,.stage,.frame,.bossui,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
+:where(.pill,.iconb>span,.stage,.frame,.bossui,.bossin,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
  .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip)::after{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none;background:var(--fill);clip-path:var(--ch)}
-:where(.pill,.iconb>span,.stage,.frame,.bossui,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
+:where(.pill,.iconb>span,.stage,.frame,.bossui,.bossin,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
  .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip)::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--edge-c);clip-path:var(--ring)}
 
 #app{position:relative;max-width:480px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
@@ -92,14 +98,22 @@ svg{flex:none}
 .bar.st{height:6px;background:var(--sky-track);-webkit-mask:linear-gradient(90deg,#000 calc(100% - 2px),transparent 0) 0 0/calc((100% + 2px)/10) 100%;mask:linear-gradient(90deg,#000 calc(100% - 2px),transparent 0) 0 0/calc((100% + 2px)/10) 100%}
 .bar.st>i{background:var(--sky)}
 .sttxt{margin-left:auto;font-size:13px;font-weight:600;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
-#stwrap[hidden],.bossui[hidden]{display:none}
+#stwrap[hidden],.bossui[hidden],.bossin[hidden]{display:none}
 /* arena: all the spare height; the canvas scales the world to fit. The one holo element that is cut itself (it clips the canvas) */
 .frame{flex:1 1 0;min-height:150px;margin:0 8px;overflow:hidden;background:var(--panel-solid);clip-path:var(--ch)}
 .frame::before{z-index:1}.frame::after{content:none}
 canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:manipulation}
 /* boss banner over the top of the arena (purple = boss) */
-.bossui,.cstrip.boss{--fill:linear-gradient(var(--boss-top),var(--boss-bot));--edge-c:var(--boss);--ew:2px;filter:drop-shadow(0 0 8px var(--boss-glow))}
+.bossui,.bossin,.cstrip.boss{--fill:linear-gradient(var(--boss-top),var(--boss-bot));--edge-c:var(--boss);--ew:2px;filter:drop-shadow(0 0 8px var(--boss-glow))}
 .bossui{position:absolute;top:8px;left:8px;right:8px;display:flex;align-items:center;gap:8px;padding:8px 10px;pointer-events:none}
+/* a new boss's entrance: its name slides across the arena (feel.js shows it and sets how long) */
+.bossin{position:absolute;top:32%;left:20px;right:20px;padding:10px 14px 12px;text-align:center;pointer-events:none;animation:bossin 1.2s both}
+@keyframes bossin{0%{transform:translateX(-125%);animation-timing-function:ease-out}25%,67%{transform:none;animation-timing-function:ease-in}100%{transform:translateX(125%)}}
+.bossin span{display:block;font-size:14px;font-weight:600;letter-spacing:.24em;text-indent:.24em;text-transform:uppercase;color:var(--boss-hi)}
+.bossin b{display:block;font:700 30px/1.1 var(--f-title);letter-spacing:.04em;text-transform:uppercase}
+.bossin.calm,.bossin.calm::after{animation:none}
+/* red arena edges: heavy hits and low HP (feel.js sets the opacity) */
+.redge{position:absolute;inset:0;opacity:0;pointer-events:none;box-shadow:inset 0 0 44px 10px var(--blood)}
 .crown{color:var(--gold)}
 .bossmid{flex:1;display:flex;flex-direction:column;gap:3px}
 .bosshead{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:13px}
@@ -232,7 +246,7 @@ option{background:var(--panel-solid)}
 .card .row .btn{flex:none}
 /* Reward moments: --rr = the rarity colour */
 .prize{--rr:var(--gold);--ew:2px;--edge-c:linear-gradient(180deg,var(--rr),color-mix(in srgb,var(--rr) 25%,transparent));filter:drop-shadow(0 0 8px color-mix(in srgb,var(--rr) 45%,transparent))}
-.prize::after{background:linear-gradient(transparent,var(--sweep),transparent) 0 -24px/100% 24px no-repeat,var(--fill);animation:sweep .6s linear}
+.prize::after,.bossin::after{background:linear-gradient(transparent,var(--sweep),transparent) 0 -24px/100% 24px no-repeat,var(--fill);animation:sweep .6s linear}
 @keyframes sweep{to{background-position:0 calc(100% + 24px),0 0}}
 .prize .ihead .tile{--fill:radial-gradient(circle,color-mix(in srgb,var(--rr) 55%,transparent),transparent 70%),var(--panel-solid)}
 .flag{display:inline-block;padding:0 6px;border-radius:3px;font-size:12px;font-weight:700;white-space:nowrap;vertical-align:1px}.flag[hidden]{display:none}

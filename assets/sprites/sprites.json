@@ -108,6 +108,20 @@
     "glow": "zapper_glow.png",
     "void": "zapper_void.png"
    },
+   "burst": {
+    "normal": [
+     "#68a452",
+     "#a0a8ba"
+    ],
+    "glow": [
+     "#4eb86b",
+     "#b7afd0"
+    ],
+    "void": [
+     "#3a5042",
+     "#4f5169"
+    ]
+   },
    "size": [
     48,
     50
@@ -125,6 +139,20 @@
     "normal": "crag_crab_normal.png",
     "glow": "crag_crab_glow.png",
     "void": "crag_crab_void.png"
+   },
+   "burst": {
+    "normal": [
+     "#ac6e40",
+     "#7c482e"
+    ],
+    "glow": [
+     "#c1bc36",
+     "#8b7e26"
+    ],
+    "void": [
+     "#543b3b",
+     "#422d34"
+    ]
    },
    "size": [
     52,
@@ -144,6 +172,20 @@
     "glow": "saucerling_glow.png",
     "void": "saucerling_void.png"
    },
+   "burst": {
+    "normal": [
+     "#a0a8ba",
+     "#a4d0e4"
+    ],
+    "glow": [
+     "#b7afd0",
+     "#adb9ff"
+    ],
+    "void": [
+     "#4f5169",
+     "#516079"
+    ]
+   },
    "size": [
     48,
     34
@@ -161,6 +203,20 @@
     "normal": "dune_skitter_normal.png",
     "glow": "dune_skitter_glow.png",
     "void": "dune_skitter_void.png"
+   },
+   "burst": {
+    "normal": [
+     "#c8a876",
+     "#9c7c54"
+    ],
+    "glow": [
+     "#d0e076",
+     "#a6af52"
+    ],
+    "void": [
+     "#5f5150",
+     "#4e4043"
+    ]
    },
    "size": [
     52,
@@ -180,6 +236,20 @@
     "glow": "bruiser_glow.png",
     "void": "bruiser_void.png"
    },
+   "burst": {
+    "normal": [
+     "#429288",
+     "#a0a8ba"
+    ],
+    "glow": [
+     "#3c79a4",
+     "#b7afd0"
+    ],
+    "void": [
+     "#2c4956",
+     "#4f5169"
+    ]
+   },
    "size": [
     68,
     66
@@ -197,6 +267,20 @@
     "normal": "basalt_titan_normal.png",
     "glow": "basalt_titan_glow.png",
     "void": "basalt_titan_void.png"
+   },
+   "burst": {
+    "normal": [
+     "#58505c",
+     "#c8a876"
+    ],
+    "glow": [
+     "#675864",
+     "#d0e076"
+    ],
+    "void": [
+     "#343046",
+     "#5f5150"
+    ]
    },
    "size": [
     70,
@@ -216,6 +300,20 @@
     "glow": "goo_pup_glow.png",
     "void": "goo_pup_void.png"
    },
+   "burst": {
+    "normal": [
+     "#8cc860",
+     "#549446"
+    ],
+    "glow": [
+     "#5ae06a",
+     "#41a666"
+    ],
+    "void": [
+     "#485d47",
+     "#334a3d"
+    ]
+   },
    "size": [
     26,
     24
@@ -233,6 +331,20 @@
     "normal": "spore_puff_normal.png",
     "glow": "spore_puff_glow.png",
     "void": "spore_puff_void.png"
+   },
+   "burst": {
+    "normal": [
+     "#d6be84",
+     "#ffffff"
+    ],
+    "glow": [
+     "#d6f086",
+     "#ffffff"
+    ],
+    "void": [
+     "#645a55",
+     "#524746"
+    ]
    },
    "size": [
     26,
@@ -253,6 +365,20 @@
     "glow": "boss_overseer_glow.png",
     "void": "boss_overseer_void.png"
    },
+   "burst": {
+    "normal": [
+     "#a0a8ba",
+     "#d68ea4"
+    ],
+    "glow": [
+     "#b7afd0",
+     "#f0a993"
+    ],
+    "void": [
+     "#4f5169",
+     "#644761"
+    ]
+   },
    "size": [
     132,
     104
@@ -269,6 +395,20 @@
     "normal": "boss_olympus_wyrm_normal.png",
     "glow": "boss_olympus_wyrm_glow.png",
     "void": "boss_olympus_wyrm_void.png"
+   },
+   "burst": {
+    "normal": [
+     "#9c7c54",
+     "#c8a876"
+    ],
+    "glow": [
+     "#a6af52",
+     "#d0e076"
+    ],
+    "void": [
+     "#4e4043",
+     "#5f5150"
+    ]
    },
    "size": [
     116,
