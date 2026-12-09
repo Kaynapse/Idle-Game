@@ -32,6 +32,6 @@ function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
   <div class="sgrid">${tile('+'+fmt(g),'Gold',' gold')}${tile('+'+(S.level-lv0),`Levels (now ${S.level})`)}${tile(fmt(kills),'Enemies defeated')}
    ${tile('+'+mg(wk),`${PATHS[wk].n} mastery (now ${S.mastery[wk].lvl})${wk!=='shield'&&mg('shield')?` · Shield +${mg('shield')}`:''}`)}</div>
   <div class="offitems"><p class="sgrp">Items found · ${n}</p>${n?`<div class="rchips">${chips}</div>`:''}</div>
-  <button class="btn gold collect" data-a="closeModal">Collect</button>`,'scard offline');
+  <button class="btn gold collect" data-a="closeModal">Collect</button>`,'scard offline reward');
  R.hero.hp=stats().hp;resetStage();dirty();}
 

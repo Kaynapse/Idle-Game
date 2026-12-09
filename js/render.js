@@ -48,9 +48,9 @@ function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.widt
  c.fillStyle='#8a8f99';c.beginPath();c.arc(h.x,h.y-2,7,Math.PI,0);c.fill();c.fillStyle='#1b1e24';c.fillRect(h.x-5,h.y-3,10,2);
  if(!twoHanded()){const sa=h.face-1.1;c.fillStyle='#6b4f32';c.strokeStyle=RAR[S.equip.shield.rar].c;c.lineWidth=2;c.beginPath();c.arc(h.x+Math.cos(sa)*11,h.y+Math.sin(sa)*11,6.5,0,7);c.fill();c.stroke();}
  if(h.immune>0){c.strokeStyle='#7fd3ff';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,17,0,7);c.stroke();}
- // damage numbers: small grey-white hits, bigger gold crits, red for damage to the hero; they fade out
- c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`700 ${f.big?13:9}px Inter,sans-serif`;
-  c.strokeStyle='#000a';c.lineWidth=2.5;c.strokeText(f.t,f.x,f.y);c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}
+ // damage numbers (colours in FX_COL): small white hits, bigger yellow crits, red for damage to the hero; they fade out
+ c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`${f.big?13:9}px 'Lilita One',sans-serif`;
+  c.strokeStyle='#14101e';c.lineWidth=2.5;c.lineJoin='round';c.strokeText(f.t,f.x,f.y);c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}
  // loot orbs: a glowing orb (Rare/Epic first wait at the drop spot) that arcs to the hero; Epic flashes the arena
  const L=LOOT_FX;for(const l of R.loot){if(l.t<0)continue;
   const k=Math.max(0,Math.min(1,(l.t-l.hold)/L.fly)),e=k<0.5?2*k*k:1-2*(1-k)**2,ox=l.x+(h.x-l.x)*e,oy=l.y+(h.y-l.y)*e-Math.sin(Math.PI*k)*L.arc;

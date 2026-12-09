@@ -77,7 +77,7 @@ function hit(e,dmg,o={}){if(e.dead)return;
  if(e.stun>0&&act('blunt','punish'))dmg*=1.6;
  const real=Math.min(dmg,e.hp);e.hp-=dmg;e.flash=Math.max(e.flash||0,o.crit?HIT_FLASH.crit:HIT_FLASH.hit);e.flashCrit=!!(o.crit||e.flashCrit&&e.flash>HIT_FLASH.hit);
  if(o.src!=='shield')addMastery(S.equip.weapon.kind,real/enemyHp(stageIdx())*4);
- if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?'#ffd34d':'#ddd6c8',o.crit);
+ if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?FX_COL.crit:FX_COL.hit,o.crit);
  if(e.hp<=0)kill(e,o);}
 function aoe(x,y,rad,dmg,o){fxRing(x,y,rad,o.src==='shield'?'#6fb2ff':'#d8b25a');for(const e of R.enemies)if(!e.dead&&Math.hypot(e.x-x,e.y-y)<rad+e.r)hit(e,dmg,o);}
 function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.weapon.kind;
@@ -107,16 +107,16 @@ function kill(e,o){e.dead=true;play(e.boss?'bossDown':'kill');const i=stageIdx()
  if(R.clear)return;
  if(isBoss()){if(e.boss)R.clear=true;}else if((R.kills+=ro.prog)>=KILLS_PER_STAGE)R.clear=true;}
 function damageHero(e){const h=R.hero,st=stats();
- if(h.immune>0){fxText(h.x,h.y-16,'Immune','#7fd3ff');return;}
- if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-16,'Block','#8fc1ff');
+ if(h.immune>0){fxText(h.x,h.y-16,'Immune',FX_COL.guard);return;}
+ if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-16,'Block',FX_COL.guard);
   if(act('shield','bash'))stunEnemy(e,1);
   if(act('shield','thorns'))hit(e,st.dmg*0.5,{src:'shield'});
   if(act('shield','bulwark')&&++h.blocks%5===0)aoe(h.x,h.y,90,st.dmg*2,{src:'shield'});
   return;}
  let dmg=e.dmg;
  if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=3)dmg*=0.8;
- h.hp-=dmg;R.hurtT=0.45;play('hurt');fxText(h.x,h.y-16,'-'+fmt(dmg),'#ff6b5e');
- if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-28,'Second Wind','#7fe08a',true);}
+ h.hp-=dmg;R.hurtT=0.45;play('hurt');fxText(h.x,h.y-16,'-'+fmt(dmg),FX_COL.taken);
+ if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-28,'Second Wind',FX_COL.heal,true);}
  if(h.hp<=0)R.death=true;}
 
 function update(dt){const h=R.hero,st=stats();

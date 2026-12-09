@@ -4,6 +4,15 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.95 (2026-12-09)
+
+- **Build:** New look around the arena (Reskin 1): deep space background with a static starfield, glass pills for the top strip, stage row, combat strip and chips, solid navy sheets and cards, Lilita One for titles, values, gold, tabs and buy buttons, Nunito for text.
+- **Build:** Every icon is now filled and chunky with a dark outline: tabs, cog, crown, heart, locks, Settings and How to play rows, item tiles and all 24 mutation icons (Whirlwind, Earthquake, Executioner and Thorns got new shapes with the same meaning). Skill slots show a lock instead of the word Skill.
+- **Build:** Carved gold frame with corner studs, only at reward moments: Rare and Epic item cards, the offline summary, and a thin version on "found!" toasts.
+- **Build:** Item tiles: rarity border and inner glow instead of the bottom strip; equipped items get an accent E tag; salvage selection is a red outline.
+- **Design:** New colour roles: cyan accent for XP, the active tab, selection and switches; blue stage bar; purple boss banner with glow; gold only for buy, confirm and gold. New rarity colours and damage-number colours (white hits, yellow crits, red damage taken, green heals). White text on green or red gets a dark stroke for contrast.
+- **Code:** Every colour is a CSS variable in :root (tests check that none sits outside it); damage-number colours are FX_COL in config.js. Tests now read colours from the tokens. New tests for fonts, tokens, filled tab icons, reward frames, and the one-screen layout with Google Fonts blocked.
+
 ## v0.4.94 (2026-12-08)
 
 - **Tuning:** Smaller jump between chapters: enemy HP ×1.4 per chapter (was ×1.5), enemy hit ×1.35 (was ×1.42). Applies to every enemy and boss, so it grows from chapter 2 on. Boss bot (3 × 8h): the chapter 7 boss falls on the first try (was 7–23 tries), bosses 1–6 within 3 tries, and the bot is about one chapter further at 3h. The chapter 8 boss is still a wall.

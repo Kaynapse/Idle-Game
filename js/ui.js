@@ -5,13 +5,14 @@
 const $=id=>document.getElementById(id);
 function fmt(n){if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));const u=['K','M','B','T','Qa','Qi'];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}return n.toFixed(n<10?2:n<100?1:0)+u[i];}
 const bagLabel=()=>`+${BAG.row} slots · ${fmt(bagCost()).replace(/(\.\d*?)0+(?=[A-Z])/,'$1').replace(/\.(?=[A-Z])/,'')} g`;// 8.00K -> 8K
-function toast(t,top,name,nc){if(R.quiet)return;const box=$(top?'ltoasts':'toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast';
+function toast(t,top,name,nc){if(R.quiet)return;const box=$(top?'ltoasts':'toasts');while(box.children.length>=3)box.firstChild.remove();const d=document.createElement('div');d.className='toast'+(top?' reward':'');if(top&&nc)d.style.setProperty('--rr',nc);
  if(name){const b=document.createElement('b');b.textContent=name;b.style.color=nc;d.append(b,t);}else d.textContent=t;box.appendChild(d);setTimeout(()=>d.remove(),3000);if(top)placeTopToasts();}
 // Item-found toasts sit at the top of the arena: under the boss banner when one shows, or under the combat strip (HP) when the menu sheet covers the arena
 function placeTopToasts(){const box=$('ltoasts');if(!box.firstChild)return;const sheet=panelOpen&&!WIDE_MQ.matches,ref=$(sheet?'cstrip':'frame').getBoundingClientRect();
  const top=sheet?ref.bottom:$('bossui').hidden?ref.top:$('bossui').getBoundingClientRect().bottom;
  box.style.top=top+6+'px';box.style.left=ref.left+8+'px';box.style.width=ref.width-16+'px';}
-function showModal(html,cls='',border=''){const c=$('mcard');c.className='card '+cls;c.style.borderColor=border;c.innerHTML=html;R.card=null;$('modal').classList.add('show');}
+// cls 'reward' gives the carved frame (reward moments only); rr = its inner ring colour (rarity), accent by default
+function showModal(html,cls='',rr=''){const c=$('mcard');c.className='card '+cls;c.style.cssText=rr?'--rr:'+rr:'';c.innerHTML=html;R.card=null;$('modal').classList.add('show');}
 let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
 // Phones: a tab opens its menu as a sheet over the arena (the fight keeps running underneath, a slim combat strip
 // stays on top); the same tab, ✕, a tap on the strip or a swipe down closes it. Wide screens: the menu is the right-hand panel.
@@ -26,7 +27,7 @@ function closeSheet(){if(!panelOpen)return;panelOpen=false;showTabs();}
 let stripSeen='';
 function updateStrip(st,bs){const h=R.hero,key=stageIdx()+'/'+(R.fails||0);
  if(key!==stripSeen){if(stripSeen&&panelOpen){const c=$('cstrip');c.classList.remove('flash');void c.offsetWidth;c.classList.add('flash');}stripSeen=key;}
- if(!panelOpen)return;
+ if(!panelOpen)return;$('cstrip').classList.toggle('boss',bs);
  $('cst').textContent=`${S.chapter}-${S.stage}`;$('chpbar').style.width=R.hpShow*100+'%';$('chp').classList.toggle('low',h.hp/st.hp<0.3);
  $('chptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)}`;$('cprog').hidden=bs;$('cboss').hidden=!bs;$('ctime').hidden=!bs;
  if(bs){$('cbossbar').style.width=$('bossbar').style.width;$('ctime').textContent=$('bosstime').textContent;$('ctime').classList.toggle('urgent',R.bossT<10);}
@@ -44,16 +45,21 @@ const isUpgrade=it=>upgrades().has(it.id);
 function baseEquip(){const k=S.equip.weapon.kind;return{weapon:{kind:k,ilvl:0,rar:0,val:10,...(WEP[k].twoHand?{hp:30*TWO_HAND_HP}:{}),aff:{}},
  shield:{kind:'shield',ilvl:0,rar:0,val:30,block:0.10,aff:{}}};}
 function gearAff(){const A={};for(const it of twoHanded()?[S.equip.weapon]:[S.equip.weapon,S.equip.shield])for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];return A;}
-const ICON={greatsword:'<path d="M14 4h6v6L9 21l-6-6z"/><path d="M5 13l6 6"/>',blunt:'<rect x="9" y="3" width="11" height="7" rx="1"/><path d="M12 10L4 20"/>',
- shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'};
-const icon=(k,s=30)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[k]}</svg>`;
-const lockSvg=(on,s=12)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s<16?2.4:2}" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on?'M8 11V8a4 4 0 0 1 8 0v3':'M8 11V7a4 4 0 0 1 8 0'}"/></svg>`;
+// Filled chunky icons: shapes in currentColor (the rarity colour on tiles) with a dark outline from the outer <svg>.
+const SVG_OUT='viewBox="0 0 24 24" fill="none" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"';
+const ICON={greatsword:'<path d="M14.5 3H21v6.5L9.5 21 3 14.5z" fill="currentColor"/><path d="M8 13l3 3"/>',
+ blunt:'<path d="M12.5 10L4 20.5" stroke-width="5.4"/><path d="M12.5 10L4 20.5" stroke="currentColor" stroke-width="2.6"/><rect x="9" y="2.5" width="12.5" height="8" rx="1.8" fill="currentColor"/>',
+ shield:'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/>'};
+const icon=(k,s=30)=>`<svg width="${s}" height="${s}" ${SVG_OUT}>${ICON[k]}</svg>`;
+// Padlock: filled body; the shackle is drawn in the icon colour so locked (closed) and unlocked (open) stay readable at 12px
+const lockSvg=(on,s=12)=>`<svg width="${s}" height="${s}" ${SVG_OUT}><path d="${on?'M8 11V8a4 4 0 0 1 8 0v3':'M8 11V7a4 4 0 0 1 8 0'}" stroke="currentColor" stroke-width="2.8"/><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="currentColor"/></svg>`;
 const handText=it=>it.kind==='shield'?'Shield':WEP[it.kind].twoHand?'Two-handed':'One-handed';
-// One item tile: rarity frame + bottom strip, icon, item level, ▲ upgrade, padlock; a gold NEW pill while new (card not opened yet).
+// One item tile: rarity frame and glow, icon, item level, ▲ upgrade, padlock; a gold NEW pill while new (card not opened yet),
+// an accent E on equipped items.
 function tile(it,salv){const up=!isEquipped(it)&&isUpgrade(it),sel=salv&&R.salv.has(it.id),off=salv&&it.locked;
  const lab=`${itemName(it)}, iLvl ${it.ilvl}${up?', upgrade':''}${it.locked?', locked':''}${it.fresh?', new':''}${sel?', selected':''}`;
  return `<button class="tile${it.fresh?' fresh':''}${sel?' sel':''}" style="--rc:${RAR[it.rar].c}" data-a="${salv?'salvSel':'card'}" data-id="${it.id}" aria-label="${lab}"${off?' disabled':''}${salv?` aria-pressed="${sel}"`:''}>
-  ${icon(it.kind)}<span class="tstrip"></span><span class="til">${it.ilvl}</span>${up?'<span class="tup">▲</span>':''}${it.locked?`<span class="tlk">${lockSvg(true)}</span>`:''}${it.fresh?'<span class="tnew">NEW</span>':''}
+  ${icon(it.kind)}<span class="til">${it.ilvl}</span>${up?'<span class="tup">▲</span>':''}${it.locked?`<span class="tlk">${lockSvg(true)}</span>`:''}${it.fresh?'<span class="tnew">NEW</span>':isEquipped(it)?'<span class="teq" aria-hidden="true">E</span>':''}
   ${sel?'<span class="tck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span>':''}</button>`;}
 // Item card (modal): stats, extra stats, comparison with what's equipped, Equip / Lock / Salvage. Equipped items: Lock only.
 function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(it),kv=(k,v)=>`<span class="k">${k}</span><span class="v">${v}</span>`;
@@ -74,7 +80,7 @@ function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(
   ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage ${fmt(salvageVal(it))} g</button>`}</div>`;}
 function closeCard(){if(R.card){R.card=null;$('modal').classList.remove('show');}}
 function openCard(id){const it=findItem(id);if(!it)return;if(it.fresh){delete it.fresh;saveGame();dirty();}
- showModal(cardHtml(it),'icard');$('mcard').style.borderTopColor=RAR[it.rar].c;R.card=id;}
+ showModal(cardHtml(it),'icard'+(it.rar>=2?' reward':''),RAR[it.rar].c);R.card=id;}// Rare and Epic: the carved reward frame
 // What's new: patch notes, newest first; opening them clears the gold dot on ⚙.
 const notesUnread=()=>S.seenNotes!==PATCH_NOTES[0][0];
 function showNotes(){S.seenNotes=PATCH_NOTES[0][0];saveGame();
@@ -126,7 +132,7 @@ function trainCard(k){const t=TRAIN[k],l=S.training[k],c=trainCost(k,l);
 // Mastery tab: header, then the tree (a centre line with one row per milestone: level circle, the two mutations left
 // and right as icon nodes), then a card for the selected mutation. Node states: chosen / lost (the other option of a
 // chosen pick) / avail (can be picked now) / locked. With no node tapped yet, a waiting pick's first option is selected.
-const mutIcon=(m,sz=24)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${m[3]}</svg>`;
+const mutIcon=(m,sz=30)=>`<svg width="${sz}" height="${sz}" ${SVG_OUT}>${m[3]}</svg>`;
 function mutState(p,ms,id){const pk=S.picks[p][ms];return pk===id?'chosen':pk?'lost':S.mastery[p].lvl>=ms?'avail':'locked';}
 function mutSel(p){if(R.mutSel?.p===p)return R.mutSel;const ms=msFor(p).find(ms=>S.mastery[p].lvl>=ms&&!S.picks[p][ms]);
  return ms?{p,ms,id:MUT[p][ms][0][0]}:null;}

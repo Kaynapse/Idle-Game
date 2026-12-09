@@ -27,6 +27,12 @@ def check(name, ok, detail=''):
     buf.append(line) if buf is not None else print(line)
 
 
+async def tok(page, *names):
+    """Computed colours of CSS tokens on :root, as 'rgb(r, g, b)' strings (tests follow the tokens, so a colour retune never breaks them)."""
+    return await page.evaluate("""ns=>{const d=document.createElement('i');document.body.append(d);const o={};
+      for(const n of ns){d.style.color=`var(--${n})`;o[n]=getComputedStyle(d).color;}d.remove();return o}""", list(names))
+
+
 async def booted(page):
     """Wait until the game has booted and drawn its HUD once (replaces fixed sleeps after loading)."""
     await page.wait_for_function("typeof R==='object'&&document.getElementById('hptxt').textContent!=='HP'")
@@ -174,8 +180,9 @@ async def test_boss_banner(browser):
     label, loot = await page.inner_text('#stagelbl'), await page.inner_text('#sttxt')
     purple = await page.evaluate("getComputedStyle(document.getElementById('bossbar')).backgroundImage")
     urgent = await page.evaluate("R.bossT=8;updateHud();document.getElementById('bosstime').classList.contains('urgent')")
+    B = (await tok(page, 'boss'))['boss']
     ok = (shown and name == 'Warlord of Chapter 7' and re.fullmatch(r'\d:\d\d', t) and ' / ' in hp
-          and label == 'Stage 7-10 · Boss' and 'loot' in loot and '142, 90, 214' in purple and urgent)
+          and label == 'Stage 7-10 · Boss' and 'loot' in loot and B in purple and urgent)
     check('boss banner: name, purple HP bar and timer (red under 10s) on a boss stage; loot left, no stage bar',
           ok and not errors, errors or dict(shown=shown, name=name, t=t, hp=hp, label=label, loot=loot, purple=purple, urgent=urgent))
     await page.evaluate('setIdx(0)')
@@ -187,7 +194,7 @@ async def test_boss_banner(browser):
 
 async def test_hud(browser):
     page, errors = await open_game(browser)
-    r = await page.evaluate("""()=>({skills:[...document.querySelectorAll('.slot.skill')].map(e=>e.textContent),
+    r = await page.evaluate("""()=>({skills:[...document.querySelectorAll('.slot.skill')].map(e=>e.getAttribute('aria-label')+(e.querySelector('svg')?' +icon':'')),
       locked:[...document.querySelectorAll('.tab.locked')].map(e=>e.textContent.trim()),
       slotH:Math.min(...[...document.querySelectorAll('.slot,#prev,#next')].map(e=>e.getBoundingClientRect().height)),
       tabH:Math.min(...[...document.querySelectorAll('.tab')].map(e=>e.getBoundingClientRect().height)),
@@ -202,7 +209,7 @@ async def test_hud(browser):
     # damage numbers: never more than FX_TEXT_MAX at once, each gone after FX_TEXT_LIFE
     fx = await page.evaluate("""()=>{update=()=>{};R.fx=[];for(let k=0;k<20;k++)fxText(100,100,String(k),'#fff');
       const T=R.fx.filter(f=>f.k==='t');return {n:T.length,last:T[T.length-1].t,life:T[0].life,max:FX_TEXT_MAX,cfg:FX_TEXT_LIFE};}""")
-    ok = (r['skills'] == ['Skill'] * 3 and r['locked'] == ['Soon', 'Soon'] and r['slotH'] >= 52 and r['tabH'] >= 44
+    ok = (r['skills'] == ['Skill slot, coming later +icon'] * 3 and r['locked'] == ['Soon', 'Soon'] and r['slotH'] >= 52 and r['tabH'] >= 44
           and r['push'] and closed and opened and shut and fx['n'] == fx['max'] == 6 and fx['last'] == '19' and fx['life'] == fx['cfg'] == 0.6)
     check('HUD: 3 skill slots, Auto-push slot, 2 locked nav slots; tabs open and close the panel; max 6 damage numbers',
           ok and not errors, errors or dict(r=r, closed=closed, opened=opened, shut=shut, fx=fx))
@@ -267,8 +274,9 @@ async def test_sheet(browser):
     boss = await page.evaluate("""()=>({prog:!document.getElementById('cprog').hidden,boss:!document.getElementById('cboss').hidden,
       time:document.getElementById('ctime').hidden?'':document.getElementById('ctime').textContent,
       bar:getComputedStyle(document.querySelector('#cboss>i')).backgroundImage})""")
+    B = (await tok(page, 'boss'))['boss']
     strip = (' / ' in normal['hp'] and normal['prog'] and not normal['boss'] and not normal['time']
-             and not boss['prog'] and boss['boss'] and re.fullmatch(r'\d:\d\d', boss['time']) and '142, 90, 214' in boss['bar'])
+             and not boss['prog'] and boss['boss'] and re.fullmatch(r'\d:\d\d', boss['time']) and B in boss['bar'] and await page.evaluate("document.getElementById('cstrip').classList.contains('boss')"))
     check('sheet: covers the arena between top strip and nav; the fight keeps running; strip shows HP/progress, then boss HP + timer',
           covers and running and strip and not errors, errors or dict(rects=rects, a=a, b=b, normal=normal, boss=boss))
     # A fall flashes the strip; modals still show above an open sheet.
@@ -640,10 +648,10 @@ async def test_item_card(browser):
     page, errors = await gear_page(browser)
     await card(page, 'UP')
     txt = await page.inner_text('#mcard')
-    border = await page.evaluate("document.getElementById('mcard').style.borderTopColor")
+    border = await page.evaluate("document.getElementById('mcard').classList.contains('reward')")
     up_ok = ('Upgrade' in txt and 'Two-handed · iLvl 90' in txt and 'DPS' in txt and 'Toughness' in txt
              and 'Your shield is unused with this weapon.' in txt and 'Bonus HP' in txt
-             and await page.is_visible('#mcard [data-a=equip]') and border != '')
+             and await page.is_visible('#mcard [data-a=equip]') and border)
     gold0, val = await page.evaluate("[S.gold,salvageVal(findItem('UP'))]")
     await page.click('#mcard [data-a=salv]')
     await page.wait_for_timeout(100)
@@ -703,7 +711,7 @@ async def test_salvage_mode(browser):
     await page.wait_for_timeout(100)
     picked = await sel()
     look = await page.evaluate('''()=>{const t=document.querySelector('#panel .tile[data-id="UP"]'),cs=getComputedStyle(t);
-      return {sel:t.classList.contains('sel'),bw:cs.borderTopWidth,check:!!t.querySelector('.tck')};}''')
+      return {sel:t.classList.contains('sel'),bw:cs.outlineWidth,check:!!t.querySelector('.tck')};}''')
     want = await page.evaluate("()=>{const l=S.inv.filter(i=>R.salv.has(i.id));return {n:l.length,g:l.reduce((a,i)=>a+salvageVal(i),0)}}")
     want_txt = await page.evaluate(f"fmt({want['g']})")
     btn = await page.inner_text('[data-a=salvDo]')
@@ -761,15 +769,16 @@ async def test_stats_tiles(browser):
     by = {t['l']: t for t in lay['tiles']}
     ok = (lay['g'] == ['Offense', 'Defense', 'Bonuses'] and labels == ['Damage per second', 'Damage per hit', 'Attacks per second',
           'Crit chance', 'Crit damage', 'Targeting', 'Max HP', 'Block', 'Regen', 'Gold', 'XP', 'Drops']
-          and all(t['fs'] == '18px' and t['ls'] == '11px' for t in lay['tiles'] if t['l'] != 'Damage per second')
-          and lay['head'] == 'rgb(240, 212, 138)' and lay['hint'] == 'Tap a stat to see where it comes from' and lay['old'] == 0
+          and all(t['fs'] == '19px' and t['ls'] == '11px' for t in lay['tiles'] if t['l'] != 'Damage per second')
+          and lay['head'] == (await tok(page, 'ink'))['ink'] and lay['hint'] == 'Tap a stat to see where it comes from' and lay['old'] == 0
           and by['Targeting']['v'] == 'Toughest' and by['Targeting']['tag'] == 'DIV' and by['Crit chance']['v'] == '10%'
           and by['Gold']['v'] == '+10%' and by['XP']['v'] == '+0%'
           and await page.evaluate("Math.abs(+document.querySelector('.stile.head').dataset.total-dpsOf(stats()))<1e-6"))
-    check('stats: Offense / Defense / Bonuses groups with a gold DPS card and 18px tiles; no "base · gear" lines',
+    check('stats: Offense / Defense / Bonuses groups with a big DPS card and 19px tiles; no "base · gear" lines',
           ok, lay)
 
     bad, seen = [], []
+    T = await tok(page, 'ok', 'accent')
     for k in ('dps', 'dmg', 'aps', 'crit', 'critMult', 'hp', 'block', 'regen', 'goldM', 'xpM', 'dropM'):
         await page.click(f'[data-a=stat][data-k={k}]')
         await page.wait_for_timeout(60)
@@ -781,8 +790,8 @@ async def test_stats_tiles(browser):
         seen.append(r['open'])
         names = [p['n'] for p in r['parts']]
         if (r['open'] != [k] or names != ['Without gear', 'From gear'] or abs(sum(p['v'] for p in r['parts']) - r['total']) > 1e-9 * max(1, r['total'])
-                or r['parts'][1]['c'] != 'rgb(111, 191, 128)' or not r['parts'][1]['t'].startswith(('+', '−'))
-                or not r['wide'] or r['border'] != 'rgb(216, 178, 90)'):
+                or r['parts'][1]['c'] != T['ok'] or not r['parts'][1]['t'].startswith(('+', '−'))
+                or not r['wide'] or r['border'] != T['accent']):
             bad.append((k, r))
     check('stats: tapping a tile opens it full width with "Without gear" + "From gear" adding up to the total; one open at a time',
           not bad, bad[:2])
@@ -813,7 +822,7 @@ async def test_training_cards(browser):
       return {k:c.dataset.k,lv:c.querySelector('.lvb').textContent,line:c.querySelector('.tinfo .small').textContent,
         btn:b?{t:b.textContent,dis:b.disabled,bg:getComputedStyle(b).backgroundColor}:null,max:m?m.textContent:null}})""")
     by = {c['k']: c for c in cards}
-    gold = 'rgb(216, 178, 90)'
+    gold = (await tok(page, 'gold'))['gold']
     ok = ([c['k'] for c in cards] == ['str', 'vit', 'haste', 'prec', 'fer']
           and by['str']['lv'] == 'Lv 22' and by['str']['line'] == '+10% damage per level · now +220%'
           and by['haste']['lv'] == 'Lv 10/10' and by['haste']['max'] == 'Max' and by['haste']['btn'] is None
@@ -1007,15 +1016,16 @@ LOOT_SETUP = """()=>{window.U=update;update=()=>{};R.enemies=[];R.spawnT=999;R.w
 async def test_loot_beams(browser):
     page, errors = await open_game(browser)
     await page.evaluate(LOOT_SETUP)
+    RAR_C = await page.evaluate('RAR.map(r=>r.c)')
     c = await page.evaluate("""()=>{drop(0);const l=R.loot.map(l=>({c:l.c,hold:l.hold}));step(0.5);
       return {l,left:R.loot.length,ring:R.fx.some(f=>f.k==='r'&&f.c===RAR[0].c),inv:S.inv.length};}""")
     check('loot: a drop flies an orb in its rarity colour that ends in a burst on the hero within 1s',
-          c == {'l': [{'c': '#7d786e', 'hold': 0}], 'left': 0, 'ring': True, 'inv': 1}, c)
+          c == {'l': [{'c': RAR_C[0], 'hold': 0}], 'left': 0, 'ring': True, 'inv': 1}, c)
     e = await page.evaluate("""()=>{R.fx=[];drop(3);const o={c:R.loot[0].c,hold:R.loot[0].hold,flash:R.flash>0};step(0.2);o.flashGone=R.flash===0;
       step(0.5);o.still=R.loot.length;step(0.3);o.left=R.loot.length;o.ring=R.fx.some(f=>f.k==='r'&&f.c===RAR[3].c);
       o.top=document.getElementById('ltoasts').textContent;o.bottom=document.getElementById('toasts').textContent;return o;}""")
     check('loot: an Epic orb waits at the drop spot, flashes the arena, lands, and its toast shows at the top',
-          e['c'] == '#8f6fc4' and e['hold'] == 0.5 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0 and e['ring'] and 'Epic' in e['top'] and 'found!' in e['top']
+          e['c'] == RAR_C[3] and e['hold'] == 0.5 and e['flash'] and e['flashGone'] and e['still'] == 1 and e['left'] == 0 and e['ring'] and 'Epic' in e['top'] and 'found!' in e['top']
           and 'found!' not in e['bottom'], e)
     r = await page.evaluate("()=>{drop(2);const o={hold:R.loot[0].hold,flash:R.flash};step(1.2);R.fx=[];return o;}")
     check('loot: a Rare orb also waits at the drop spot, without a flash', r == {'hold': 0.5, 'flash': 0}, r)
@@ -1036,7 +1046,7 @@ async def test_loot_beams(browser):
       step(0.5);const t=R.fx.find(f=>f.k==='t');o.text=t&&t.t;o.tc=t&&t.c;o.ring=R.fx.some(f=>f.k==='r');S.autoSalv=0;return o;}""")
     check('loot: an auto-salvaged drop flies a grey orb that turns into gold "+X g" text',
           sv['c'] == '#8a8f99' and sv['paid'] and not sv['kept'] and (sv['text'] or '').startswith('+') and sv['text'].endswith(' g')
-          and sv['tc'] == '#d8b25a' and not sv['ring'], sv)
+          and sv['tc'] == '#ffb51f' and not sv['ring'], sv)
     cap = await page.evaluate("""()=>{R.fx=[];for(let k=0;k<12;k++)drop(0);return {loot:R.loot.length,rings:R.fx.filter(f=>f.k==='r').length};}""")
     two = await page.evaluate("()=>{step(1);R.loot=[];drop(0);drop(0,1);return R.loot.map(l=>[l.x,+l.t.toFixed(2)]);}")
     check('loot: at most 8 in flight, extras burst at once; a boss second drop starts later and to the side',
@@ -1065,16 +1075,17 @@ async def test_cleanup1(browser):
     await page.wait_for_timeout(150)
     t = await page.evaluate("""()=>{const q=(t,s)=>t.querySelector(s),cs=e=>e&&getComputedStyle(e),tiles=[...document.querySelectorAll('#panel .grid .tile')];
       const one=id=>tiles.find(t=>t.dataset.id===id);const r=one('R1'),up=one('UP'),lk=one('LOCK');
-      return {pal:RAR.map(r=>[r.c,r.t]),bg:cs(r).backgroundColor,border:cs(r).borderTopColor,strip:cs(q(r,'.tstrip')).backgroundColor,icon:cs(r).color,
+      return {pal:RAR.map(r=>[r.c,r.t]),bg:cs(r).backgroundColor,border:cs(r).borderTopColor,strip:!!q(r,'.tstrip'),icon:cs(r).color,
         il:cs(q(r,'.til')).color,upPos:[cs(q(up,'.tup')).left,cs(q(up,'.tup')).bottom,cs(q(up,'.tup')).color],lock:cs(q(lk,'.tlk')).color,
         nw:!!q(r,'.tnew'),nwText:q(r,'.tnew')&&q(r,'.tnew').textContent,nwTop:q(r,'.tnew')&&q(r,'.tnew').getBoundingClientRect().top<r.getBoundingClientRect().top,
         others:tiles.filter(t=>t!==r&&q(t,'.tnew')).length};}""")
-    check('cleanup: calm rarity palette and lighter name colours in config',
-          t['pal'] == [['#7d786e', '#b8b2a5'], ['#5e9a6b', '#8cc29a'], ['#5f8ec4', '#8fb2dc'], ['#8f6fc4', '#b9a2e0']], t['pal'])
-    check('cleanup: tiles are neutral with a 60% rarity border, rarity strip and icon; grey item level and padlock, green ▲ bottom-left',
-          t['bg'] == 'rgb(34, 37, 44)' and t['border'] == 'color(srgb 0.372549 0.556863 0.768627 / 0.6)' and t['strip'] == 'rgb(95, 142, 196)'
-          and t['icon'] == 'rgb(95, 142, 196)' and t['il'] == 'rgb(184, 178, 165)' and t['upPos'][0] == '4px' and t['upPos'][2] == 'rgb(95, 191, 117)'
-          and t['lock'] == 'rgb(184, 178, 165)', t)
+    T = await tok(page, 'tile', 'ink', 'ok')
+    rgb = lambda h: 'rgb(%d, %d, %d)' % tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    check('reskin: rarity colours (frame / readable name) from the UI kit',
+          t['pal'] == [['#a8a196', '#cfc9bf'], ['#4fb86c', '#8fdca2'], ['#3d8fe0', '#8fc0f2'], ['#9a63ea', '#c7a6f7']], t['pal'])
+    check('reskin: glass tiles with a rarity border and icon, no bottom strip; light item level and padlock, green ▲ bottom-left',
+          t['bg'] == T['tile'] and t['border'] == rgb('#3d8fe0') and not t['strip'] and t['icon'] == rgb('#3d8fe0')
+          and t['il'] == T['ink'] and t['upPos'][0] == '4px' and t['upPos'][2] == T['ok'] and t['lock'] == T['ink'], (t, T))
     check('cleanup: a gold NEW pill sticks out of an unseen tile, only there', t['nw'] and t['nwText'] == 'NEW' and t['nwTop'] and t['others'] == 0, t)
     await card(page, 'R1')
     c = await page.evaluate("""()=>({x:!!document.querySelector('#mcard .cardx[data-a=closeModal]'),link:!!document.querySelector('#mcard .btn.link'),
@@ -1090,13 +1101,13 @@ async def test_cleanup1(browser):
     await page.wait_for_timeout(100)
     outside = not await page.is_visible('#modal.show')
     check('cleanup: item card has a round ✕ top-right (no Close link), name in the light colour; ✕ and a tap outside close it; NEW goes once opened',
-          c['x'] and not c['link'] and c['name'] == 'rgb(143, 178, 220)' and c['top'] == 'rgb(95, 142, 196)' and c['cr'] - c['xr'] < 20
+          c['x'] and not c['link'] and c['name'] == 'rgb(143, 192, 242)' and c['top'] == (await tok(page, 'frame'))['frame'] and c['cr'] - c['xr'] < 20
           and c['xh'] >= 40 and closed and outside and gone, dict(c=c, closed=closed, outside=outside, gone=gone))
     # Toast: item name in its light rarity colour
     tc = await page.evaluate("""()=>{rollRarity=()=>3;dropItem(5,false,40,60);const b=document.querySelector('#ltoasts .toast:last-child b');
       return {name:b&&b.textContent,color:b&&getComputedStyle(b).color,text:document.querySelector('#ltoasts .toast:last-child').textContent};}""")
     check('cleanup: found toasts show the item name in its light rarity colour',
-          tc['color'] == 'rgb(185, 162, 224)' and tc['text'] == tc['name'] + ' found!' and tc['name'].startswith('Epic'), tc)
+          tc['color'] == 'rgb(199, 166, 247)' and tc['text'] == tc['name'] + ' found!' and tc['name'].startswith('Epic'), tc)
     # "?" is gone from the top strip; How to play is the first row in Settings and opens help
     q = await page.evaluate("({top:!!document.querySelector('#toprow [data-a=help]'),cog:document.querySelectorAll('#toprow [data-a=settings] svg path').length})")
     await page.click('[data-a=settings]')
@@ -1325,14 +1336,14 @@ async def test_mastery_tree(browser):
     reset = await page.evaluate("JSON.stringify(S.picks.greatsword)")
     check('mastery tree: Reset picks clears the path', reset == '{}', reset)
 
-    icons = await page.evaluate("""Object.entries(MUT).flatMap(([p,ms])=>Object.values(ms).flat().map(m=>({id:m[0],ok:typeof m[3]==='string'&&/<(path|circle)/.test(m[3])})))""")
+    icons = await page.evaluate("""Object.entries(MUT).flatMap(([p,ms])=>Object.values(ms).flat().map(m=>({id:m[0],ok:typeof m[3]==='string'&&/currentColor/.test(m[3])})))""")
     ids = [i['id'] for i in icons]
     drawn = []
     for p in ('greatsword', 'shield', 'blunt'):
         await page.click(f'.seg [data-k={p}]')
         await page.wait_for_timeout(80)
-        drawn.append(await page.evaluate("[...document.querySelectorAll('#panel .mnode')].every(n=>n.querySelector('svg path,svg circle'))&&document.querySelectorAll('#panel .mnode').length"))
-    check('mastery tree: every mutation has its own line icon, drawn on every path',
+        drawn.append(await page.evaluate("[...document.querySelectorAll('#panel .mnode')].every(n=>n.querySelector('svg [fill=currentColor],svg [stroke=currentColor]'))&&document.querySelectorAll('#panel .mnode').length"))
+    check('mastery tree: every mutation has its own filled icon, drawn on every path',
           all(i['ok'] for i in icons) and len(ids) == 24 and len(set(ids)) == 24 and drawn == [12, 6, 6] and not errors, (drawn, errors))
     await page.context.close()
 
@@ -1585,12 +1596,72 @@ async def test_data_reference(browser):
     check('data reference: docs/DATA.md matches config.js (run python tools/data_reference.py)', not diff, diff)
 
 
+async def test_reskin(browser):
+    # Reskin 1: Lilita One + Nunito, colour tokens on :root only, filled icons, carved frame only at reward moments
+    root = Path(__file__).resolve().parent.parent
+    page, errors = await open_game(browser)
+    await page.click('[data-tab=gear]')
+    await page.wait_for_timeout(300)
+    f = await page.evaluate("""({title:getComputedStyle(document.getElementById('sheettitle')).fontFamily,body:getComputedStyle(document.body).fontFamily,
+      lvl:getComputedStyle(document.getElementById('lvl')).fontFamily})""")
+    old = [str(x.relative_to(root)) for x in [root / 'index.html', root / 'css/style.css', *sorted((root / 'js').glob('*.js'))]
+           if re.search(r'Cinzel|\bInter\b', x.read_text(encoding='utf-8'))]
+    check('reskin: Lilita One for titles, Nunito for text; no Cinzel or Inter left',
+          'Lilita One' in f['title'] and 'Lilita One' in f['lvl'] and 'Nunito' in f['body'] and not old, (f, old))
+    toks = await page.evaluate("['accent','panel','frame','panel-solid','ink-dark'].map(n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim())")
+    css = (root / 'css/style.css').read_text(encoding='utf-8')
+    css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+    outside = re.sub(r':root\{.*?\}', '', css, count=1, flags=re.S)
+    stray = sorted(set(c for c in re.findall(r'#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(', outside) if c.lower() not in ('#fff', '#000')))
+    check('reskin: colour tokens on :root; no colour outside :root except #fff / #000', all(toks) and not stray, (toks, stray))
+    tabs = await page.evaluate("""[...document.querySelectorAll('.tabs .tab')].map(t=>[...t.querySelectorAll('svg *')].some(e=>{const v=e.getAttribute('fill');return v&&v!=='none';}))""")
+    check('reskin: every tab icon is filled', len(tabs) == 5 and all(tabs), tabs)
+    await page.evaluate("""S.inv=[makeItem('greatsword',5,3),makeItem('shield',5,0)];S.inv[0].id='EP';S.inv[1].id='CO';dirty();""")
+    cards = {}
+    for i in ('EP', 'CO'):
+        await page.evaluate(f"openCard('{i}')")
+        await page.wait_for_timeout(100)
+        cards[i] = await page.evaluate("""({reward:document.getElementById('mcard').classList.contains('reward'),
+          studs:[...document.querySelectorAll('#modal .stud')].filter(s=>getComputedStyle(s).display!=='none').length,
+          ring:getComputedStyle(document.getElementById('mcard')).getPropertyValue('--rr').trim()})""")
+        await page.evaluate('closeCard()')
+    await page.evaluate("toast(' found!',true,'Epic Shield',RAR[3].t)")
+    found = await page.evaluate("document.querySelector('#ltoasts .toast').classList.contains('reward')")
+    await page.evaluate("toast('Hello')")
+    plain = await page.evaluate("!document.querySelector('#toasts .toast:last-child').classList.contains('reward')")
+    check('reskin: an Epic item card gets the carved reward frame with 4 studs, a Common card stays glass; found toasts get the thin frame',
+          cards['EP'] == {'reward': True, 'studs': 4, 'ring': '#9a63ea'} and not cards['CO']['reward'] and cards['CO']['studs'] == 0
+          and found and plain and not errors, (cards, found, plain, errors))
+    await page.context.close()
+
+
+async def test_layout_without_fonts(browser):
+    # If Google Fonts is slow or blocked, the fallback fonts must keep the one-screen layout intact
+    bad = {}
+    for w, h in ((360, 640), (390, 844)):
+        ctx = await browser.new_context(viewport={'width': w, 'height': h})
+        await ctx.route(re.compile(r'fonts\.(googleapis|gstatic)\.com'), lambda r: r.abort())
+        page = await ctx.new_page()
+        await page.goto(GAME)
+        await booted(page)
+        for step in ('main', 'gear', 'mastery'):
+            if step != 'main':
+                await page.click(f'[data-tab={step}]')
+                await page.wait_for_timeout(350)
+            r = await page.evaluate("""(()=>{const s=document.scrollingElement;return {sh:s.scrollHeight<=innerHeight,sw:s.scrollWidth<=innerWidth,
+              frame:document.getElementById('frame').getBoundingClientRect().height,lilita:document.fonts.check('15px "Lilita One"')}})()""")
+            if not (r['sh'] and r['sw'] and r['frame'] >= 150):
+                bad[f'{w}x{h} {step}'] = r
+        await ctx.close()
+    check('layout: one screen with no sideways scroll at 360x640 and 390x844 when Google Fonts is blocked', not bad, bad)
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
-         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference)
+         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 
