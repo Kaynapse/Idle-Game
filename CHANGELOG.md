@@ -4,6 +4,15 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.96 (2026-12-09)
+
+- **Build:** Pixel-art sprites (Reskin 2): Leo with his greatsword or hammer and shield (idle, walk, attack, flinch), eight aliens by role and odd/even chapter, and two bosses, in three palettes (normal, glow from chapter 5, void from chapter 8). Enemies bob, lean, squash and flash when hit, turn towards the hero and fade out when they die. A sprite that fails to load falls back to a circle.
+- **Build:** Procedural pixel arenas: Earth on odd chapters, Mars on even ones, with a small colour shift from chapter 3 and night in the void chapters.
+- **Build:** Pixel item icons: 32px in tiles, 64px on the item card.
+- **Build:** Boss banner shows the boss's name (The Overseer, Olympus Wyrm); bosses get a purple aura instead of the drawn crown.
+- **Design:** Leo is always drawn on top of the crowd; his attack animation beats his flinch, which plays at most twice a second. The wind-up frame shows just before the hit, so combat timing is unchanged. His damage numbers start above his head. Bleeding enemies drip red pixels instead of changing colour.
+- **Code:** New files: js/spriteload.js (loading, choosing and placing sprites) and js/arena.js (backgrounds). Sprite, palette and arena tables are in config.js. The arena is drawn at up to 3x screen density (was 2x). New tests for sprites, icons and arenas.
+
 ## v0.4.95 (2026-12-09)
 
 - **Build:** New look around the arena (Reskin 1): deep space background with a static starfield, glass pills for the top strip, stage row, combat strip and chips, solid navy sheets and cards, Lilita One for titles, values, gold, tabs and buy buttons, Nunito for text.

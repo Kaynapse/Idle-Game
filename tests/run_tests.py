@@ -181,7 +181,7 @@ async def test_boss_banner(browser):
     purple = await page.evaluate("getComputedStyle(document.getElementById('bossbar')).backgroundImage")
     urgent = await page.evaluate("R.bossT=8;updateHud();document.getElementById('bosstime').classList.contains('urgent')")
     B = (await tok(page, 'boss'))['boss']
-    ok = (shown and name == 'Warlord of Chapter 7' and re.fullmatch(r'\d:\d\d', t) and ' / ' in hp
+    ok = (shown and name == 'The Overseer' and re.fullmatch(r'\d:\d\d', t) and ' / ' in hp
           and label == 'Stage 7-10 · Boss' and 'loot' in loot and B in purple and urgent)
     check('boss banner: name, purple HP bar and timer (red under 10s) on a boss stage; loot left, no stage bar',
           ok and not errors, errors or dict(shown=shown, name=name, t=t, hp=hp, label=label, loot=loot, purple=purple, urgent=urgent))
@@ -1656,12 +1656,138 @@ async def test_layout_without_fonts(browser):
     check('layout: one screen with no sideways scroll at 360x640 and 390x844 when Google Fonts is blocked', not bad, bad)
 
 
+async def test_sprite_files(browser):
+    # Reskin 2: every sprite in js/sprites.js exists, has the size the game expects, and loads
+    root = Path(__file__).resolve().parent.parent
+    page, errors = await open_game(browser)
+    S = await page.evaluate('SPRITES')
+    want = {d['file']: [d['cell'][0] * max(a['frames'] for a in d['anims'].values()), d['cell'][1] * len(d['anims'])] for d in S['hero'].values()}
+    want.update({d['file']: d['size'] for d in S['icons'].values()})
+    for d in [*S['enemies'].values(), *S['bosses'].values()]:
+        want.update({f: d['size'] for f in d['files'].values()})
+    bad = {}
+    for f, size in want.items():
+        path = root / 'assets/sprites' / f
+        head = path.read_bytes()[:24] if path.exists() else b''
+        got = [int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')] if head[:8] == b'\x89PNG\r\n\x1a\n' else None
+        if got != size:
+            bad[f] = (got, size)
+    check(f'sprites: all {len(want)} images exist with the size in sprites.js', len(want) == 35 and not bad, bad)
+    anims = [n for n, d in S['hero'].items() if not (0 <= d['attack_hit_frame'] < d['anims']['attack']['frames']
+             and set(d['timing_ms']) == set(d['anims']) and all(v > 0 for v in d['timing_ms'].values()))]
+    check("sprites: Leo's attack hit frame is inside the attack, all timings positive", not anims, anims)
+    await page.wait_for_function('SPRITE_FILES.every(f=>SPR[f].white||SPR[f].bad)')
+    r = await page.evaluate("({n:SPRITE_FILES.length,bad:SPRITE_FILES.filter(f=>SPR[f].bad)})")
+    check('sprites: the game loads them all, each with a white hit-flash copy', r == {'n': 35, 'bad': []} and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_sprite_choice(browser):
+    page, errors = await open_game(browser)
+    bad = await page.evaluate("""Object.keys(ENEMY_ROLES).flatMap(r=>(ENEMY_SPRITES[r]||['MISSING']).map(s=>[r,s])).filter(([r,s])=>!SPRITES.enemies[s]||['normal','glow','void'].some(p=>!SPRITES.enemies[s].files[p]))
+      .concat(BOSS_SPRITES.filter(s=>!SPRITES.bosses[s]))""")
+    two = await page.evaluate("Object.values(ENEMY_SPRITES).concat([BOSS_SPRITES]).every(l=>l.length===2)")
+    check('sprites: every enemy role and boss maps to sprites with all 3 palettes', not bad and two, bad)
+    r = await page.evaluate("""({pal:[1,4,5,7,8,20].map(paletteFor),boss:[1,2,3,10].map(bossSlug),grunt:[1,2,3].map(c=>enemySlug('grunt',c)),
+      sheet:['greatsword','blunt'].map(heroSheet)})""")
+    check('sprites: palette by chapter (normal, glow from 5, void from 8), boss by odd/even chapter, sheet by weapon',
+          r == {'pal': ['normal', 'normal', 'glow', 'glow', 'void', 'void'], 'boss': ['overseer', 'olympus_wyrm', 'overseer', 'olympus_wyrm'],
+                'grunt': ['zapper', 'crag_crab', 'zapper'], 'sheet': ['leo_greatsword', 'leo_hammer']} and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_sprite_drawing(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate("""()=>{const bad=[];for(const dpr of [1,1.5,2,2.625,3])for(const flip of [false,true])for(const [x,y] of [[10.37,99.81],[120.5,0.2],[-3.3,379.99]]){
+       const q=spriteRect(x,y,48,50,28,49,flip,{k:1.55*dpr,ox:3.7,oy:11.2,s:artScale(dpr)});
+       if(!Object.values(q).every(Number.isInteger)||q.w!==48*artScale(dpr)||q.h!==50*artScale(dpr))bad.push([dpr,flip,q]);}
+      const V={k:2,ox:0,oy:0,s:2},a=spriteRect(50,60,48,50,28,49,false,V),b=spriteRect(50,60,48,50,28,49,true,V);
+      return {bad,left:100-a.x,right:b.x+b.w-100,feet:a.y+49*2};}""")
+    check('sprites: drawn on whole pixels at every screen density; mirrored around the feet; feet on the spot',
+          r == {'bad': [], 'left': 56, 'right': 56, 'feet': 120}, r)
+    r = await page.evaluate("""()=>{const d=SPRITES.hero.leo_greatsword,h=o=>({swing:0,hitT:0,moving:false,...o}),f=(o,w=0,now=0)=>heroFrame(d,h(o),w,now).join(' ');
+      const sw=[];for(let s=SWING_S;s>0;s-=.015){const v=f({swing:s});if(v!==sw[sw.length-1])sw.push(v);}
+      return {wind:f({},.03),early:f({},.2),hit:f({swing:SWING_S}),sw,hurt:f({hitT:HERO_HIT_S}),hurtAtk:f({hitT:HERO_HIT_S,swing:SWING_S}),walk:f({moving:true},0,330),idle:f({},0,510)};}""")
+    check('Leo: wind-up just before the hit, hit frame on the hit; attack beats flinch beats walk beats idle',
+          r == {'wind': 'attack 0', 'early': 'idle 0', 'hit': 'attack 1', 'sw': ['attack 1', 'attack 2', 'attack 3', 'idle 0'], 'hurt': 'hit 0',
+                'hurtAtk': 'attack 1', 'walk': 'walk 2', 'idle': 'idle 1'}, r)
+    r = await page.evaluate("""()=>{const run=update;update=()=>{};resetStage();R.hero.immune=0;R.dying=[];const st0=stats;stats=e=>({...st0(e),block:0,hp:1e9});R.hero.hp=1e9;
+      spawnEnemy(false,60,60,'grunt');const e=R.enemies[0];
+      R.hero.hitCd=0;damageHero(e);const first=R.hero.hitT;R.hero.hitT=0;damageHero(e);const second=R.hero.hitT;
+      hit(e,1e12);const died=R.dying.length;resetStage();const kept=R.dying.length;run(.05);const mid=R.dying.length;run(.05);run(.06);return {first:first>0,second,died,kept,mid,end:R.dying.length};}""")
+    check('Leo flinches at most twice a second; a killed enemy fades out over 150 ms, even through a stage reset',
+          r == {'first': True, 'second': 0, 'died': 1, 'kept': 1, 'mid': 1, 'end': 0} and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_sprite_missing(browser):
+    # A sprite that fails to load must not stop the game: that thing is drawn as a circle, icons fall back to the drawn ones
+    ctx = await browser.new_context(viewport={'width': 400, 'height': 900})
+    await ctx.route(re.compile(r'\.png$'), lambda r: r.abort())
+    page = await ctx.new_page()
+    errors, warns = [], []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: warns.append(m.text) if m.type == 'warning' else None)
+    await page.goto(GAME)
+    await booted(page)
+    await page.wait_for_function('SPRITE_FILES.every(f=>SPR[f].bad)')
+    await page.evaluate("for(let k=0;k<60;k++)update(.05);S.chapter=1;S.stage=10;resetStage();update(.05);hit(R.enemies[0],1);")
+    await page.wait_for_timeout(200)
+    await page.click('[data-tab=gear]')
+    await page.wait_for_timeout(400)
+    r = await page.evaluate("({svg:!!document.querySelector('#panel .tile svg'),img:!!document.querySelector('#panel .tile img')})")
+    check('sprites: with every image blocked the game still runs, warns once per file, and item icons fall back',
+          not errors and len(warns) == 35 and len(set(warns)) == 35 and r == {'svg': True, 'img': False}, (errors, len(warns), r))
+    await ctx.close()
+
+
+async def test_pixel_icons(browser):
+    page, errors = await gear_page(browser)
+    r = await page.evaluate("""[...document.querySelectorAll('#panel .tile img')].map(i=>[i.getAttribute('src').split('icon_')[1],i.width,i.height,getComputedStyle(i).imageRendering,
+      findItem(i.closest('.tile').dataset.id).kind])""")
+    name = {'greatsword': 'greatsword.png', 'blunt': 'hammer.png', 'shield': 'shield.png'}
+    ok = len(r) >= 9 and all(x[0] == name[x[4]] and x[1] == x[2] == 32 and x[3] == 'pixelated' for x in r)
+    await card(page, 'E1')
+    big = await page.evaluate("(()=>{const i=document.querySelector('#mcard .tile img'),a=i.getBoundingClientRect(),b=i.parentNode.getBoundingClientRect();return [a.width,a.height,a.left>=b.left&&a.right<=b.right]})()")
+    check('icons: pixel icons at 32px in tiles and 64px on the item card, inside their frames', ok and big == [64, 64, True] and not errors, (r, big, errors))
+    await page.context.close()
+
+
+async def test_arenas(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate("""()=>{const ten=c=>{const f=arenaRng(c);return Array.from({length:10},f);},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+      const pic=c=>{const k=document.createElement('canvas');k.width=372;k.height=600;paintArena(k.getContext('2d'),372,600,64,c);return k.toDataURL();};
+      const P=[1,2,3,4].map(pic);return {rng:same(ten(3),ten(3)),range:ten(3).every(v=>v>=0&&v<1),diff:!same(ten(3),ten(4)),pic:P[0]===pic(1)&&P[1]===pic(2),uniq:new Set(P).size,
+       kind:[1,2,3,8].map(arenaKind),night:[7,8].map(isNight)};}""")
+    check('arenas: the same chapter always gives the same picture; Earth on odd chapters, Mars on even, night from chapter 8',
+          r == {'rng': True, 'range': True, 'diff': True, 'pic': True, 'uniq': 4, 'kind': ['earth', 'mars', 'earth', 'mars'], 'night': [False, True]}, r)
+    cover = {}
+    for w, h in ((360, 640), (390, 844), (1280, 800)):
+        await page.set_viewport_size({'width': w, 'height': h})
+        await page.wait_for_timeout(250)
+        cover[w] = await page.evaluate("(()=>{const a=arenaImage();return a.width*VIEW.s>=cv.width&&a.height*VIEW.s>=cv.height&&Number.isInteger(VIEW.s)&&Math.abs(cv.width-cv.clientWidth*devicePixelRatio)<=2})()")
+    check('arenas: the background fills the arena box at phone and desktop sizes', all(cover.values()) and not errors, (cover, errors))
+    dens = {}
+    for dpr, s in ((1, 1), (1.5, 2), (2, 2), (3, 3)):
+        ctx = await browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=dpr)
+        pg = await ctx.new_page()
+        await pg.goto(GAME)
+        await booted(pg)
+        await pg.wait_for_timeout(200)
+        v = await pg.evaluate("({s:VIEW.s,off:Math.abs(cv.width-cv.clientWidth*devicePixelRatio)})")
+        dens[dpr] = v['s'] == s and v['off'] <= 2
+        await ctx.close()
+    check('arenas: sharp up to 3x screens (canvas at full density, whole pixels per art pixel)', all(dens.values()), dens)
+    await page.context.close()
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
-         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts)
+         test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts,
+         test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

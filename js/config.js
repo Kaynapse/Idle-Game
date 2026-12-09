@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
-const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6;
+const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6, HERO_TXT_Y=27;// HERO_TXT_Y: how far above the hero his own numbers start (over his head)
 // Damage-number colours (Lilita One, dark stroke): hit, crit, damage taken, heal, block/immune.
 const FX_COL={hit:'#ffffff',crit:'#ffd34a',taken:'#ff4b5c',heal:'#22d36a',guard:'#7af2ff'};
 // Loot orbs (visual only). A drop's orb flies from the kill spot to the hero in fly s (eased, arcing arc units up); a kept Rare/Epic orb first
@@ -73,7 +73,7 @@ const MUT={
 // Enemy roles. hp/dmg/loot(gold+XP)/drop are multipliers on the base enemy (grunt). spd = [min,max] px/s, atk = seconds between hits,
 // r = size, pack = [min,max] per pack, prog = stage progress per kill, slot = share of the on-screen cap, from = first stage index
 // (one new role per chapter for now), w = spawn weight among unlocked roles. noKnock / stunMul: crowd-control resistance.
-// Look: fill (null = the grunt's random warm hue), line = outline colour, lw = outline width, speedLines = streaks while moving.
+// Look: sprites in ENEMY_SPRITES; fill, line, lw and speedLines only draw the fallback circle when a sprite fails to load.
 const ENEMY_ROLES={
  grunt:  {hp:1,   dmg:1,   spd:[36,48],atk:1.2,r:9, pack:[2,4],prog:1,  slot:1,  loot:1,   drop:1,  from:0, w:50,fill:null,     line:'#000',   lw:1.5},
  rusher: {hp:0.75,dmg:0.7, spd:[70,80],atk:0.8,r:7, pack:[2,3],prog:1,  slot:1,  loot:0.8, drop:0.8,from:10,w:25,fill:'#d9532b',line:'#000',   lw:1.5,speedLines:true},
@@ -87,6 +87,23 @@ const SPAWN_PATTERNS={
  pincer:{w:20,from:4, wait:2},// two packs from opposite edges at once
  ring:  {w:12,from:10,wait:2.5,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:95},// evenly around the hero
  burst: {w:8, from:20,wait:2,  warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// big swarm from a corner (alt until swarmers unlock)
+// Sprites (files and animation data in js/sprites.js). Each role and the boss: [odd-chapter sprite, even-chapter sprite].
+// A new role must map to an existing sprite here until it has its own art.
+const ENEMY_SPRITES={grunt:['zapper','crag_crab'],rusher:['saucerling','dune_skitter'],brute:['bruiser','basalt_titan'],swarmer:['goo_pup','spore_puff']};
+const BOSS_SPRITES=['overseer','olympus_wyrm'];
+// Alien colours by act: [from this chapter, palette]
+const ENEMY_PALETTE_ACTS=[[1,'normal'],[5,'glow'],[8,'void']];
+// Hero swing length (s); the attack animation fits inside it
+const SWING_S=0.18;
+// Sprite movement (visual only): bob = [min,max] ms per cycle, fade = death fade (s), hitGap = least time between two flinches (s),
+// frameMin = shortest attack frame (ms), turn = how far sideways (units) the other side must be before a sprite turns around
+const SPRITE_FX={bob:[600,900],fade:0.15,hitGap:0.5,frameMin:40,turn:3,aura:'#9a5bff',bleed:'#ff4b5c'};
+// Arenas: odd chapters Earth, even chapters Mars; from chapter 3 each has a small colour shift (hue, degrees, in a repeating cycle).
+// Chapters in the void act are night (night = saturation and lightness multipliers). horizon = where the sky ends, in arena units.
+const ARENA={horizon:38,hue:[8,-8,-14,5],night:[0.75,0.5],
+ earth:{sky:['#2a2546','#5b4a6e','#a3656b','#d89a6e'],city:'#1f1b33',light:'#e8c170',moon:['#d9d4c7','#b5afa0'],
+  ground:['#2f4a35','#3e6143','#557d4f','#7aa05e'],path:['#6b5038','#85664a','#a3825e'],pod:['#3a3f4f','#5a6275','#8a93a6'],glow:'#5fd3c9'},
+ mars:{sky:['#3b2433','#6b3a35','#9a5a3e'],moon:'#8a7a6e',ground:['#55301f','#6e3f2a','#8c5535','#a86d44'],rock:['#2e2a33','#4a4350','#6a6070']}};
 const EMPTY_WAVE_S=0.8, WAVE_LOW_N=2;// with WAVE_LOW_N or fewer enemies left, the next wave comes after EMPTY_WAVE_S × the last pattern's wait
 // Chapter boss, relative to a normal enemy of the stage. atk = seconds between hits, spd px/s, r size, gold/xp loot multipliers,
 // adds = most other enemies on screen during a boss fight.
@@ -133,6 +150,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.96',["Pixel art: Leo the lion is your hero, with his greatsword or hammer and shield","Ten aliens replace the circles; their colours change in chapters 5 and 8","Fight on Earth and Mars, in turn each chapter","Bosses have names: The Overseer and the Olympus Wyrm","Pixel icons for your gear","Gameplay is unchanged"]],
  ['0.4.95',["New look: the game now takes place in space, with a starry background, glass panels, new fonts and chunky filled icons","Rare and Epic finds, and the While you were away summary, get a carved gold frame","Brighter rarity colours and damage numbers","Gameplay is unchanged"]],
  ['0.4.94',["Later chapters are gentler: enemies and bosses gain less HP and damage from one chapter to the next","The chapter 7 boss can now be beaten after normal play instead of many retries"]],
  ['0.4.92',["Sound! Hits, crits, kills, loot, level ups, bosses and buttons all make cheerful little noises","Volume slider in ⚙ Settings (starts at 60%)","Enemies flash white when you hit them, brighter on crits","Blocking makes a soft shield clink"]],

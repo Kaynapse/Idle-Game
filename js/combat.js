@@ -2,8 +2,8 @@
 'use strict';
 
 // ================= RUNTIME (not saved) =================
-const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:ARENA_H/2,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0},
- enemies:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
+const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:ARENA_H/2,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0,moving:false,hitT:0,hitCd:0},
+ enemies:[],dying:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false};
 function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=ARENA_H/2;
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
@@ -66,7 +66,7 @@ function fxRing(x,y,r,c){R.fx.push({k:'r',x,y,r,c,life:0.35});}
 // Loot orb for a drop at (x,y): kept items end in a rarity-coloured burst on the hero, salvaged ones in "+X g" (see LOOT_FX)
 const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
 function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
- const end=()=>{play(kept?'loot'+it.rar:'coin');kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-16,`+${fmt(salvageVal(it))} g`,L.goldC);};
+ const end=()=>{play(kept?'loot'+it.rar:'coin');kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-HERO_TXT_Y,`+${fmt(salvageVal(it))} g`,L.goldC);};
  if(REDUCED_MQ.matches){play(kept?'loot'+it.rar:'coin');fxRing(R.hero.x,R.hero.y,L.burstR,c);return;}// no flying or flash: just a ring on the hero
  if(kept&&it.rar===3)R.flash=L.flash;
  if(R.loot.length>=L.max){end();return;}
@@ -80,7 +80,7 @@ function hit(e,dmg,o={}){if(e.dead)return;
  if(!o.quiet)fxText(e.x,e.y-e.r,fmt(dmg),o.crit?FX_COL.crit:FX_COL.hit,o.crit);
  if(e.hp<=0)kill(e,o);}
 function aoe(x,y,rad,dmg,o){fxRing(x,y,rad,o.src==='shield'?'#6fb2ff':'#d8b25a');for(const e of R.enemies)if(!e.dead&&Math.hypot(e.x-x,e.y-y)<rad+e.r)hit(e,dmg,o);}
-function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.weapon.kind;
+function attack(t,st){const h=R.hero;h.swing=SWING_S;h.attacks++;const wk=S.equip.weapon.kind;
  let dmg=st.dmg*(act('greatsword','frenzy')?1+0.02*R.frenzy:1);const crit=Math.random()<st.crit;if(crit)dmg*=st.critMult;
  const gb=act('greatsword','guardbreak')&&h.attacks%6===0;if(gb){dmg*=2;stunEnemy(t,0.5);}
  if(wk==='blunt'){h.hits++;if(act('blunt','crusher')&&h.hits%5===0)dmg*=3;}
@@ -94,7 +94,7 @@ function attack(t,st){const h=R.hero;h.swing=0.18;h.attacks++;const wk=S.equip.w
   if(act('blunt','punish')&&h.hits%4===0)stunEnemy(t,0.5);}
  if(act('greatsword','cleave'))for(const e of R.enemies)if(e!==t&&!e.dead&&Math.hypot(e.x-tx,e.y-ty)<CLEAVE_R)hit(e,dmg*0.5,{});
  if(act('greatsword','whirl')&&h.attacks%10===0)aoe(h.x,h.y,90,st.dmg*1.5,{});}
-function kill(e,o){e.dead=true;play(e.boss?'bossDown':'kill');const i=stageIdx(),st=stats(),ro=roleOf(e);
+function kill(e,o){e.dead=true;R.dying.push({e,ch:S.chapter,t:SPRITE_FX.fade});play(e.boss?'bossDown':'kill');const i=stageIdx(),st=stats(),ro=roleOf(e);
  S.gold+=goldFor(i)*(e.boss?BOSS.gold:ro.loot)*st.goldM;addXp(xpFor(i)*(e.boss?BOSS.xp:ro.loot)*st.xpM);
  if(e.boss){const first=i>S.best,used=bossUsed(i);
   if(first||used<BOSS_DAILY){if(!first)S.bossDay.c[i]=used+1;dropItem(i,true,e.x,e.y);if(Math.random()<0.5)dropItem(i,true,e.x,e.y,1);}
@@ -107,16 +107,16 @@ function kill(e,o){e.dead=true;play(e.boss?'bossDown':'kill');const i=stageIdx()
  if(R.clear)return;
  if(isBoss()){if(e.boss)R.clear=true;}else if((R.kills+=ro.prog)>=KILLS_PER_STAGE)R.clear=true;}
 function damageHero(e){const h=R.hero,st=stats();
- if(h.immune>0){fxText(h.x,h.y-16,'Immune',FX_COL.guard);return;}
- if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-16,'Block',FX_COL.guard);
+ if(h.immune>0){fxText(h.x,h.y-HERO_TXT_Y,'Immune',FX_COL.guard);return;}
+ if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-HERO_TXT_Y,'Block',FX_COL.guard);
   if(act('shield','bash'))stunEnemy(e,1);
   if(act('shield','thorns'))hit(e,st.dmg*0.5,{src:'shield'});
   if(act('shield','bulwark')&&++h.blocks%5===0)aoe(h.x,h.y,90,st.dmg*2,{src:'shield'});
   return;}
  let dmg=e.dmg;
  if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=3)dmg*=0.8;
- h.hp-=dmg;R.hurtT=0.45;play('hurt');fxText(h.x,h.y-16,'-'+fmt(dmg),FX_COL.taken);
- if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-28,'Second Wind',FX_COL.heal,true);}
+ h.hp-=dmg;R.hurtT=0.45;if(h.hitCd<=0){h.hitT=HERO_HIT_S;h.hitCd=SPRITE_FX.hitGap;}play('hurt');fxText(h.x,h.y-HERO_TXT_Y,'-'+fmt(dmg),FX_COL.taken);
+ if(h.hp>0&&h.hp<st.hp*0.3&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*0.2;R.swCd=30;fxText(h.x,h.y-HERO_TXT_Y-10,'Second Wind',FX_COL.heal,true);}
  if(h.hp<=0)R.death=true;}
 
 function update(dt){const h=R.hero,st=stats();
@@ -132,15 +132,17 @@ function update(dt){const h=R.hero,st=stats();
  {const pct=Math.max(0,h.hp/st.hp);R.hpShow+=(pct-R.hpShow)*Math.min(1,dt*14);R.hurtT-=dt;
   if(pct>=R.hpTrail)R.hpTrail=R.hpShow;else if(R.hurtT<=0)R.hpTrail=Math.max(R.hpShow,R.hpTrail-dt*0.9);}
  if(h.immune>0)h.immune-=dt;
+ // Looks only: flinch timers and enemies fading out after death (they outlive a stage reset, so a boss is seen dying)
+ h.hitT-=dt;h.hitCd-=dt;for(const d of R.dying)d.t-=dt;R.dying=R.dying.filter(d=>d.t>0);
  if(R.swCd>0)R.swCd-=dt;if(R.momT>0&&(R.momT-=dt)<=0)R.mom=0;
  if(act('shield','fortress')&&(h.fortT+=dt)>=20){h.fortT=0;h.immune=2;}
  // Commit to a target until it dies; switch early only if it drifted out of reach while another enemy is in reach.
  if(!h.target||h.target.dead){h.target=pickTarget(st);h.retarget=0.4;}
  else if((h.retarget-=dt)<=0){h.retarget=0.4;if(!inReach(h.target,st)){const c=pickTarget(st);if(c&&inReach(c,st))h.target=c;}}
  if(h.atkCd>0)h.atkCd-=dt;if(h.swing>0)h.swing-=dt;
- const t=h.target;
+ const t=h.target;h.moving=false;
  if(t){const dx=t.x-h.x,dy=t.y-h.y,d=Math.hypot(dx,dy)||1,reach=st.range+t.r;h.face=Math.atan2(dy,dx);
-  if(d>reach-4){const mv=Math.min(90*dt,d-reach+4);h.x+=dx/d*mv;h.y+=dy/d*mv;}
+  if(d>reach-4){const mv=Math.min(90*dt,d-reach+4);h.x+=dx/d*mv;h.y+=dy/d*mv;h.moving=true;}
   if(d<=reach+2&&h.atkCd<=0){attack(t,st);h.atkCd=1/(st.aps*(1+0.03*(R.mom||0)));}}
  h.x=clampX(h.x,HERO_R);h.y=clampY(h.y,HERO_R);
  for(const e of R.enemies){if(e.dead)continue;

@@ -3,51 +3,80 @@
 
 // ================= RENDER (arena) =================
 const cv=document.getElementById('cv'),cx=cv.getContext('2d');
-// The canvas fills the arena box; the ARENA_W x ARENA_H world is scaled to fit it (sharp on high-density screens), centred.
-// The floor continues into any leftover space (letterbox), so no black bars.
-let VIEW={k:1,ox:0,oy:0};
-function sizeCanvas(){const dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth||ARENA_W,h=cv.clientHeight||ARENA_H;
- cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);const k=Math.min(w/ARENA_W,h/ARENA_H)*dpr;
- VIEW={k,ox:(cv.width-ARENA_W*k)/2,oy:(cv.height-ARENA_H*k)/2};cx.setTransform(k,0,0,k,VIEW.ox,VIEW.oy);}
-const sizeObs=new ResizeObserver(sizeCanvas);sizeObs.observe(cv);
-function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.width-V.ox)/V.k,y1=(cv.height-V.oy)/V.k;
- c.fillStyle='#1b1e24';c.fillRect(x0,y0,x1-x0,y1-y0);
- c.strokeStyle='#ffffff0a';c.lineWidth=1;c.beginPath();
- for(let g=Math.ceil(x0/30)*30;g<x1;g+=30){c.moveTo(g,y0);c.lineTo(g,y1);}for(let g=Math.ceil(y0/30)*30;g<y1;g+=30){c.moveTo(x0,g);c.lineTo(x1,g);}c.stroke();
- const mx=ARENA_W/2,my=ARENA_H/2,grd=c.createRadialGradient(mx,my,40,mx,my,Math.hypot(x1-x0,y1-y0)/2);grd.addColorStop(0,'#d8b25a10');grd.addColorStop(1,'#00000070');c.fillStyle=grd;c.fillRect(x0,y0,x1-x0,y1-y0);
- for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
- // Warning markers for a ring/burst about to appear: faint red on the ground, under the enemies
- if(R.pending){const P=R.pending,sp=P.spots,k=1-P.t/SPAWN_PATTERNS[P.key].warn;c.globalAlpha=0.25+0.35*k;c.strokeStyle='#e0574c';c.fillStyle='#e0574c22';c.lineWidth=2;
-  if(P.key==='burst'){const mx=sp.reduce((a,s)=>a+s.x,0)/sp.length,my=sp.reduce((a,s)=>a+s.y,0)/sp.length;c.beginPath();c.arc(mx,my,38,0,7);c.fill();c.stroke();}
-  else for(const s of sp){c.beginPath();c.arc(s.x,s.y,ENEMY_ROLES[s.role].r+3,0,7);c.fill();c.stroke();}
+// The canvas fills the arena box; the ARENA_W x ARENA_H world is scaled to fit it (k canvas pixels per unit), centred (ox, oy).
+// The background continues into any leftover space (letterbox), so no black bars. s = canvas pixels per art pixel (a whole number).
+let VIEW={k:1,ox:0,oy:0,s:1};
+const DPR_MAX=3;// canvas sharpness limit; denser screens scale it up in hard pixels
+// box = the arena's size in real screen pixels where the browser reports it; it only settles the rounding at zoom levels like 150%,
+// so it is ignored unless it is within 2 pixels of the expected size (some browsers report it without the screen density)
+function sizeCanvas(box){const real=window.devicePixelRatio||1,dpr=Math.min(real,DPR_MAX),w=(cv.clientWidth||ARENA_W)*real,h=(cv.clientHeight||ARENA_H)*real;
+ const fit=(v,b)=>Math.round((b&&Math.abs(b-v)<=2?b:v)*dpr/real);
+ cv.width=fit(w,box?.inlineSize);cv.height=fit(h,box?.blockSize);cv.style.imageRendering=real>DPR_MAX?'pixelated':'';
+ const k=Math.min(cv.width/ARENA_W,cv.height/ARENA_H);VIEW={k,ox:(cv.width-ARENA_W*k)/2,oy:(cv.height-ARENA_H*k)/2,s:artScale(dpr)};}
+const sizeObs=new ResizeObserver(es=>sizeCanvas(es[0].devicePixelContentBoxSize?.[0]));
+try{sizeObs.observe(cv,{box:'device-pixel-content-box'});}catch{sizeObs.observe(cv);}
+
+// Sprites are drawn in whole canvas pixels, outside the world scale; worldView() goes back to world units.
+const screenView=()=>cx.setTransform(1,0,0,1,0,0),worldView=()=>cx.setTransform(VIEW.k,0,0,VIEW.k,VIEW.ox,VIEW.oy);
+// One w×h frame at (fx,fy) of an image into rect r, mirrored when flip
+function blit(img,fx,fy,w,h,r,flip){cx.setTransform(flip?-1:1,0,0,1,flip?2*r.x+r.w:0,0);cx.drawImage(img,fx,fy,w,h,r.x,r.y,r.w,r.h);}
+const feetY=e=>e.y+e.r;// sprites stand on the bottom of the hitbox circle
+
+// One enemy or boss. a = opacity (death fade)
+function drawEnemy(e,ch,now,a=1){const c=cx,h=R.hero,V=VIEW,d=enemyArt(e,ch),o=SPR[d.files[paletteFor(ch)]];
+ if(o.bad){c.globalAlpha=a;worldView();enemyCircle(e);c.globalAlpha=1;return;}
+ if(!o.white)return;// still loading
+ const L=e.look||(e.look={ph:Math.random()*7,per:SPRITE_FX.bob[0]+Math.random()*(SPRITE_FX.bob[1]-SPRITE_FX.bob[0]),left:d.faces==='left',hit:false});
+ if(d.faces!=='none'&&Math.abs(h.x-e.x)>SPRITE_FX.turn&&!e.dead)L.left=h.x<e.x;
+ const flip=d.faces!=='none'&&L.left!==(d.faces==='left'),[w,hh]=d.size,r=spriteRect(e.x,feetY(e),w,hh,d.anchor[0],d.anchor[1],flip);
+ if(!e.dead&&!REDUCED_MQ.matches){
+  if(!(e.stun>0))r.y+=Math.round(Math.sin(now/L.per*Math.PI*2+L.ph))*V.s;// bob
+  if(e.role==='rusher'&&!e.boss&&e.moving)r.x+=Math.sign(h.x-e.x)*V.s;// lean into the charge
+  if(e.flash>0&&!L.hit){r.y+=V.s;r.h-=V.s;r.w+=V.s;}}// squash for one frame on a hit
+ L.hit=e.flash>0;
+ c.globalAlpha=a;blit(o.img,0,0,w,hh,r,flip);
+ if(e.flash>0){c.globalAlpha=a*(e.flashCrit?HIT_FLASH.critA:HIT_FLASH.hitA);blit(o.white,0,0,w,hh,r,flip);}
+ c.globalAlpha=1;}
+function drawHero(now){const h=R.hero,d=SPRITES.hero[heroSheet(S.equip.weapon.kind)],o=SPR[d.file],t=h.target;
+ if(o.bad){worldView();heroCircle();return;}
+ if(!o.white)return;
+ if(t&&Math.abs(t.x-h.x)>SPRITE_FX.turn)h.left=t.x<h.x;
+ const near=t&&!t.dead&&dist(t)<=stats().range+t.r+2,[name,f]=heroFrame(d,h,near?h.atkCd:0,now),[w,hh]=d.cell,flip=!!h.left;
+ blit(o.img,f*w,d.anims[name].row*hh,w,hh,spriteRect(h.x,h.y+HERO_R,w,hh,d.anchor[0],d.anchor[1],flip),flip);}
+// Fallback looks, only for a sprite that failed to load
+function enemyCircle(e){const c=cx,ro=roleOf(e);c.fillStyle=e.boss?'#6d3fa0':ro.fill||`hsl(${e.hue},45%,38%)`;c.strokeStyle=e.boss?'#d8b25a':ro.line;c.lineWidth=e.boss?2.5:ro.lw;
+ c.beginPath();c.arc(e.x,e.y,e.r,0,7);c.fill();c.stroke();
+ if(e.flash>0){const a=c.globalAlpha;c.globalAlpha=a*(e.flashCrit?HIT_FLASH.critA:HIT_FLASH.hitA);c.fillStyle='#fff';c.fill();c.globalAlpha=a;}}
+function heroCircle(){const c=cx,h=R.hero;c.fillStyle='#b8923f';c.strokeStyle='#3a2c12';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,HERO_R,0,7);c.fill();c.stroke();
+ const wa=h.swing>0?h.face+1.3-h.swing/SWING_S*2.6:h.face+0.7;c.strokeStyle='#dfe3ea';c.lineWidth=3.5;c.beginPath();c.moveTo(h.x+Math.cos(wa)*8,h.y+Math.sin(wa)*8);c.lineTo(h.x+Math.cos(wa)*30,h.y+Math.sin(wa)*30);c.stroke();}
+
+// Back to front: ground, warning markers, boss aura, shadows, enemies (nearest last), hero on top, effects, damage numbers, loot
+function draw(){const c=cx,h=R.hero,V=VIEW,x0=-V.ox/V.k,y0=-V.oy/V.k,x1=(cv.width-V.ox)/V.k,y1=(cv.height-V.oy)/V.k,now=performance.now(),ch=S.chapter;
+ c.imageSmoothingEnabled=false;screenView();
+ const bg=arenaImage();c.drawImage(bg,0,0,bg.width*V.s,bg.height*V.s);worldView();
+ // Warning markers for a ring/burst about to appear: red on the ground, under the enemies; on Mars with a thin white edge
+ if(R.pending){const P=R.pending,sp=P.spots,k=1-P.t/SPAWN_PATTERNS[P.key].warn,mark=(x,y,r)=>{c.strokeStyle='#e0574c';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.stroke();
+   if(arenaKind(ch)==='mars'){c.strokeStyle='#fff';c.lineWidth=V.s/V.k;c.beginPath();c.arc(x,y,r+1+V.s/V.k/2,0,7);c.stroke();}};
+  c.globalAlpha=0.25+0.35*k;c.fillStyle='#e0574c22';
+  if(P.key==='burst')mark(sp.reduce((a,s)=>a+s.x,0)/sp.length,sp.reduce((a,s)=>a+s.y,0)/sp.length,38);
+  else for(const s of sp)mark(s.x,s.y,ENEMY_ROLES[s.role].r+3);
   c.globalAlpha=1;}
- for(const e of R.enemies){
-  c.fillStyle='#0006';c.beginPath();c.ellipse(e.x,e.y+e.r*0.8,e.r,e.r*0.4,0,0,7);c.fill();
-  const ro=roleOf(e),ea=Math.atan2(h.y-e.y,h.x-e.x);
-  if(!e.boss&&ro.speedLines&&e.moving){c.strokeStyle='#ffd0a088';c.lineWidth=1.5;c.lineCap='round';// rusher: 2 short streaks behind it
-   for(const s of[-1,1]){const px=-Math.sin(ea)*s*3.5,py=Math.cos(ea)*s*3.5,bx=e.x-Math.cos(ea)*(e.r+2)+px,by=e.y-Math.sin(ea)*(e.r+2)+py;
-    c.beginPath();c.moveTo(bx,by);c.lineTo(bx-Math.cos(ea)*8,by-Math.sin(ea)*8);c.stroke();}c.lineCap='butt';}
-  c.fillStyle=e.boss?'#6d3fa0':ro.fill||`hsl(${e.hue},45%,${e.bleedT>0?50:38}%)`;c.strokeStyle=e.boss?'#d8b25a':ro.line;c.lineWidth=e.boss?2.5:ro.lw;
-  c.beginPath();c.arc(e.x,e.y,e.r,0,7);c.fill();c.stroke();
-  if(e.flash>0){c.globalAlpha=e.flashCrit?HIT_FLASH.critA:HIT_FLASH.hitA;c.fillStyle='#fff';c.beginPath();c.arc(e.x,e.y,e.r,0,7);c.fill();c.globalAlpha=1;}// hit flash
-  c.fillStyle='#ffe9b0';const es=e.r*0.35;
-  for(const s of[-1,1]){c.beginPath();c.arc(e.x+Math.cos(ea+s*0.5)*es*1.4,e.y+Math.sin(ea+s*0.5)*es*1.4,e.r*0.13,0,7);c.fill();}
-  if(e.boss){c.fillStyle='#d8b25a';c.beginPath();c.moveTo(e.x-10,e.y-e.r+2);c.lineTo(e.x-10,e.y-e.r-8);c.lineTo(e.x-5,e.y-e.r-3);c.lineTo(e.x,e.y-e.r-10);c.lineTo(e.x+5,e.y-e.r-3);c.lineTo(e.x+10,e.y-e.r-8);c.lineTo(e.x+10,e.y-e.r+2);c.fill();}
-  if(e.stun>0){c.fillStyle='#ffd34d';for(let k=0;k<3;k++){const a=performance.now()/200+k*2.1;c.beginPath();c.arc(e.x+Math.cos(a)*e.r,e.y-e.r-4+Math.sin(a)*3,2,0,7);c.fill();}}
-  if(e.hp<e.max&&!e.boss){const w=e.r*2.2;c.fillStyle='#000a';c.fillRect(e.x-w/2,e.y-e.r-8,w,3);c.fillStyle='#c8473d';c.fillRect(e.x-w/2,e.y-e.r-8,w*Math.max(0,e.hp/e.max),3);}}
- // hero: warrior with weapon and shield
- c.fillStyle='#0007';c.beginPath();c.ellipse(h.x,h.y+9,11,4,0,0,7);c.fill();
- const sw=h.swing>0?(1-h.swing/0.18):0,wa=h.swing>0?h.face-1.3+sw*2.6:h.face+0.7,wk=S.equip.weapon.kind,wc=RAR[S.equip.weapon.rar].c;
- if(h.swing>0){const r0=wk==='greatsword'?30:26,a0=h.face-1.3;// swing trail
-  for(let k=0;k<3;k++){c.strokeStyle=`rgba(255,236,190,${0.32-k*0.09})`;c.lineWidth=7-k*2;c.beginPath();c.arc(h.x,h.y,r0-k*4,Math.max(a0,wa-1.6),wa);c.stroke();}}
- c.save();c.translate(h.x,h.y);c.rotate(wa);c.lineCap='round';
- if(wk==='greatsword'){c.strokeStyle='#5a4630';c.lineWidth=3;c.beginPath();c.moveTo(6,0);c.lineTo(12,0);c.stroke();c.strokeStyle=wc;c.lineWidth=2;c.beginPath();c.moveTo(12,-4);c.lineTo(12,4);c.stroke();c.strokeStyle='#dfe3ea';c.lineWidth=3.5;c.beginPath();c.moveTo(13,0);c.lineTo(36,0);c.stroke();}
- else{c.strokeStyle='#6b4f32';c.lineWidth=3;c.beginPath();c.moveTo(6,0);c.lineTo(26,0);c.stroke();c.fillStyle='#8d939e';c.strokeStyle=wc;c.lineWidth=1.5;c.fillRect(22,-7,9,14);c.strokeRect(22,-7,9,14);}
- c.restore();
- c.fillStyle='#b8923f';c.strokeStyle='#3a2c12';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,HERO_R,0,7);c.fill();c.stroke();
- c.fillStyle='#8a8f99';c.beginPath();c.arc(h.x,h.y-2,7,Math.PI,0);c.fill();c.fillStyle='#1b1e24';c.fillRect(h.x-5,h.y-3,10,2);
- if(!twoHanded()){const sa=h.face-1.1;c.fillStyle='#6b4f32';c.strokeStyle=RAR[S.equip.shield.rar].c;c.lineWidth=2;c.beginPath();c.arc(h.x+Math.cos(sa)*11,h.y+Math.sin(sa)*11,6.5,0,7);c.fill();c.stroke();}
- if(h.immune>0){c.strokeStyle='#7fd3ff';c.lineWidth=2;c.beginPath();c.arc(h.x,h.y,17,0,7);c.stroke();}
+ const E=R.enemies.filter(e=>!e.dead),all=[...E.map(e=>({e,ch})),...R.dying].sort((p,q)=>feetY(p.e)-feetY(q.e));
+ for(const e of E)if(e.boss){const y=feetY(e),r=e.r*2.4,g=c.createRadialGradient(e.x,y,e.r*.3,e.x,y,r);g.addColorStop(0,SPRITE_FX.aura+'99');g.addColorStop(1,SPRITE_FX.aura+'00');
+  c.save();c.translate(0,y*.45);c.scale(1,.55);c.fillStyle=g;c.beginPath();c.arc(e.x,y,r,0,7);c.fill();c.restore();}
+ c.fillStyle='#0006';for(const e of E){c.beginPath();c.ellipse(e.x,feetY(e)-e.r*.1,e.r,e.r*.4,0,0,7);c.fill();}
+ c.beginPath();c.ellipse(h.x,h.y+HERO_R-1,11,4,0,0,7);c.fill();
+ for(const q of all){const k=q.t===undefined?1:q.t/SPRITE_FX.fade;drawEnemy(q.e,q.ch,now,k>.67?1:k>.34?.66:.33);}
+ drawHero(now);
+ // Marks on enemies, in whole art pixels above the sprite: HP bar, stun stars, bleeding drips
+ screenView();
+ for(const e of E){const d=enemyArt(e,ch),sx=Math.round(e.x*V.k+V.ox),fy=Math.round(feetY(e)*V.k+V.oy),top=fy-d.anchor[1]*V.s;
+  if(e.hp<e.max&&!e.boss){const w=Math.round(e.r*2.2*V.k/V.s),x=sx-(w>>1)*V.s;c.fillStyle='#000a';c.fillRect(x-V.s,top-V.s,(w+2)*V.s,5*V.s);c.fillStyle=FX_COL.taken;c.fillRect(x,top,Math.round(w*Math.max(0,e.hp/e.max))*V.s,3*V.s);}
+  if(e.stun>0){c.fillStyle=FX_COL.crit;for(let k=0;k<3;k++){const a=now/200+k*2.1;c.fillRect(sx+Math.round(Math.cos(a)*e.r*V.k/V.s)*V.s,top+(Math.round(Math.sin(a)*3)+4)*V.s,3*V.s,3*V.s);}}
+  if(e.bleedT>0){c.fillStyle=SPRITE_FX.bleed;for(const s of[-1,1]){const k=(now/500+(s>0?.5:0))%1;c.fillRect(sx+Math.round(s*e.r*.5*V.k/V.s)*V.s,fy-Math.round((1-k)*e.r*V.k/V.s)*V.s,2*V.s,2*V.s);}}}
+ worldView();
+ if(h.immune>0){c.strokeStyle=FX_COL.guard;c.lineWidth=2;c.beginPath();c.arc(h.x,h.y-6,22,0,7);c.stroke();}
+ for(const f of R.fx)if(f.k==='r'){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}
  // damage numbers (colours in FX_COL): small white hits, bigger yellow crits, red for damage to the hero; they fade out
  c.textAlign='center';for(const f of R.fx)if(f.k==='t'){c.globalAlpha=Math.min(1,f.life/FX_TEXT_LIFE*2);c.fillStyle=f.c;c.font=`${f.big?13:9}px 'Lilita One',sans-serif`;
   c.strokeStyle='#14101e';c.lineWidth=2.5;c.lineJoin='round';c.strokeText(f.t,f.x,f.y);c.fillText(f.t,f.x,f.y);c.globalAlpha=1;}

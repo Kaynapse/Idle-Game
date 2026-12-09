@@ -192,7 +192,8 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .card.icard{display:flex;flex-direction:column;gap:12px;padding:16px;max-height:90vh;overflow-y:auto}
 .ihead{display:flex;gap:12px;align-items:center}.ihead .upb,.ihead .eqb{display:inline-flex;margin-top:4px}
 .cardx{align-self:flex-start;margin:-6px -6px 0 0}
-.ihead .tile{width:60px;height:60px;flex:none;border-radius:12px}
+.pxi{display:block;image-rendering:pixelated}/* pixel art icon: whole multiples of 32px only */
+.ihead .tile{width:76px;height:76px;flex:none;border-radius:12px}
 .iname{flex:1}.iname .small{display:block}.iname h2{font-size:20px;margin:0}
 .istats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
 .iaff{display:flex;flex-direction:column;gap:2px;color:var(--ink)}

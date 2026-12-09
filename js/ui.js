@@ -50,7 +50,9 @@ const SVG_OUT='viewBox="0 0 24 24" fill="none" stroke="#14101e" stroke-width="1.
 const ICON={greatsword:'<path d="M14.5 3H21v6.5L9.5 21 3 14.5z" fill="currentColor"/><path d="M8 13l3 3"/>',
  blunt:'<path d="M12.5 10L4 20.5" stroke-width="5.4"/><path d="M12.5 10L4 20.5" stroke="currentColor" stroke-width="2.6"/><rect x="9" y="2.5" width="12.5" height="8" rx="1.8" fill="currentColor"/>',
  shield:'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/>'};
-const icon=(k,s=30)=>`<svg width="${s}" height="${s}" ${SVG_OUT}>${ICON[k]}</svg>`;
+// Item icons are pixel art (32×32, shown at whole multiples); a kind without one, or one that failed to load, keeps the drawn icon.
+const svgIcon=(k,s=30)=>`<svg width="${s}" height="${s}" ${SVG_OUT}>${ICON[k]}</svg>`;
+const icon=(k,s=32)=>{const f=iconFile(k);return f?`<img class="pxi" src="${SPRITE_DIR+f}" width="${s}" height="${s}" alt="" draggable="false">`:svgIcon(k,s);};
 // Padlock: filled body; the shackle is drawn in the icon colour so locked (closed) and unlocked (open) stay readable at 12px
 const lockSvg=(on,s=12)=>`<svg width="${s}" height="${s}" ${SVG_OUT}><path d="${on?'M8 11V8a4 4 0 0 1 8 0v3':'M8 11V7a4 4 0 0 1 8 0'}" stroke="currentColor" stroke-width="2.8"/><rect x="5" y="11" width="14" height="10.5" rx="2.4" fill="currentColor"/></svg>`;
 const handText=it=>it.kind==='shield'?'Shield':WEP[it.kind].twoHand?'Two-handed':'One-handed';
@@ -70,7 +72,7 @@ function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(
  if(!eq){const r=compare(it),part=(x,n)=>{const p=Math.round((x-1)*100);return `<span>${n} <b class="${p>0?'up':p<0?'down':''}">${p>0?'+':''}${p}%</b></span>`;};
   cmp=`<div class="cmp">${Math.abs(r.d-1)<0.005&&Math.abs(r.t-1)<0.005?'<span>Same as equipped</span>':part(r.d,'DPS')+part(r.t,'Toughness')}</div>`;
   if(it.kind!=='shield'&&!!WEP[it.kind].twoHand!==twoHanded())note=`<p class="small">${WEP[it.kind].twoHand?'Your shield is unused with this weapon.':'Your shield comes back into use with this weapon.'}</p>`;}
- return `<div class="ihead"><div class="tile big" style="--rc:${c}">${icon(it.kind,34)}</div>
+ return `<div class="ihead"><div class="tile big" style="--rc:${c}">${icon(it.kind,64)}</div>
   <div class="iname"><h2 style="color:${RAR[it.rar].t}">${itemName(it)}</h2><span class="small">${handText(it)} · iLvl ${it.ilvl}</span>
   ${up?'<span class="upb">▲ Upgrade</span>':''}${eq?'<span class="eqb">Equipped</span>':''}</div>
   <button class="xbtn cardx" data-a="closeModal" aria-label="Close">✕</button></div>
@@ -188,7 +190,7 @@ function updateHud(){const st=stats(),h=R.hero;placeTopToasts();if($('settings')
  const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs;$('stwrap').hidden=bs;
  if(bs){const boss=R.enemies.find(e=>e.boss),hp=boss?Math.max(0,boss.hp):0,t=Math.ceil(R.bossT);
   $('sttxt').textContent=i>S.best?'First kill: full loot':`Full loot left: ${Math.max(0,BOSS_DAILY-bossUsed(i))}`;
-  $('bossname').textContent='Warlord of Chapter '+S.chapter;
+  $('bossname').textContent=SPRITES.bosses[bossSlug(S.chapter)].name;
   $('bossbar').style.width=(boss?hp/boss.max*100:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)}`:'';
   $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',R.bossT<10);}
  else{$('stbar').style.width=(R.kills/KILLS_PER_STAGE*100)+'%';$('sttxt').textContent=`${Math.floor(R.kills)}/${KILLS_PER_STAGE}`;}
