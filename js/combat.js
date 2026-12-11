@@ -5,7 +5,7 @@
 // The fight happens on the ground only: from a little below the horizon to the bottom edge. The hero starts each stage in the middle of it.
 const GROUND_TOP=ARENA_GROUND.horizon+ARENA_GROUND.gap, GROUND_MID=(GROUND_TOP+ARENA_H)/2;
 const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:GROUND_MID,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0,moving:false,hitT:0,hitCd:0},
- enemies:[],dying:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false,newCh:0};
+ enemies:[],dying:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false,newCh:0,dmgBy:{},dmgBase:0};
 function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=GROUND_MID;
  R.hold=R.clear=R.death=false;if(R.intro)endIntro();// a stage end still waiting, or a boss's entrance, is dropped
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
@@ -77,29 +77,36 @@ function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
  if(kept&&it.rar===3){if(!calmFx())R.flash=L.flash;shake('epic');}
  if(R.loot.length>=L.max){end();return;}
  R.loot.push({x:x+n*L.offset,y,c,t:-n*L.stagger,hold:kept&&it.rar>=2?L.hold:0,end});}
-function hit(e,dmg,o={}){if(e.dead)return;
+// Damage counter, for the balance bot only: damage dealt per source (R.dmgBy) and what the main attacks alone would have dealt
+// without mastery picks (R.dmgBase). Not measured yet: defensive combat picks (Iron Will, Second Wind, Fortress, Bash, Concussion).
+const combatMult=()=>R.dmgBase?Object.values(R.dmgBy).reduce((a,b)=>a+b,0)/R.dmgBase:1;
+const shieldHit=o=>o.src==='thorns'||o.src==='bulwark';
+function hit(e,dmg,o={}){if(e.dead)return;const src=o.src||'main';
  if(e.sunder>0)dmg*=1.15;
- if(o.src!=='shield'&&act('greatsword','heavy')&&e.hp>e.max*0.5)dmg*=1.25;
+ if(!shieldHit(o)&&act('greatsword','heavy')&&e.hp>e.max*0.5)dmg*=1.25;
  if(e.stun>0&&act('blunt','punish'))dmg*=1.6;
+ R.dmgBy[src]=(R.dmgBy[src]||0)+dmg;
  const real=Math.min(dmg,e.hp);e.hp-=dmg;e.flash=Math.max(e.flash||0,o.crit?HIT_FLASH.crit:HIT_FLASH.hit);e.flashCrit=!!(o.crit||e.flashCrit&&e.flash>HIT_FLASH.hit);
- if(o.src!=='shield')addMastery(S.equip.weapon.kind,real/enemyHp(stageIdx())*4);
+ if(!shieldHit(o))addMastery(S.equip.weapon.kind,real/enemyHp(stageIdx())*4);
  if(!o.quiet){fxText(e.x,e.y-e.r,dmgTxt(dmg),o.crit?FX_COL.crit:FX_COL.hit,o.crit);feelHit(e,o.crit);}
  if(e.hp<=0)kill(e,o);}
-function aoe(x,y,rad,dmg,o){fxRing(x,y,rad,o.src==='shield'?'#6fb2ff':'#d8b25a');for(const e of R.enemies)if(!e.dead&&Math.hypot(e.x-x,e.y-y)<rad+e.r)hit(e,dmg,o);}
+function aoe(x,y,rad,dmg,o){fxRing(x,y,rad,shieldHit(o)?'#6fb2ff':'#d8b25a');for(const e of R.enemies)if(!e.dead&&Math.hypot(e.x-x,e.y-y)<rad+e.r)hit(e,dmg,o);}
 function attack(t,st){const h=R.hero;h.swing=SWING_S;h.attacks++;const wk=S.equip.weapon.kind;
  let dmg=st.dmg*(act('greatsword','frenzy')?1+0.02*R.frenzy:1);const crit=Math.random()<st.crit;if(crit)dmg*=st.critMult;
  const gb=act('greatsword','guardbreak')&&h.attacks%6===0;if(gb){dmg*=2;stunEnemy(t,0.5);}
  if(wk==='blunt'){h.hits++;if(act('blunt','crusher')&&h.hits%5===0)dmg*=3;}
  if(act('greatsword','exec')&&!t.boss&&t.hp/t.max<0.15)dmg=Math.max(dmg,t.hp+1);
- const tx=t.x,ty=t.y;play(crit?'crit':t.boss?'bossHit':'hit');hit(t,dmg,{crit});
+ const tx=t.x,ty=t.y;play(crit?'crit':t.boss?'bossHit':'hit');
+ {const s0=stats(S.equip,{mastery:true});R.dmgBase+=s0.dmg*(crit?s0.critMult:1)/(1+0.03*(R.mom||0));}// Momentum adds attacks, not damage: its extra ones are taken out
+ hit(t,dmg,{crit,src:'main'});
  if(crit&&act('greatsword','bleed')&&!t.dead){t.bleed=dmg*0.6/3;t.bleedT=3;}
  if(wk==='blunt'&&!t.dead){
   if(act('blunt','sunder'))t.sunder=3;
   if(act('blunt','knock')&&!t.boss&&!roleOf(t).noKnock){const a=Math.atan2(t.y-h.y,t.x-h.x);t.vx+=Math.cos(a)*170;t.vy+=Math.sin(a)*170;}
   if(act('blunt','stun')&&Math.random()<0.2)stunEnemy(t,1);
   if(act('blunt','punish')&&h.hits%4===0)stunEnemy(t,0.5);}
- if(act('greatsword','cleave'))for(const e of R.enemies)if(e!==t&&!e.dead&&Math.hypot(e.x-tx,e.y-ty)<CLEAVE_R)hit(e,dmg*0.5,{});
- if(act('greatsword','whirl')&&h.attacks%10===0)aoe(h.x,h.y,90,st.dmg*1.5,{});}
+ if(act('greatsword','cleave'))for(const e of R.enemies)if(e!==t&&!e.dead&&Math.hypot(e.x-tx,e.y-ty)<CLEAVE_R)hit(e,dmg*0.5,{src:'cleave'});
+ if(act('greatsword','whirl')&&h.attacks%10===0)aoe(h.x,h.y,90,st.dmg*1.5,{src:'whirl'});}
 function kill(e,o){e.dead=true;R.dying.push({e,ch:S.chapter,t:SPRITE_FX.fade});feelKill(e);play(e.boss?'bossDown':'kill');const i=stageIdx(),st=stats(),ro=roleOf(e);
  S.gold+=goldFor(i)*(e.boss?BOSS.gold:ro.loot)*st.goldM;addXp(xpFor(i)*(e.boss?BOSS.xp:ro.loot)*st.xpM);
  if(e.boss){const first=i>S.best,used=bossUsed(i);
@@ -116,8 +123,8 @@ function damageHero(e){const h=R.hero,st=stats();
  if(h.immune>0){fxText(h.x,h.y-HERO_TXT_Y,'Immune',FX_COL.guard);return;}
  if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-HERO_TXT_Y,'Block',FX_COL.guard);feelBlock();
   if(act('shield','bash'))stunEnemy(e,1);
-  if(act('shield','thorns'))hit(e,st.dmg*0.5,{src:'shield'});
-  if(act('shield','bulwark')&&++h.blocks%5===0)aoe(h.x,h.y,90,st.dmg*2,{src:'shield'});
+  if(act('shield','thorns'))hit(e,st.dmg*0.5,{src:'thorns'});
+  if(act('shield','bulwark')&&++h.blocks%5===0)aoe(h.x,h.y,90,st.dmg*2,{src:'bulwark'});
   return;}
  let dmg=e.dmg;
  if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=3)dmg*=0.8;
@@ -153,7 +160,7 @@ function update(dt){if(R.hold){R.hold=false;endStage();}const h=R.hero,st=stats(
  for(const e of R.enemies){if(e.dead)continue;
   if(e.sunder>0)e.sunder-=dt;
   if(e.flash>0)e.flash-=dt;
-  if(e.bleedT>0){e.bleedT-=dt;hit(e,e.bleed*dt,{quiet:true});if(e.dead)continue;}
+  if(e.bleedT>0){e.bleedT-=dt;hit(e,e.bleed*dt,{quiet:true,src:'bleed'});if(e.dead)continue;}
   e.x+=e.vx*dt;e.y+=e.vy*dt;const f=0.02**dt;e.vx*=f;e.vy*=f;
   e.moving=false;if(e.stun>0){e.stun-=dt;continue;}
   const dx=h.x-e.x,dy=h.y-e.y,d=Math.hypot(dx,dy)||1,md=e.r+HERO_R;

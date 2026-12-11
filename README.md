@@ -4,7 +4,7 @@
 
 A tap-free idle RPG: your hero fights on his own in a box arena, grows from how he fights (mastery and mutations), and keeps progressing while you're away.
 
-Current build: **v0.4.992** (Warrior-only prototype).
+Current build: **v0.4.993** (Warrior-only prototype).
 
 ## Run it
 
@@ -46,7 +46,7 @@ GitHub Pages serves the `main` branch from its root: every push goes live within
 | `js/pwa.js` | Starts the service worker, the Update ready button, the Install button. |
 | `js/main.js` | Game loop and boot. Loaded last. |
 | `tests/run_tests.py` | Browser tests (Python + Playwright). Run before every commit. |
-| `tools/` | Balance scripts (Python): `boss_bot.py` plays the game headless and reports boss fights, pacing and gold; `balance_sim.py` simulates pacing. `data_reference.py` writes `docs/DATA.md`. |
+| `tools/` | Balance scripts (Python): `boss_bot.py` plays the game headless and reports boss fights, pacing, gold and where the hero's power comes from; `build_compare.py` plays Greatsword against Hammer + shield with it; `balance_sim.py` simulates pacing. `data_reference.py` writes `docs/DATA.md`. |
 | `docs/DATA.md` | Game Data Reference: every tuning number and formula, generated from `config.js`. Don't edit by hand. |
 | `CHANGELOG.md` | Every published change, newest first. |
 | `CLAUDE.md` | Working rules for Claude Code. |

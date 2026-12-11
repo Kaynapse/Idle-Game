@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.992';
+const GAME_NAME='Space IDLE', VERSION='0.4.993';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -209,6 +209,25 @@ const TRAIN={str:{n:'Strength',d:'+10% damage per level',p:0.1,c0:15,g:1.6},vit:
  haste:{n:'Haste',d:'+5% attack speed per level',p:0.05,c0:40,g:1.9,max:10},prec:{n:'Precision',d:'+1% crit chance per level',p:0.01,c0:30,g:1.75,max:25},
  fer:{n:'Ferocity',d:'+10% crit damage per level',p:0.1,c0:30,g:1.7}};
 const trainCost=(k,l)=>TRAIN[k].c0*TRAIN[k].g**l;
+
+// Balance tooling (measured by tools/boss_bot.py; only the caps touch the game)
+// Power buckets: each system is one bucket. Inside a bucket bonuses add; buckets multiply.
+// plan = planned share of the hero's power growth (log scale) from a new game to now. Shares of live buckets sum to 1.
+// The order is the order they are measured in (powerBuckets in state.js): don't change it.
+const BUCKETS=[
+ {id:'base',n:'Base',plan:0.55,d:'hero level, weapon type, item main stats'},
+ {id:'train',n:'Training',plan:0.20,d:'gold upgrades'},
+ {id:'gear',n:'Gear lines',plan:0.15,d:'bonus lines on items'},
+ {id:'mastery',n:'Mastery',plan:0.10,d:'mutation picks (stat picks and combat picks)'},
+ {id:'skills',n:'Skills',plan:0,later:true},
+ {id:'artifacts',n:'Artifacts',plan:0,later:true},
+ {id:'rebirth',n:'Rebirth',plan:0,later:true}];
+const BUCKET_LOW=0.5, BUCKET_HIGH=1.3;// the bot flags a bucket whose share is below half its plan, or above 1.3 times it
+// Par: how strong a hero should be at stage index i, relative to a new hero at stage 0.
+// Offence par follows enemy HP, defence par follows enemy damage. Power = dps × √toughness (same as compare()).
+const parOff=i=>enemyHp(i)/enemyHp(0), parDef=i=>enemyDmg(i)/enemyDmg(0), parPower=i=>parOff(i)*Math.sqrt(parDef(i));
+// Caps on percentage stats so stacking never breaks the game. Armour, lifesteal, cdr and range are data only until those stats exist.
+const CAPS={crit:0.75,block:0.75,aspd:3.0,armour:0.60,lifesteal:0.20,cdr:0.50,range:0.50};
 
 // Sounds: name → synth recipe, or an audio file ("audio/hit.ogg", or {file:'audio/hit.ogg',v:0.5,gap:60}) to swap in later.
 // Recipe: w = wave (sine, triangle, square, sawtooth or noise), f = start pitch (Hz), to = end pitch, d = length (s),

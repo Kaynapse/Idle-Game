@@ -1,0 +1,66 @@
+"""Build comparison: plays Greatsword and Hammer + shield with the balance bot and shows the gap between them.
+
+    python tools/build_compare.py HOURS [RUNS]
+
+Plays RUNS bots per build (default 5), side by side, each HOURS of game time (boss_bot.py --weapon), and
+averages them: gold varies by 30% and more from run to run. Prints one table. gap = Hammer + shield against
+Greatsword; shares are compared in points. The boss rows are taken at the last boss every run of both builds
+reached, at its first attempt: the slower build gets there later, so with more power; read "minutes to
+reach it" first. ttk and ttd (the middle run) leave combat picks out, power and the shares include them.
+Then each build's power buckets at that boss (its first run), any stat cap that was reached, and the gap.
+Keep in mind: one stage is worth about 10% gold, so 10% gold is one stage.
+Needs Python 3 and Playwright (same as tests/run_tests.py).
+"""
+import asyncio, json, math, os, statistics, sys, tempfile
+from pathlib import Path
+from boss_bot import bucket_lines
+BOT=Path(__file__).resolve().parent/'boss_bot.py'
+BUILDS=[('greatsword','Greatsword'),('blunt','Hammer + shield')]
+mean=lambda v:sum(v)/len(v)
+async def play(gate,weapon,hours,out):
+    async with gate:
+        p=await asyncio.create_subprocess_exec(sys.executable,str(BOT),hours,'--weapon',weapon,'--json',str(out),
+            stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.PIPE)
+        err=(await p.communicate())[1]
+        if p.returncode:sys.exit(f'boss_bot.py --weapon {weapon} failed:\n'+err.decode(errors='replace'))
+    return json.loads(out.read_text(encoding='utf-8'))
+async def main():
+    hours,runs=sys.argv[1],int(sys.argv[2]) if len(sys.argv)>2 else 5
+    gate=asyncio.Semaphore(max(2,(os.cpu_count() or 4)-2))
+    with tempfile.TemporaryDirectory() as d:
+        flat=await asyncio.gather(*[play(gate,w,hours,Path(d)/f'{w}{k}.json') for w,_ in BUILDS for k in range(runs)])
+    A,B=flat[:runs],flat[runs:]
+    at=[{b['idx']:b for b in r['bosses'] if b.get('report')} for r in flat]  # per run: each boss's first attempt
+    common=set.intersection(*[set(x) for x in at])
+    rows=[];gaps={}
+    def row(name,a,b,fmt,rng=False,points=False):
+        ma,mb=mean(a),mean(b);gaps[name]=g=(mb-ma)*100 if points else (mb/ma-1)*100 if ma else 0
+        show=lambda v,m:fmt(m)+(f' ({fmt(min(v))}–{fmt(max(v))})' if rng and len(v)>1 else '')
+        rows.append([name,show(a,ma),show(b,mb),f'{g:+.0f}'+(' pts' if points else '%')])
+    n=lambda x:f'{x:,.0f}'
+    row('stages cleared',[r['best']+1 for r in A],[r['best']+1 for r in B],n,rng=True)
+    row('gold/min, last hour',[r['gpm'] for r in A],[r['gpm'] for r in B],n,rng=True)
+    if common:
+        i=max(common);a,b=[x[i] for x in at[:runs]],[x[i] for x in at[runs:]]
+        rows.append([f'At boss {a[0]["stage"]}:','','',''])
+        pick=lambda f:([f(x) for x in a],[f(x) for x in b])
+        row('  minutes to reach it',*pick(lambda x:x['t0']/60),n)
+        row('  ttk, seconds',*pick(lambda x:x['ttk']),n)
+        # ttd: "never" = regen heals more than the boss deals (the bot prints the hero's HP there), so a middle run instead of an average
+        ttd=[statistics.median(v) for v in pick(lambda x:x['ttd'] if x['ttd']<x['heroHp']-1 else math.inf)]
+        rows.append(['  ttd, seconds']+['never' if v==math.inf else n(v) for v in ttd]+['' if math.inf in ttd else f'{(ttd[1]/ttd[0]-1)*100:+.0f}%'])
+        row('  power ÷ par',*pick(lambda x:x['report']['ratio']),lambda x:f'{x:.2f}')
+        for k,c in enumerate(a[0]['report']['buckets']):
+            row(f'  share: {c["n"]}',*pick(lambda x:x['report']['buckets'][k]['share']),lambda x:f'{x:.0%}',points=True)
+    print(f'{hours} h, average of {runs} runs per build\n')
+    head=['']+[n for _,n in BUILDS]+['gap'];w=[max(len(r[c]) for r in rows+[head]) for c in range(4)]
+    for r in [head]+rows:print('  '.join([r[0].ljust(w[0])]+[r[c].rjust(w[c]) for c in (1,2,3)]).rstrip())
+    if common:
+        for (_,name),x in zip(BUILDS,(a[0],b[0])):print(f'\n{name} at {x["stage"]}, run 1:\n'+'\n'.join(bucket_lines(x['report'])))
+    print()
+    top={k:max(r['seen'][k] for r in flat) for k in ('crit','block','aspd')}
+    print('highest values: '+', '.join(f'{n} {top[k]:.0%}' for k,n in (('crit','crit'),('block','block'),('aspd','attack speed bonus'))))
+    print(f"gap: stage {gaps['stages cleared']:+.0f}% · gold {gaps['gold/min, last hour']:+.0f}% (target: within 10%)")
+if __name__=='__main__':
+    sys.stdout.reconfigure(encoding='utf-8')  # Windows pipes can't write × and → otherwise
+    asyncio.run(main())

@@ -1,14 +1,21 @@
 """Boss balance bot: plays the real game headless at high speed like a normal player and reports every boss fight.
 
-    python tools/boss_bot.py HOURS [@overrides.txt]
+    python tools/boss_bot.py HOURS [--weapon greatsword|blunt] [--json FILE] [@overrides.txt]
 
 The bot pushes stages, farms 120s after a death, buys the cheapest training, equips upgrades
 (Gear tab comparison), takes the first mutation at each milestone, and auto-salvages commons.
 For each chapter boss it prints: player level, hero HP and DPS, boss HP and hit, ttk (seconds to
 kill the boss alone), ttd (seconds the hero survives the boss alone), then each attempt
 (k=kill, d=death, t=timeout, with seconds) and which attempt won.
+Under it, the power buckets (BUCKETS in config.js) at the first attempt: the hero's power against a new
+hero and against par (the enemies' growth), and how much each bucket multiplies it. share = its part of
+the growth (log scale); LOW / HIGH = far from its planned share. Mastery counts stat picks and combat
+picks (measured in the fights since the last boss), so ttk and ttd, which leave combat picks out, differ.
 Each full hour: stage, best, level, DPS, gold income per minute (last 10 min) and the next training costs.
 Target since v0.4.3: first attempts take ~25-45s, ttk and ttd in the same range, a few tries at most.
+
+--weapon  plays one weapon type only (blunt = hammer + shield) and salvages what it can't use.
+--json    also writes the boss log, the hourly lines and the bucket reports to FILE.
 
 Optional overrides file, one per line, to test numbers without editing the game:
     NAME=value                    replaces a config.js constant, e.g. BOSS_TIME_S=45
@@ -23,7 +30,20 @@ BOT=r"""
 window.__log=[];window.__t=0;window.__spent=0;let farmT=0,cur=null,lastMsg='';
 const _toast=toast;toast=m=>{lastMsg=m;};
 S.autoSalv=1;
+// --weapon: start with that weapon, then use only that type (and shields, if it leaves a hand free)
+const ONLY=window.__weapon||null;
+if(ONLY&&S.equip.weapon.kind!==ONLY){const i=S.inv.findIndex(x=>x.kind===ONLY),it=S.inv[i];S.inv[i]=S.equip.weapon;S.equip.weapon=it;}
+const usable=it=>!ONLY||it.kind===ONLY||(it.kind==='shield'&&!WEP[ONLY].twoHand);
+window.__seen={weapons:{},crit:0,block:0,aspd:0};// what the hero used, and the highest value of each capped stat
+// The bucket report (see the top of this file). Reading it starts the next combat-pick measurement.
+function bucketReport(i){const p=powerBuckets(),cm=combatMult(),by=R.dmgBy;R.dmgBy={};R.dmgBase=0;
+ const off=p.buckets.reduce((a,b)=>a*b.off,cm),def=p.buckets.reduce((a,b)=>a*b.def,1),power=p.power/p.anchor*cm;
+ return {power,par:parPower(i),ratio:power/parPower(i),off:off/parOff(i),def:def/parDef(i),by,buckets:p.buckets.map(b=>{const c=BUCKETS.find(x=>x.id===b.id),m=b.id==='mastery',mult=m?b.mult*cm:b.mult,
+  share=power>1?Math.log(mult)/Math.log(power):0;
+  return {id:b.id,n:c.n,plan:c.plan,mult,share,flag:share<BUCKET_LOW*c.plan?'LOW':share>BUCKET_HIGH*c.plan?'HIGH':'',...(m?{stat:b.mult,combat:cm}:{})};})};}
+const reported=new Set();
 function botTick(){
+ for(const it of S.inv.filter(x=>!usable(x))){S.gold+=salvageVal(it);S.inv.splice(S.inv.indexOf(it),1);}
  // training: buy cheapest affordable repeatedly
  for(let g=0;g<50;g++){let best=null,bc=1e300;for(const k in TRAIN){const t=TRAIN[k],l=S.training[k];if(t.max&&l>=t.max)continue;const c=trainCost(k,l);if(c<bc){bc=c;best=k;}}
   if(best&&S.gold>=bc){S.gold-=bc;__spent+=bc;S.training[best]++;}else break;}
@@ -35,23 +55,30 @@ function botTick(){
  for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])S.picks[p][ms]=MUT[p][ms][0][0];
  // re-push after farming 120s
  if(!S.autoPush){if((farmT+=1)>=120){S.autoPush=true;farmT=0;}}
+ {const st=stats(),k=S.equip.weapon.kind;__seen.weapons[k]=1;__seen.crit=Math.max(__seen.crit,st.crit);__seen.block=Math.max(__seen.block,st.block);__seen.aspd=Math.max(__seen.aspd,st.aps/WEP[k].aps-1);}
  // boss tracking
  const i=stageIdx();
  if(cur&&(i!==cur.idx||S.best>=cur.idx)){cur.cleared=S.best>=cur.idx;cur.dur=+(__t-cur.t0).toFixed(1);cur.end=cur.cleared?'kill':(lastMsg.startsWith("Time")?'timeout':'death');__log.push(cur);cur=null;}
  if(!cur&&isBoss()&&i>S.best){const b=R.enemies.find(e=>e.boss);if(b){const st=stats();
   cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
-   ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};}}}
+   ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};
+  if(!reported.has(i)){reported.add(i);cur.report=bucketReport(i);}}}}
 window.__snap=()=>({stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,
  train:Object.keys(TRAIN).map(k=>{const t=TRAIN[k],l=S.training[k];return [t.n,l,t.max&&l>=t.max?null:Math.round(trainCost(k,l))];})});
 window.__run=secs=>{const end=__t+secs;let acc=0;while(__t<end){update(0.05);__t+=0.05;acc+=0.05;if(acc>=1){acc=0;botTick();}}
  return {t:__t,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level};};
 """
 async def main():
-    hours=float(sys.argv[1]);args=[]
-    for a in sys.argv[2:]:
+    argv=sys.argv[2:];hours=float(sys.argv[1]);args=[]
+    def option(name):
+        if name not in argv:return None
+        i=argv.index(name);v=argv[i+1];del argv[i:i+2];return v
+    weapon,out=option('--weapon'),option('--json')
+    if weapon not in (None,'greatsword','blunt'):sys.exit('--weapon is greatsword or blunt')
+    for a in argv:
         args+= [l for l in open(a[1:]).read().splitlines() if l.strip()] if a.startswith('@') else [a]
     tmp=Path(tempfile.mkdtemp());shutil.copytree(REPO,tmp/'g',ignore=shutil.ignore_patterns('.git','tests','tools'))
-    cfg=tmp/'g/js/config.js';c=cfg.read_text()
+    cfg=tmp/'g/js/config.js';c=cfg.read_text(encoding='utf-8')
     srcmode=False
     src=[]
     for a in args:
@@ -59,22 +86,28 @@ async def main():
         if srcmode:src.append(a);continue
         k,v=a.split('=',1)
         c2=re.sub(r'(\b'+re.escape(k)+r'\s*=\s*)([^,;]+)',lambda m:m.group(1)+v,c,count=1);assert c2!=c,k;c=c2
-    cfg.write_text(c)
+    cfg.write_text(c,encoding='utf-8')
     for a in src:
-        f,rest=a.split('=',1);old,new=rest.split('>>',1);fp=tmp/'g'/f;t=fp.read_text();assert old in t,(f,old);fp.write_text(t.replace(old,new))
+        f,rest=a.split('=',1);old,new=rest.split('>>',1);fp=tmp/'g'/f;t=fp.read_text(encoding='utf-8');assert old in t,(f,old);fp.write_text(t.replace(old,new),encoding='utf-8')
     async with async_playwright() as p:
         b=await p.chromium.launch();pg=await b.new_page()
         await pg.add_init_script("window.requestAnimationFrame=()=>0;")
         await pg.goto((tmp/'g/index.html').as_uri());await pg.wait_for_timeout(300)
-        await pg.evaluate(BOT)
+        await pg.evaluate(f"window.__weapon={json.dumps(weapon)};"+BOT)
         earned=[0];snaps=[]
         for k in range(int(hours*60)):
             st=await pg.evaluate("__run(60)")
             if k%30==29:print(f"{k+1:4d}min stage {st['stage']} best {st['best']} lvl {st['lvl']}",flush=True)
             sn=await pg.evaluate("__snap()");earned.append(sn['earned'])
-            if (k+1)%60==0:sn['h']=(k+1)//60;sn['gpm']=(earned[-1]-earned[-11])/10;snaps.append(sn)
-        log=await pg.evaluate("__log");await b.close()
-    summary(log);hourly(snaps)
+            if (k+1)%60==0:sn['h']=(k+1)//60;sn['gpm']=(earned[-1]-earned[-11])/10;sn['gpm60']=(earned[-1]-earned[-61])/60;snaps.append(sn)
+        log=await pg.evaluate("__log");seen=await pg.evaluate("__seen");caps=await pg.evaluate("CAPS");await b.close()
+    shutil.rmtree(tmp,ignore_errors=True)
+    summary(log);hourly(snaps);shares(log)
+    for k in ('crit','block','aspd'):
+        if seen[k]>=caps[k]-1e-9:print(f"CAP reached: {k} at {seen[k]:.0%}")
+    if out:
+        span=min(60,len(earned)-1)
+        Path(out).write_text(json.dumps({'hours':hours,'weapon':weapon,'best':sn['best'],'gpm':(earned[-1]-earned[-1-span])/span,'seen':seen,'bosses':log,'hourly':snaps}),encoding='utf-8')
 def hourly(snaps):
     # Where the bot stands each hour, and gold income (last 10 min, counting what it spent) against the next training costs
     for s in snaps:
@@ -87,4 +120,22 @@ def summary(log):
         f=rs[0];win=next((i+1 for i,r in enumerate(rs) if r['cleared']),None)
         print(f"{s:5} lvl{f['lvl']:3} hp {f['heroHp']:>8} dps {f['dps']:>8} bossHp {f['bossHp']:>9} hit {f['bossHit']:>7} ttk {f['ttk']:6} ttd {f['ttd']:6} | "
               +' '.join(f"{r['end'][0]}{r['dur']:.0f}" for r in rs[:8])+f"  won@{win}")
-asyncio.run(main())
+        if f.get('report'):print('\n'.join(bucket_lines(f['report'])))
+def mult(x):
+    return '×'+(f'{x:,.0f}' if x>=100 else f'{x:.1f}' if x>=10 else f'{x:.2f}')
+def bucket_lines(r):
+    L=[f"      power {mult(r['power'])} vs par {mult(r['par'])} → {r['ratio']:.2f} of par (off {r['off']:.2f}, def {r['def']:.2f})"]
+    for b in r['buckets']:
+        L.append(f"      {b['n']:<11}{mult(b['mult']):<10} share {b['share']:4.0%}  plan {b['plan']:4.0%}  {b['flag']:<4}"
+                 +(f"  (stat {mult(b['stat'])} · combat {mult(b['combat'])})" if 'stat' in b else ''))
+    return [x.rstrip() for x in L]
+def shares(log):
+    # Each bucket's share at the first and the last boss
+    rs=[r for r in log if r.get('report')]
+    if rs:
+        a,z=rs[0],rs[-1]
+        for x,y in zip(a['report']['buckets'],z['report']['buckets']):
+            print(f"{x['n']:<11} share {x['share']:4.0%} at {a['stage']} → {y['share']:4.0%} at {z['stage']}  (plan {x['plan']:.0%})")
+if __name__=='__main__':
+    sys.stdout.reconfigure(encoding='utf-8')  # Windows pipes can't write × and → otherwise
+    asyncio.run(main())

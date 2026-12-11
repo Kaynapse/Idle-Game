@@ -2447,6 +2447,92 @@ async def test_world_boss(browser):
     await page.context.close()
 
 
+# A mid-game hero with fixed numbers (level 30, training 10, Rare gear with lines, picks at 5 and 15): GEAR.gs or GEAR.blunt
+MID_GAME = """S=newState();S.level=30;S.training={str:10,vit:10,haste:10,prec:10,fer:10};for(const p in S.mastery)S.mastery[p].lvl=16;
+  S.picks={greatsword:{5:'gsSpeed',15:'bleed'},shield:{5:'shBlock',15:'thorns'},blunt:{5:'sunder',15:'stun'}};
+  const SH={id:'s',kind:'shield',ilvl:40,rar:2,val:1200,block:0.14,aff:{hp:0.08,block:0.03}},GEAR={
+   gs:{weapon:{id:'w',kind:'greatsword',ilvl:40,rar:2,val:400,hp:700,aff:{dmg:0.1,crit:0.04}},shield:SH},
+   blunt:{weapon:{id:'b',kind:'blunt',ilvl:40,rar:2,val:420,aff:{aspd:0.06,cdmg:0.2}},shield:SH}};"""
+
+
+async def test_buckets(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("""()=>{const live=BUCKETS.filter(b=>!b.later);return {sum:live.reduce((a,b)=>a+b.plan,0),ok:BUCKETS.every(b=>b.id&&b.n&&b.plan>=0),live:live.map(b=>b.id),
+      later:BUCKETS.filter(b=>b.later).every(b=>b.plan===0),par:[parOff(0),parDef(0),parPower(0),parPower(37)/(parOff(37)*Math.sqrt(parDef(37)))]}}""")
+    check('buckets: every one has an id, a name and a plan; the plans of the live ones add up to 1; par is 1 on the first stage',
+          abs(r['sum'] - 1) < 1e-9 and r['ok'] and r['later'] and r['live'] == ['base', 'train', 'gear', 'mastery'] and r['par'] == [1, 1, 1, 1] and not errors, (r, errors))
+    # Expected damage per second and toughness: v0.4.992
+    r = await page.evaluate("()=>{" + MID_GAME + """const o={};for(const k in GEAR){S.equip=GEAR[k];const p=powerBuckets(),st=stats(),q=f=>p.buckets.reduce((a,b)=>a*b[f],1);
+        const s=JSON.stringify(S),rnd=Math.random;let rolls=0;Math.random=()=>{rolls++;return rnd()};powerBuckets();Math.random=rnd;
+        o[k]={stats:[dpsOf(st),toughOf(st)],anchor:p.anchor,err:[q('mult')/(p.power/p.anchor),q('off')/(dpsOf(st)/15.75),q('def')/(toughOf(st)/118)].map(x=>Math.abs(x-1)),pure:rolls===0&&s===JSON.stringify(S),
+         mult:Object.fromEntries(p.buckets.map(b=>[b.id,[b.off,b.def]])),power:Math.abs(p.power-dpsOf(st)*Math.sqrt(toughOf(st)))};}
+      S=newState();Object.assign(S.equip.weapon,{val:10,hp:18});const n=stats();o.fresh=[dpsOf(n),toughOf(n)];o.unit=powerBuckets().buckets.map(b=>b.mult);return o}""")
+    near = lambda got, want: all(abs(g / w - 1) < 1e-9 for g, w in zip(got, want))
+    check('buckets: stats() gives the same damage and toughness as v0.4.992, mid-game and for a new hero',
+          near(r['gs']['stats'], [8367.975, 3920]) and near(r['blunt']['stats'], [4874.298912000002, 9424.109589041098]) and near(r['fresh'], [15.75, 118]) and not errors, (r, errors))
+    two = [r['gs'], r['blunt']]
+    check('buckets: they multiply up to exactly power ÷ new hero, for both weapons against the same new hero, without rolling dice or touching the save',
+          all(max(x['err']) < 1e-9 and x['pure'] and x['power'] < 1e-6 for x in two) and two[0]['anchor'] == two[1]['anchor'] and all(abs(m - 1) < 1e-9 for m in r['unit']), r)
+    m = r['gs']['mult']
+    check('buckets: each one only counts its own bonuses',
+          near(m['train'], [2 * 1.5 * (1 + .15 * 2) / (1 + .05), 2]) and near(m['mastery'], [1.25, 1]) and near(m['gear'], [1.1 * (1 + .19 * 2) / (1 + .15 * 2), 1])
+          and near(r['blunt']['mult']['mastery'], [1, (1 - .17) / (1 - .27)]), r)
+    await page.context.close()
+
+
+async def test_caps(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate("()=>{update=()=>{};" + MID_GAME + """S.equip=GEAR.blunt;S.equip.weapon.aff={crit:.9,aspd:9};S.equip.shield.aff={block:.9};const st=stats();dirty();
+      const e={x:0,y:0,r:9,hp:1e9,max:1e9,dmg:1,role:'grunt',stun:0,sunder:0,vx:0,vy:0,flash:0},roll=(v,f)=>{const q=Math.random;Math.random=()=>v;f();Math.random=q;};
+      const hit=v=>{e.flashCrit=false;roll(v,()=>attack(e,stats()));return e.flashCrit},block=v=>{const a=R.hero.hp=100;roll(v,()=>damageHero(e));return R.hero.hp===a};
+      return {crit:st.crit,block:st.block,aps:st.aps/WEP.blunt.aps,hit:[hit(.74),hit(.76)],blocked:[block(.74),block(.76)]}}""")
+    await page.click('[data-tab=hero]')
+    await page.click('.seg [data-k=stats]')
+    await page.wait_for_timeout(150)
+    tiles = await page.evaluate("Object.fromEntries([...document.querySelectorAll('#panel .stile')].map(t=>[t.querySelector('.sl').textContent,t.querySelector('.sv').textContent]))")
+    check('caps: 90% crit and block count as 75% and attack speed stops at +300%, in the fight and in Hero › Stats',
+          r == {'crit': .75, 'block': .75, 'aps': 4, 'hit': [True, False], 'blocked': [True, False]} and tiles['Crit chance'] == '75%' and tiles['Block'] == '75%' and not errors, (r, tiles, errors))
+    await page.context.close()
+
+
+async def test_damage_counter(browser):
+    async def fight(sword_picks, secs=60):
+        page, errors = await open_game(browser, STILL + "seedRnd(7);")
+        r = await page.evaluate("([picks,secs])=>{seedRnd(7);" + MID_GAME + """S.equip=GEAR.gs;S.equip.weapon.val=8;S.equip.weapon.hp=9e4;S.picks.greatsword=picks;S.autoPush=false;S.best=99;setIdx(26);R.dmgBy={};R.dmgBase=0;
+          let kills=0;const k0=kill;kill=(...a)=>{kills++;k0(...a)};for(let t=0;t<secs;t+=.05)update(.05);kill=k0;
+          return {by:R.dmgBy,base:R.dmgBase,mult:combatMult(),gold:S.gold,kills,hp:R.hero.hp}}""", [sword_picks, secs])
+        await page.context.close()
+        return r, errors
+    (a, e1), (b, e2), (none, e3) = [await fight(p) for p in ({5: 'cleave', 15: 'bleed'}, {5: 'cleave', 15: 'bleed'}, {})]
+    check('damage counter: main hits, Cleave and Bleed are counted apart, combat picks come out above ×1, and the same seed gives the same fight',
+          all(a['by'].get(k, 0) > 0 for k in ('main', 'cleave', 'bleed')) and a['mult'] > 1 and a['kills'] > 0 and a == b and not e1 + e2, (a, b, e1, e2))
+    check('damage counter: without picks it is exactly ×1', list(none['by']) == ['main'] and abs(none['mult'] - 1) < 1e-9 and not e3, (none, e3))
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("()=>{" + MID_GAME + """const foe=()=>({x:R.hero.x,y:R.hero.y,r:9,hp:1e9,max:1e9,dmg:1,role:'grunt',stun:0,sunder:0,vx:0,vy:0,flash:0}),by=f=>{R.dmgBy={};R.dmgBase=0;f();return {...R.dmgBy}};
+      Math.random=()=>.5;S.equip=GEAR.gs;S.picks.greatsword={10:'momentum',30:'whirl'};R.mom=5;R.hero.attacks=0;by(()=>attack(foe(),stats()));const mom=combatMult();R.mom=0;
+      R.hero.attacks=9;const e=foe();R.enemies=[e];const whirl=by(()=>attack(e,stats()));
+      S.equip=GEAR.blunt;S.picks.shield={5:'shBlock',15:'thorns',30:'bulwark'};S.picks.blunt={30:'quake'};R.hero.blocks=4;const m0=S.mastery.blunt.xp;Math.random=()=>0;const s=foe();R.enemies=[s];const shield=by(()=>damageHero(s)),xp=S.mastery.blunt.xp-m0;
+      const dying={...foe(),hp:1};R.enemies=[dying,foe()];const quake=by(()=>attack(dying,stats()));return {mom,whirl:Object.keys(whirl),shield:Object.keys(shield),xp,quake:Object.keys(quake)}}""")
+    check('damage counter: Momentum counts as extra attacks; Whirlwind, Thorns, Bulwark and Earthquake have their own source, and shield hits still give no weapon mastery',
+          abs(r['mom'] - 1.15) < 1e-9 and r['whirl'] == ['main', 'whirl'] and r['shield'] == ['thorns', 'bulwark'] and r['xp'] == 0 and r['quake'] == ['main', 'quake'] and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_balance_bot(browser):
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / 'bot.json'
+        # 15 minutes of game time (about a second): the first boss comes after about 8. No PYTHONIOENCODING, as on a plain Windows console.
+        p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/boss_bot.py'), '0.25', '--weapon', 'blunt', '--json', str(out),
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                                                 env={k: v for k, v in os.environ.items() if k != 'PYTHONIOENCODING'})
+        text = (await p.communicate())[0].decode('utf-8', 'replace')
+        r = json.loads(out.read_text(encoding='utf-8')) if out.exists() else {}
+    rep = next((b['report'] for b in r.get('bosses', []) if b.get('report')), None)
+    check('balance bot: --weapon blunt fights with hammers only, and the bucket report is printed and written to the JSON file',
+          p.returncode == 0 and list(r['seen']['weapons']) == ['blunt'] and r['weapon'] == 'blunt' and rep and [b['id'] for b in rep['buckets']] == ['base', 'train', 'gear', 'mastery']
+          and abs(sum(b['share'] for b in rep['buckets']) - 1) < 1e-9 and 'vs par ×' in text and 'share' in text, (p.returncode, text[-800:]))
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
@@ -2456,7 +2542,8 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas, test_mars_contrast, test_ground,
          test_feel_same_fight, test_feel_freeze, test_feel_shake, test_feel_particles, test_feel_numbers, test_feel_edges, test_feel_boss_intro, test_feel_setting, test_fonts,
          test_name, test_hosting_files, test_relative_paths, test_precache_list, test_web_app, test_worker_update, test_no_worker_on_file, test_install, test_safe_areas,
-         test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss)
+         test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
+         test_buckets, test_caps, test_damage_counter, test_balance_bot)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

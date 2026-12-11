@@ -4,6 +4,10 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.993 (2026-12-11)
+
+- **Code:** Balance tooling: power buckets, par curve, stat caps, bucket report and build comparison in the balance bot. No gameplay change.
+
 ## v0.4.992 (2026-12-11)
 
 - **Build:** Eight worlds of five chapters, every chapter a place (`WORLDS`). Earth and Mars have all ten scenes; chapters 11-40 show their real names over recoloured Earth and Mars until their art is drawn.

@@ -42,8 +42,7 @@ function upgrades(){const k=S.inv.map(i=>i.id).join()+'|'+S.equip.weapon.id+'|'+
  if(k!==upKey){upKey=k;upIds=new Set(S.inv.filter(it=>compare(it).score>1.005).map(it=>it.id));}return upIds;}
 const isUpgrade=it=>upgrades().has(it.id);
 // What gear adds: "base" is the hero with starter gear (same weapon type, Common, iLvl 0, no extra stats); gear is the rest.
-function baseEquip(){const k=S.equip.weapon.kind;return{weapon:{kind:k,ilvl:0,rar:0,val:10,...(WEP[k].twoHand?{hp:30*TWO_HAND_HP}:{}),aff:{}},
- shield:{kind:'shield',ilvl:0,rar:0,val:30,block:0.10,aff:{}}};}
+const baseEquip=()=>starterEquip(S.equip.weapon.kind);
 function gearAff(){const A={};for(const it of twoHanded()?[S.equip.weapon]:[S.equip.weapon,S.equip.shield])for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];return A;}
 // Chrome icons: thin lines in the colour of the text (index.html draws its own in the same style)
 const SVG_LINE='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"';

@@ -8,6 +8,8 @@ function makeItem(kind,ilvl,rar){const m=RAR[rar].m*(0.9+Math.random()*0.2);cons
 function newState(){return{v:12,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,
  mastery:{greatsword:{lvl:0,xp:0},shield:{lvl:0,xp:0},blunt:{lvl:0,xp:0}},picks:{greatsword:{},shield:{},blunt:{}},
  bossDay:{d:'',c:{}},equip:{weapon:makeItem('greatsword',0,0),shield:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
+// The gear of a new game with average rolls: what "without gear" (Hero > Stats) and powerBuckets() compare against.
+const starterEquip=(k='greatsword')=>({weapon:{kind:k,ilvl:0,rar:0,val:10,...(WEP[k].twoHand?{hp:30*TWO_HAND_HP}:{}),aff:{}},shield:{kind:'shield',ilvl:0,rar:0,val:30,block:0.10,aff:{}}});
 let S=loadGame();
 function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined)x[k]=d[k];
  if((x.v||1)<2){// v0.3.1 rebalance: recompute every item on the new growth curve (keeps item level and rarity)
@@ -43,15 +45,23 @@ const picked=(p,id)=>Object.values(S.picks[p]).includes(id);
 // Shield mutations are always active; weapon mutations only with that weapon equipped
 const act=(p,id)=>picked(p,id)&&(p==='shield'?!twoHanded():S.equip.weapon.kind===p);
 // stats(eq) can evaluate any equipment set, which the Gear tab uses to compare items fairly (DPS and toughness).
-function stats(eq=S.equip){const w=eq.weapon,wd=WEP[w.kind],sh=eq.shield,T=S.training,two=!!wd.twoHand;
- const a=(p,id)=>picked(p,id)&&(p==='shield'?!two:w.kind===p);
- const A={};for(const it of (two?[w]:[w,sh]))for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];const f=k=>A[k]||0;
- return{dmg:w.val*wd.mult*(1+0.05*(S.level-1))*(1+0.1*T.str)*(1+f('dmg')),
-  aps:wd.aps*(a('greatsword','gsSpeed')?1.25:1)*(1+0.05*T.haste)*(1+f('aspd')),range:wd.range,two,
-  hp:(100+(two?w.hp:sh.val))*(1+HERO_HP_PER_LVL*(S.level-1))*(1+0.1*T.vit)*(a('shield','shHp')?1.25:1)*(1+f('hp')),
-  block:two?0:sh.block+(a('shield','shBlock')?0.10:0)+f('block'),crit:0.05+0.01*T.prec+f('crit'),critMult:2+0.1*T.fer+f('cdmg'),
+// off (see BUCKETS) leaves out whole power buckets: off.base = level 1 with starter gear, off.train = no training,
+// off.gear = no bonus lines, off.mastery = no picks.
+const NO_TRAINING=Object.fromEntries(Object.keys(TRAIN).map(k=>[k,0]));
+function stats(eq=S.equip,off={}){const base=off.base?starterEquip():eq,w=base.weapon,wd=WEP[w.kind],sh=base.shield,lvl=off.base?1:S.level,T=off.train?NO_TRAINING:S.training,two=!!wd.twoHand;
+ const a=(p,id)=>!off.mastery&&picked(p,id)&&(p==='shield'?!two:w.kind===p);
+ const A={};if(!off.gear)for(const it of (two?[w]:[w,sh]))for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];const f=k=>A[k]||0;
+ return{dmg:w.val*wd.mult*(1+0.05*(lvl-1))*(1+0.1*T.str)*(1+f('dmg')),
+  aps:Math.min(wd.aps*(1+CAPS.aspd),wd.aps*(a('greatsword','gsSpeed')?1.25:1)*(1+0.05*T.haste)*(1+f('aspd'))),range:wd.range,two,
+  hp:(100+(two?w.hp:sh.val))*(1+HERO_HP_PER_LVL*(lvl-1))*(1+0.1*T.vit)*(a('shield','shHp')?1.25:1)*(1+f('hp')),
+  block:two?0:Math.min(CAPS.block,sh.block+(a('shield','shBlock')?0.10:0)+f('block')),crit:Math.min(CAPS.crit,0.05+0.01*T.prec+f('crit')),critMult:2+0.1*T.fer+f('cdmg'),
   regen:0.02+f('regen'),goldM:1+f('gold'),xpM:1+f('xp'),dropM:1+f('drop')};}
-const dpsOf=st=>st.dmg*st.aps*(1+Math.min(1,st.crit)*(st.critMult-1)), toughOf=st=>st.hp/(1-Math.min(st.block,0.75));
+const dpsOf=st=>st.dmg*st.aps*(1+st.crit*(st.critMult-1)), toughOf=st=>st.hp/(1-st.block), powerOf=st=>dpsOf(st)*Math.sqrt(toughOf(st));
+// How much each power bucket multiplies the hero, switched on one at a time in BUCKETS order, starting from a new hero (anchor).
+// The product of all mult is exactly power / anchor. Combat picks (Cleave, Bleed ...) aren't in here: see combatMult() in combat.js.
+function powerBuckets(){const live=BUCKETS.filter(b=>!b.later),off=Object.fromEntries(live.map(b=>[b.id,true]));let p=stats(S.equip,off);
+ const anchor=powerOf(p),buckets=live.map(({id})=>{off[id]=false;const q=stats(S.equip,off),o=dpsOf(q)/dpsOf(p),d=toughOf(q)/toughOf(p);p=q;return{id,off:o,def:d,mult:o*Math.sqrt(d)};});
+ return{power:powerOf(p),anchor,buckets};}
 function compare(it){const slot=it.kind==='shield'?'shield':'weapon',s0=stats(),s1=stats({...S.equip,[slot]:it});
  const d=dpsOf(s1)/dpsOf(s0),t=toughOf(s1)/toughOf(s0);return{d,t,score:d*Math.sqrt(t)};}
 

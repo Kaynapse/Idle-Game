@@ -24,6 +24,8 @@ READ = r"""(()=>{
    OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_KPS,TWO_HAND_HP,HERO_HP_PER_LVL},
   stages:[...Array(10)].map((_,c)=>[c*10,c*10+9].map(i=>({i,hp:enemyHp(i),dmg:enemyDmg(i),gold:goldFor(i),xp:xpFor(i)}))),
   worlds:WORLDS.map((w,i)=>({n:w.long||w.name,label:w.name,from:i*CHAPTERS_PER_WORLD+1,places:w.places,scenes:!!w.scenes})),acts:ENEMY_PALETTE_ACTS,
+  buckets:BUCKETS,flags:[BUCKET_LOW,BUCKET_HIGH],caps:CAPS,par:{f:[['Offence',parOff],['Defence',parDef],['Power',parPower]].map(([n,f])=>[n,f.toString()]),
+   rows:[0,10,20,50,100].map(i=>[i,parOff(i),parDef(i),parPower(i)])},
   roles:ENEMY_ROLES,patterns:SPAWN_PATTERNS,boss:BOSS,rar:RAR,aff:AFF,pool:AFF_POOL,wep:WEP,bag:BAG,milestones:MILESTONES,
   items:[0,10,20,30,40,50,60,70,80,90].map(il=>({il,growth:itemGrowth(il),wep:item('greatsword',il,0).val,twoHp:item('greatsword',il,0).hp,
    shield:item('shield',il,0).val,salv:salvageVal({ilvl:il,rar:0})})),
@@ -184,6 +186,26 @@ def render(d):
         add(f'Mastery XP: {m["src"][0].lower() + m["src"][1:]}.\n')
         add(table(['Level', 'Option A', 'Option B'],
                   [[x['m']] + [f'**{n}**: {desc}' for n, desc in x['opts']] for x in m['ms']]))
+
+    lo, hi = d['flags']
+    add('\n## Power buckets\n')
+    add('Each system is one bucket. Bonuses in the same bucket add up; buckets multiply. Plan share = its planned part of the hero\'s power growth (log scale) since a new game. '
+        f'Measured by `tools/boss_bot.py`, which flags a share below {num(lo)}× (LOW) or above {num(hi)}× (HIGH) its plan.\n')
+    add(table(['Bucket', 'Plan share', 'What\'s in it', 'Later'],
+              [[b['n'], '–' if b.get('later') else pct(b['plan']), b.get('d', '–'), 'yes' if b.get('later') else '–'] for b in d['buckets']]))
+
+    add('\n## Par curve\n')
+    add('How strong a hero should be at a stage (i = idx), relative to a new hero on the first stage. Power = damage per second × √toughness.\n')
+    for n, fn in d['par']['f']:
+        add(f'- {n}: `{fn}`')
+    add('')
+    add(table(['Stage', 'idx', 'Offence', 'Defence', 'Power'], [[stage_name(i, per), i, num(a), num(b), num(p)] for i, a, b, p in d['par']['rows']]))
+
+    add('\n## Caps\n')
+    add('The highest a percentage stat can go. Only the first three exist in the game so far.\n')
+    names = {'crit': 'Crit chance', 'block': 'Block chance', 'aspd': 'Attack speed bonus (Momentum comes on top)', 'armour': 'Armour', 'lifesteal': 'Lifesteal',
+             'cdr': 'Cooldown reduction', 'range': 'Range bonus'}
+    add(table(['Stat', 'Cap', 'In the game'], [[names[k], pct(v), 'yes' if k in ('crit', 'block', 'aspd') else 'later'] for k, v in d['caps'].items()]))
 
     bg = d['bag']
     add('\n## Bag\n')

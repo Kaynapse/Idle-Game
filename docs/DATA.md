@@ -230,6 +230,50 @@ Mastery XP: from hammer damage.
 | 15 | **Concussion**: Hits have a 20% chance to stun for 1s. | **Punish**: Every 4th hit stuns 0.5s; stunned enemies take +60%. |
 | 30 | **Earthquake**: Kills send out a 60% shockwave. | **Crusher**: Every 5th hit deals triple damage. |
 
+## Power buckets
+
+Each system is one bucket. Bonuses in the same bucket add up; buckets multiply. Plan share = its planned part of the hero's power growth (log scale) since a new game. Measured by `tools/boss_bot.py`, which flags a share below 0.5× (LOW) or above 1.3× (HIGH) its plan.
+
+| Bucket | Plan share | What's in it | Later |
+|---|---|---|---|
+| Base | 55% | hero level, weapon type, item main stats | – |
+| Training | 20% | gold upgrades | – |
+| Gear lines | 15% | bonus lines on items | – |
+| Mastery | 10% | mutation picks (stat picks and combat picks) | – |
+| Skills | – | – | yes |
+| Artifacts | – | – | yes |
+| Rebirth | – | – | yes |
+
+## Par curve
+
+How strong a hero should be at a stage (i = idx), relative to a new hero on the first stage. Power = damage per second × √toughness.
+
+- Offence: `i=>enemyHp(i)/enemyHp(0)`
+- Defence: `i=>enemyDmg(i)/enemyDmg(0)`
+- Power: `i=>parOff(i)*Math.sqrt(parDef(i))`
+
+| Stage | idx | Offence | Defence | Power |
+|---|---|---|---|---|
+| 1-1 | 0 | 1 | 1 | 1 |
+| 2-1 | 10 | 3.98 | 2.91 | 6.79 |
+| 3-1 | 20 | 15.8 | 8.49 | 46.06 |
+| 6-1 | 50 | 993 | 210 | 14,395 |
+| 11-1 | 100 | 985,322 | 44,230 | 207,221,519 |
+
+## Caps
+
+The highest a percentage stat can go. Only the first three exist in the game so far.
+
+| Stat | Cap | In the game |
+|---|---|---|
+| Crit chance | 75% | yes |
+| Block chance | 75% | yes |
+| Attack speed bonus (Momentum comes on top) | 300% | yes |
+| Armour | 60% | later |
+| Lifesteal | 20% | later |
+| Cooldown reduction | 50% | later |
+| Range bonus | 50% | later |
+
 ## Bag
 
 Starts with 30 slots. Each row adds 5, up to 10 rows. Row cost: 2,000 × 4^(rows bought).
