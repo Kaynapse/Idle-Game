@@ -34,7 +34,7 @@ READ = r"""(()=>{
   xpNeed:[1,5,10,15,20,25,30,35,40,45,50,55,60].map(l=>[l,xpNeed(l)]),
   mNeed:[0,5,10,15,20,25,30].map(l=>[l,mNeed(l)]),
   muts:Object.keys(PATHS).map(p=>({p,n:PATHS[p].n,src:PATHS[p].src,weapon:!!WEP[p],ms:msFor(p).map(m=>({m,opts:MUT[p][m].map(o=>[o[1],o[2]])}))})),
-  bossHitKill:BOSS_HIT_KILL_S,pair:PAIR_TARGETS,bench:BOSS_BENCH_S,
+  bossHitKill:BOSS_HIT_KILL_S,pair:PAIR_TARGETS,bench:BOSS_BENCH_S,elite:ELITE,champion:CHAMPION,bleedTick:BLEED_TICK,
   defence:Object.entries(PAIR_DEFENCE).flatMap(([p,l])=>l.map(m=>`${PATHS[p].n} ${m}`))};
  S=newState();const s1=stats();S.level=2;const s2=stats();S.level=1;// starter gear, rolled at the middle value too
  Math.random=rnd;
@@ -117,21 +117,36 @@ def render(d):
         'None come while an event waits for room.')
     add(f'- An event comes {two(D["firstEvent"])}s into a stage, then every {two(D["eventEvery"])}s. It spends {two(D["budget"])} threat (never below its minimum count) '
         f'and may push the screen {pct(D["over"])} over the target. If it doesn\'t fit it waits up to {num(D["wait"])}s, then comes with as many enemies as fit.')
-    add(f'- No Column yet when the meter is {pct(D["columnAt"])} full: one comes then.')
+    add(f'- No Column yet when the meter is {pct(D["columnAt"])} full: one comes then. The same for the Elite pack at {pct(D["eliteAt"])}.')
     add('- Chapters favour ' + ', '.join(D['tilt']) + ' in turn (double weight).')
     add(f'- Never more than {D["maxEnemies"]} enemies on screen. Boss stages don\'t use the director: a pack every {num(B["packEvery"] * 0.8)}–{num(B["packEvery"] * 1.2)}s, '
         f'or {num(B["packSoon"])}s after at most {B["packLow"]} enemies are left.')
 
     add('\n## Events\n')
-    add('Weight among unlocked events. Warning = seconds of red ground markers.\n')
+    add('Weight among unlocked events. Wait = seconds before they arrive (0: at once, no markers).\n')
     rows = []
     for k, p in d['events'].items():
+        if k == 'elite':
+            count = ', '.join(f'{a}–{b} from chapter {c}' for c, (a, b) in p['count'].items())
+            rows.append([k, p['w'], stage_name(p['from'], per), num(p['warn']) + 's', count, f'elites of one role + {two(p["escort"])} escorts of that role', 'together from one edge; ignores the budget'])
+            continue
         who = p.get('role') or ' or '.join(p['roles'])
         if p.get('alt'):
             who += f' ({p["alt"]["role"]} ×{p["alt"]["count"][0]}–{p["alt"]["count"][1]} until then)'
         how = ('one by one: ' + ', '.join(f'{r} every {num(g)}s' for r, g in p['gap'].items())) if p.get('gap') else 'around the hero' if p.get('radius') else 'from a corner'
         rows.append([k, p['w'], stage_name(p['from'], per), num(p['warn']) + 's', f'{p["count"][0]}–{p["count"][1]}', who, how])
-    add(table(['Event', 'Weight', 'First stage', 'Warning', 'Count', 'Enemies', 'How'], rows))
+    add(table(['Event', 'Weight', 'First stage', 'Wait', 'Count', 'Enemies', 'How'], rows))
+
+    E, C = d['elite'], d['champion']
+    add('\n## Elites and champions\n')
+    add(f'- Elites (from the Elite pack): any role. HP, threat, gold, XP and drop chance ×{num(E["hp"])} (×{num(E["hpLate"])} from idx {E["lateFrom"]}), '
+        f'hit ×{num(E["dmg"])}, size ×{num(E["size"])}, speed ×{num(E["spd"])}. Their drops roll rarity {E["rarityRolls"]} times (best kept); '
+        f'stuns on them last at most {pct(E["stunMul"])}. They count as bosses for Giant Slayer, Executioner and the kill-based picks.')
+    add(f'- Champion: on stage 5 of every chapter, when the threat meter is full, the director stops and the champion walks in after {num(C["banner"])}s. '
+        f'Relative to a grunt of that stage: HP ×{num(C["hp"])}, hit ×{num(C["dmg"])} every {num(C["atk"])}s, gold ×{num(C["gold"])}, XP ×{num(C["xp"])}; '
+        f'speed {C["spd"]}, the {C["sprite"]} sprite ×{num(C["size"])}. Beat it within {C["time"]}s: the stage clears and exactly one item drops (rarity rolled twice). '
+        'Time up: the stage starts over (no step back). A death falls back as usual. It counts as a boss for the Hunter and kill-based picks.')
+    add(f'- Bleed shows its damage once every {num(d["bleedTick"]["every"])}s per enemy, as one small number ({d["bleedTick"]["px"]}px).')
 
     add('\n## Chapter bosses\n')
     add(f'- Relative to the base enemy of the boss stage: HP ×{num(B["hp"])}, hit ×{num(B["dmg"])} every {num(B["atk"])}s, '
@@ -193,12 +208,12 @@ def render(d):
     add('At each milestone mastery level the player picks one of two mutations. Shield mutations work with one-handed weapons only; '
         'weapon mutations only while that weapon is equipped. Two-handed weapons get twice the milestones. Each weapon milestone pairs a Horde pick '
         f'(packs, clearing stages) with a Hunter pick (bosses, single target); both Shield picks are defensive. Kill-based picks also count boss hits: '
-        f'every {num(d["bossHitKill"])} s of hitting a boss counts as one kill.\n')
+        f'every {num(d["bossHitKill"])} s of hitting a boss, elite or champion counts as one kill.\n')
     T = d['pair']
     add(f'Balance targets (tools/build_sweep.py, wherever both picks are open): Horde progress at least {num(T["horde"])}× the Hunter pick\'s; '
         f'Hunter boss kill time at most {num(T["boss"])}× the Horde pick\'s (the boss alone for up to {num(d["bench"])} s); Hunter chapter time '
-        f'(9 × the average normal-stage time + the boss kill time, median) at most {num(T["chapter"])}× the Horde pick\'s, and no more walled builds '
-        f'(boss not dead within {num(d["bench"])} s) than the Horde pick. Defensive pairs (all of Shield, {", ".join(d["defence"])}) only need '
+        f'(8 × the average normal-stage time + the champion and boss kill times, median) at most {num(T["chapter"])}× the Horde pick\'s, and no more walled builds '
+        f'(boss not dead within {num(d["bench"])} s, or champion not dead within {d["champion"]["time"]} s) than the Horde pick. Defensive pairs (all of Shield, {", ".join(d["defence"])}) only need '
         f'their progress within {num(T["defence"][0])}–{num(T["defence"][1])}× of each other.')
     for m in d['muts']:
         add(f'\n### {m["n"]}\n')

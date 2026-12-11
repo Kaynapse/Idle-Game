@@ -22,14 +22,17 @@ const screenView=()=>cx.setTransform(1,0,0,1,0,0),worldView=()=>cx.setTransform(
 function blit(img,fx,fy,w,h,r,flip){cx.setTransform(flip?-1:1,0,0,1,flip?2*r.x+r.w:0,0);cx.drawImage(img,fx,fy,w,h,r.x,r.y,r.w,r.h);}
 const feetY=e=>e.y+e.r;// sprites stand on the bottom of the hitbox circle
 
+// Canvas pixels per art pixel for this enemy: elites and champions are drawn bigger (ELITE.size, CHAMPION.size), still in whole pixels
+// and always at least one step up, so they stand out at every screen density
+const artS=e=>{const z=e.elite?ELITE.size:e.champ?CHAMPION.size:1,s=VIEW.s;return z===1?s:Math.max(s+1,Math.round(s*z));};
 // One enemy or boss. a = opacity (death fade)
-function drawEnemy(e,ch,now,a=1){const c=cx,h=R.hero,V=VIEW,d=enemyArt(e,ch),o=SPR[d.files[paletteFor(ch)]];
+function drawEnemy(e,ch,now,a=1){const c=cx,h=R.hero,V={...VIEW,s:artS(e)},d=enemyArt(e,ch),o=SPR[d.files[paletteFor(ch)]];
  if(o.bad){c.globalAlpha=a;worldView();enemyCircle(e);c.globalAlpha=1;return;}
  if(!o.white)return;// still loading
  if(flashLost(o))flashCopy(o);
  const L=e.look||(e.look={ph:fxRnd()*7,per:fxSpan(SPRITE_FX.bob),left:d.faces==='left',hit:false});
  if(d.faces!=='none'&&Math.abs(h.x-e.x)>SPRITE_FX.turn&&!e.dead)L.left=h.x<e.x;
- const flip=d.faces!=='none'&&L.left!==(d.faces==='left'),[w,hh]=d.size,r=spriteRect(e.x,feetY(e),w,hh,d.anchor[0],d.anchor[1],flip);
+ const flip=d.faces!=='none'&&L.left!==(d.faces==='left'),[w,hh]=d.size,r=spriteRect(e.x,feetY(e),w,hh,d.anchor[0],d.anchor[1],flip,V);
  if(!e.dead&&!REDUCED_MQ.matches){
   if(!(e.stun>0))r.y+=Math.round(Math.sin(now/L.per*Math.PI*2+L.ph))*V.s;// bob
   if(e.role==='rusher'&&!e.boss&&e.moving)r.x+=Math.sign(h.x-e.x)*V.s;// lean into the charge
@@ -61,7 +64,7 @@ function heroCircle(){const c=cx,h=R.hero;c.fillStyle='#b8923f';c.strokeStyle='#
 const NUM_CV=Array.from({length:FX_TEXT_MAX+3},()=>{const b={cv:document.createElement('canvas'),f:null,k:0,base:0};
  for(const ev of['contextlost','contextrestored'])b.cv.addEventListener(ev,()=>{b.f=null;});return b;});let numN=0;
 function numImage(f,V){for(const b of NUM_CV)if(b.f===f&&b.k===V.k){if(!b.cv.getContext('2d').isContextLost?.())return b;b.f=null;}
- const b=NUM_CV[numN++%NUM_CV.length],g=b.cv.getContext('2d'),px=(f.big?15:11)*V.k,font=`700 ${px}px 'Rajdhani','Barlow Condensed',sans-serif`,edge=2.5*V.k,crit=f.c===FX_COL.crit,pad=edge+(crit?2*V.s:0);
+ const b=NUM_CV[numN++%NUM_CV.length],g=b.cv.getContext('2d'),px=(f.big?15:f.small?BLEED_TICK.px:11)*V.k,font=`700 ${px}px 'Rajdhani','Barlow Condensed',sans-serif`,edge=2.5*V.k,crit=f.c===FX_COL.crit,pad=edge+(crit?2*V.s:0);
  g.font=font;b.cv.width=Math.ceil(g.measureText(f.t).width+pad*2);b.cv.height=Math.ceil(px*1.3+pad*2);b.f=f;b.k=V.k;b.base=px+pad;
  const x=b.cv.width/2;g.font=font;g.textAlign='center';g.lineJoin='round';
  if(crit){g.strokeStyle='#000';g.lineWidth=edge+2*V.s;g.strokeText(f.t,x,b.base);}
@@ -69,11 +72,23 @@ function numImage(f,V){for(const b of NUM_CV)if(b.f===f&&b.k===V.k){if(!b.cv.get
 
 // Phones (Android) can throw away the pictures kept in off-screen canvases while the app is in the background; they come back blank.
 // Coming back to the page redraws all of them: the arena, the sprites' flash copies and the damage numbers.
-function repaintCaches(){arenaKey='';for(const o of Object.values(SPR))if(o.white)flashCopy(o);for(const b of NUM_CV)b.f=null;}
+function repaintCaches(){arenaKey='';for(const o of Object.values(SPR))if(o.white)flashCopy(o);for(const b of NUM_CV)b.f=null;for(const k in TAGS)delete TAGS[k];}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)repaintCaches();});
 addEventListener('pageshow',repaintCaches);
 
-// Back to front: ground, warning markers, boss aura, shadows, enemies (nearest last), hero on top, effects, damage numbers, loot
+// The "ELITE" tag above an elite's HP bar: Barlow Condensed in the elite's aura colour, drawn once per colour and size, then copied
+const TAGS={};
+function eliteTag(col,V){const key=col+V.k;let t=TAGS[key];if(t&&!t.getContext('2d').isContextLost?.())return t;
+ t=TAGS[key]=document.createElement('canvas');const g=t.getContext('2d'),px=Math.round(8*V.k),font=`600 ${px}px 'Barlow Condensed',sans-serif`,edge=Math.max(2,Math.round(2*V.k));
+ g.font=font;t.width=Math.ceil(g.measureText('ELITE').width+edge*2+px*0.4);t.height=Math.ceil(px*1.2+edge*2);
+ g.font=font;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.letterSpacing=Math.round(px*0.1)+'px';
+ g.strokeStyle='#14101e';g.lineWidth=edge;g.strokeText('ELITE',t.width/2,t.height/2);g.fillStyle=col;g.fillText('ELITE',t.width/2,t.height/2);return t;}
+// Glow under a boss (purple), an elite or a champion (the aura colour of the world's enemy palette): a soft ring on the ground
+function drawAura(c,e,col,a){const y=feetY(e),r=e.r*(e.boss?2.4:2.1),g=c.createRadialGradient(e.x,y,e.r*(e.boss?.3:.5),e.x,y,r);
+ if(e.boss){g.addColorStop(0,col+'99');g.addColorStop(1,col+'00');}else{g.addColorStop(0,col+'00');g.addColorStop(.55,col+'88');g.addColorStop(1,col+'00');}
+ c.save();c.globalAlpha=a;c.translate(0,y*.45);c.scale(1,.55);c.fillStyle=g;c.beginPath();c.arc(e.x,y,r,0,7);c.fill();c.restore();}
+const auraCol=(e,ch)=>e.boss?SPRITE_FX.aura:ELITE.aura[paletteFor(ch)];
+// Back to front: ground, auras, shadows, enemies (nearest last), hero on top, effects, damage numbers, loot
 function draw(){const c=cx,h=R.hero,V=VIEW,now=performance.now(),ch=S.chapter;
  c.imageSmoothingEnabled=false;screenView();
  // Screen shake: the whole world moves by whole art pixels; strips of the unshifted background fill the edges it leaves open
@@ -84,25 +99,17 @@ function draw(){const c=cx,h=R.hero,V=VIEW,now=performance.now(),ch=S.chapter;
  if(ny){const y=ay>0?0:bh-ny;c.drawImage(bg,0,y,bw,ny,0,y*s,bw*s,ny*s);}
  const dim=introDim();if(dim>0){c.fillStyle='#000';c.globalAlpha=dim;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;}
  worldView();
- // Warning markers for an event about to appear: red on the ground, under the enemies; with a thin white edge where the ground is red or sandy
- if(R.pending&&!R.pending.started){const P=R.pending,sp=P.spots,k=1-P.t/EVENTS[P.key].warn,mark=(x,y,r)=>{c.strokeStyle='#e0574c';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.stroke();
-   if(ARENA_SCENES[worldOf(ch).scene].outline){c.strokeStyle='#fff';c.lineWidth=V.s/V.k;c.beginPath();c.arc(x,y,r+1+V.s/V.k/2,0,7);c.stroke();}};
-  c.globalAlpha=0.25+0.35*k;c.fillStyle='#e0574c22';
-  if(P.key==='burst')mark(sp.reduce((a,s)=>a+s.x,0)/sp.length,sp.reduce((a,s)=>a+s.y,0)/sp.length,38);
-  else if(P.key==='column')for(const m of columnMarks(P))mark(m.x,m.y,m.r);
-  else for(const s of sp)mark(s.x,s.y,ENEMY_ROLES[s.role].r+3);
-  c.globalAlpha=1;}
  const E=R.enemies.filter(e=>!e.dead),all=[...E.map(e=>({e,ch})),...R.dying].sort((p,q)=>feetY(p.e)-feetY(q.e));
- for(const e of E)if(e.boss){const y=feetY(e),r=e.r*2.4,g=c.createRadialGradient(e.x,y,e.r*.3,e.x,y,r);g.addColorStop(0,SPRITE_FX.aura+'99');g.addColorStop(1,SPRITE_FX.aura+'00');
-  c.save();c.globalAlpha=introAura();c.translate(0,y*.45);c.scale(1,.55);c.fillStyle=g;c.beginPath();c.arc(e.x,y,r,0,7);c.fill();c.restore();}
+ for(const e of E)if(bossLike(e))drawAura(c,e,auraCol(e,ch),e.boss?introAura():1);
  c.fillStyle='#0006';for(const e of E){if(introLift(e)>0)continue;c.beginPath();c.ellipse(e.x,feetY(e)-e.r*.1,e.r,e.r*.4,0,0,7);c.fill();}
  c.beginPath();c.ellipse(h.x,h.y+HERO_R-1,11,4,0,0,7);c.fill();
  for(const q of all){const k=q.t===undefined?1:q.t/SPRITE_FX.fade;drawEnemy(q.e,q.ch,now,k>.67?1:k>.34?.66:.33);}
  drawHero(now);
  // Marks on enemies, in whole art pixels above the sprite: HP bar, stun stars, bleeding drips
  screenView();
- for(const e of E){const d=enemyArt(e,ch),sx=Math.round(e.x*V.k+V.ox),fy=Math.round(feetY(e)*V.k+V.oy),top=fy-d.anchor[1]*V.s;
-  if(e.hp<e.max&&!e.boss){const w=Math.round(e.r*2.2*V.k/V.s),x=sx-(w>>1)*V.s;c.fillStyle='#000a';c.fillRect(x-V.s,top-V.s,(w+2)*V.s,5*V.s);c.fillStyle=FX_COL.taken;c.fillRect(x,top,Math.round(w*Math.max(0,e.hp/e.max))*V.s,3*V.s);}
+ for(const e of E){const d=enemyArt(e,ch),sx=Math.round(e.x*V.k+V.ox),fy=Math.round(feetY(e)*V.k+V.oy),top=fy-d.anchor[1]*artS(e);
+  if(e.elite){const t=eliteTag(ELITE.aura[paletteFor(ch)],V);c.drawImage(t,sx-(t.width>>1),top-2*V.s-t.height);}
+  if(e.hp<e.max&&!e.boss&&!e.champ){const w=Math.round(e.r*2.2*V.k/V.s),x=sx-(w>>1)*V.s;c.fillStyle='#000a';c.fillRect(x-V.s,top-V.s,(w+2)*V.s,5*V.s);c.fillStyle=FX_COL.taken;c.fillRect(x,top,Math.round(w*Math.max(0,e.hp/e.max))*V.s,3*V.s);}
   if(e.stun>0){c.fillStyle=FX_COL.crit;for(let k=0;k<3;k++){const a=now/200+k*2.1;c.fillRect(sx+Math.round(Math.cos(a)*e.r*V.k/V.s)*V.s,top+(Math.round(Math.sin(a)*3)+4)*V.s,3*V.s,3*V.s);}}
   if(e.bleeds.length){c.fillStyle=SPRITE_FX.bleed;for(const s of[-1,1]){const k=(now/500+(s>0?.5:0))%1;c.fillRect(sx+Math.round(s*e.r*.5*V.k/V.s)*V.s,fy-Math.round((1-k)*e.r*V.k/V.s)*V.s,2*V.s,2*V.s);}}}
  worldView();

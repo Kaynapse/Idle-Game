@@ -12,13 +12,16 @@ furthest point reached. DOMINANT and DEAD: SWEEP_HIGH, SWEEP_LOW and SWEEP_MIN i
 
 Checkpoints come from config.js too: the second chapter of each world the bot reaches, every mastery milestone, every entry
 in UNLOCKS. At most 6 (--checkpoints all for every one). Their heroes (level, item level, mastery, training gold) come from
-calibration: the bot plays each weapon for 3 hours, 9 times, and the median when it first gets to the stage counts. Saved in
+calibration: the bot plays each weapon for 3 hours, 9 times, and the median when it first gets to the stage counts. Each weapon
+gets its own hero there (cp.by), from its own bots only: a Hammer build plays as far as a Hammer bot had got. Saved in
 tools/checkpoints.json; when the progression numbers in config.js change it is done again by itself (--no-calibrate: not).
 
-Each build also fights its checkpoint chapter's boss alone (no adds) for up to BOSS_BENCH_S seconds: its kill time ("boss").
-Reading the report: picks, lines and training show progress with it ÷ without it; picks also show boss kill speed (boss ×).
+Each build also fights its checkpoint chapter's boss alone (no adds) for up to BOSS_BENCH_S seconds: its kill time ("boss"), and the
+chapter's champion (stage 5) the same way ("champ").
+Reading the report: picks, lines and training show progress with it ÷ without it; picks also show boss and champion kill speed (boss ×, champ ×).
 Pairs: each mastery milestone's two picks against each other, checked against PAIR_TARGETS (config.js): progress, boss kill speed,
-chapter time (9 normal stages at the build's average stage time + its boss kill time) and walls (boss not dead within BOSS_BENCH_S). ~ = too small to tell from chance. Picks
+chapter time (8 normal stages at the build's average stage time + its champion and boss kill times) and walls (boss not dead within
+BOSS_BENCH_S, or champion not within CHAMPION.time). ~ = too small to tell from chance. Picks
 are compared among builds of the same weapon; lines among builds with the same weapon and rarities that could have rolled
 them. Gold and drop lines do nothing here (builds buy and equip nothing).
 --quick: 16 builds, 2 checkpoints, 5 minutes. --only ID: shows one build and plays it. Needs Python 3 and Playwright.
@@ -68,7 +71,8 @@ async def spread(p, jobs, work):
 
 
 def stale(cache, digest):
-    return not cache or cache.get('hash') != digest
+    """Out of date: the progression numbers changed, or it was made before each weapon got its own hero (cp.by)."""
+    return not cache or cache.get('hash') != digest or not all('by' in c for c in cache.get('checkpoints', []))
 
 
 async def calibrate(p, page, digest):
@@ -96,13 +100,23 @@ def title(cp):
     return f"{cp['place']} ({', '.join(cp['why'])})"
 
 
-def hero_line(cp):
-    return f"stage index {cp['idx']}, level {cp['level']}, item level {cp['ilvl']}, training gold {cp['gold']:,}, mastery " + ' · '.join(f'{p} {v}' for p, v in cp['mastery'].items())
+def hero(cp, w):
+    """The hero a build of weapon w plays at a checkpoint: its weapon's own (calibrated from that weapon's bots), else the pooled one (builds.js: heroAt)."""
+    h = cp.get('by', {}).get(w)
+    return {**cp, **h, 'mastery': {**cp['mastery'], **h['mastery']}} if h else cp
+
+
+def hero_line(cp, cfg=None):
+    one = lambda h: f"level {h['level']}, item level {h['ilvl']}, training gold {h['gold']:,}, mastery " + ' · '.join(f'{p} {v}' for p, v in h['mastery'].items())
+    if not cp.get('by'):
+        return f"stage index {cp['idx']}, " + one(cp)
+    return f"stage index {cp['idx']}; " + '; '.join(f"{(cfg or {}).get('weapons', {}).get(w, w)}: " + one(h) for w, h in cp['by'].items())
 
 
 def open_picks(b, cp):
     """(path, milestone, pick) of the picks this build has at this checkpoint."""
-    return [(p, ms, o) for p, d in b['picks'].items() for ms, o in d.items() if int(ms) <= cp['mastery'][p]]
+    m = hero(cp, b['weapon'])['mastery']
+    return [(p, ms, o) for p, d in b['picks'].items() for ms, o in d.items() if int(ms) <= m[p]]
 
 
 def short(b, cp, cfg):
@@ -131,7 +145,7 @@ def report(cp, rows, cfg, minutes):
     val = [r['progress'] for _, r in rows]
     med = stat.median(val)
     cut = stat.quantiles(val, n=10) if len(val) > 1 else val * 9
-    print(f"\n{title(cp)}\n  {hero_line(cp)}")
+    print(f"\n{title(cp)}\n  {hero_line(cp, cfg)}")
     print(f"  {len(rows)} builds · median {med:.1f} stages in {minutes:g} min (p10 {cut[0]:.1f}, p90 {cut[8]:.1f})")
     ranked = sorted(rows, key=lambda x: -x[1]['progress'])
     group = {f: [b for b, r in rows if flag_of(r['progress'], med, cfg) == f] for f in ('DOMINANT', 'DEAD')}
@@ -153,12 +167,13 @@ def report(cp, rows, cfg, minutes):
     print('  Picks:')
     for p in dict.fromkeys(p for b in every for p in b['picks']):
         parts = []
-        for ms in sorted({m for b in every for m in b['picks'].get(p, {}) if int(m) <= cp['mastery'][p]}, key=int):
+        for ms in sorted({m for b in every for m in b['picks'].get(p, {}) if int(m) <= hero(cp, b['weapon'])['mastery'][p]}, key=int):
             own = [(b['picks'][p][ms], r['progress']) for b, r in rows if p in b['picks']]
             opts = list(dict.fromkeys(o for o, _ in own))
             fast = [(b['picks'][p][ms], 1 / r['boss']) for b, r in rows if p in b['picks']]  # boss kill speed
-            parts.append(f'{ms}: ' + ' '.join(f'{o} {ratio([v for x, v in own if x == o], [v for x, v in own if x != o])} / boss '
-                                              f'{ratio([v for x, v in fast if x == o], [v for x, v in fast if x != o])}' for o in sorted(opts)))
+            champ = [(b['picks'][p][ms], 1 / r['champ']) for b, r in rows if p in b['picks']]  # champion kill speed
+            vs = lambda L, o: ratio([v for x, v in L if x == o], [v for x, v in L if x != o])
+            parts.append(f'{ms}: ' + ' '.join(f'{o} {vs(own, o)} / boss {vs(fast, o)} / champ {vs(champ, o)}' for o in sorted(opts)))
         if parts:
             print(f"    {cfg['paths'][p]:<11}" + '   '.join(parts))
     # Each build against the average of its own weapon and rarities, so a line isn't judged by the item it comes on
@@ -176,8 +191,13 @@ def report(cp, rows, cfg, minutes):
 
 
 def chapter_time(r, wall):
-    """9 normal stages at the build's average stage time plus its boss kill time (inf only when it made no progress at all)."""
-    return float('inf') if r.get('stageT') is None else 9 * r['stageT'] + r['boss']
+    """8 normal stages at the build's average stage time plus its champion and boss kill times (inf only when it made no progress at all)."""
+    return float('inf') if r.get('stageT') is None else 8 * r['stageT'] + r['champ'] + r['boss']
+
+
+def walled(r, cfg):
+    """A wall: the boss not dead within BOSS_BENCH_S, or the champion not within its timer."""
+    return r['boss'] > cfg['wall'] or r['champ'] > cfg['champTime']
 
 
 def pairs(cps, rows, cfg):
@@ -189,17 +209,16 @@ def pairs(cps, rows, cfg):
         here = [(b, r) for c, b, r in rows if c is cp]
         for p, mss in cfg['mut'].items():
             for ms, (a, b) in mss.items():
-                if int(ms) > cp['mastery'][p]:
-                    continue
-                own = [(x['picks'][p][ms], r) for x, r in here if ms in x['picks'].get(p, {})]
+                own = [(x['picks'][p][ms], r) for x, r in here if ms in x['picks'].get(p, {}) and int(ms) <= hero(cp, x['weapon'])['mastery'][p]]
                 A, B = [r for o, r in own if o == a], [r for o, r in own if o == b]
                 if not A or not B:
                     continue
                 prog = stat.mean(r['progress'] for r in A) / max(1e-9, stat.mean(r['progress'] for r in B))
                 boss = stat.mean(1 / r['boss'] for r in A) / stat.mean(1 / r['boss'] for r in B)  # = Hunter's kill time ÷ Horde's
+                champ = stat.mean(1 / r['champ'] for r in A) / stat.mean(1 / r['champ'] for r in B)
                 ca, cb = stat.median(chapter_time(r, wall) for r in A), stat.median(chapter_time(r, wall) for r in B)
                 chap = cb / ca if ca < float('inf') else 1.0 if cb == ca else 0.0
-                wa, wb = sum(r['boss'] > wall for r in A), sum(r['boss'] > wall for r in B)
+                wa, wb = sum(walled(r, cfg) for r in A), sum(walled(r, cfg) for r in B)
                 defence = p not in cfg['weapons'] or int(ms) in cfg['defence'].get(p, [])
                 if defence:
                     lo, hi = T['defence']
@@ -207,21 +226,21 @@ def pairs(cps, rows, cfg):
                 else:
                     checks = {'horde progress ≥ hunter': prog >= T['horde'], 'hunter boss ≥ 1.25× faster': boss <= T['boss'],
                               f"hunter chapter ≤ {T['chapter']}×": chap <= T['chapter'], 'hunter walls ≤ horde': wb <= wa}
-                out.append({'checkpoint': cp['place'], 'path': p, 'milestone': int(ms), 'a': a, 'b': b, 'progress': prog, 'boss': boss,
+                out.append({'checkpoint': cp['place'], 'path': p, 'milestone': int(ms), 'a': a, 'b': b, 'progress': prog, 'boss': boss, 'champ': champ,
                             'chapter': chap, 'chapter_a': ca, 'chapter_b': cb, 'walls': [wa, wb], 'of': [len(A), len(B)], 'defence': defence, 'checks': checks})
     return out
 
 
 def print_pairs(res, cfg):
-    print('\nPairs (A / B; weapons: A = Horde, B = Hunter): progress A÷B, boss kill speed A÷B, chapter time B÷A (medians), walled builds A/B')
+    print('\nPairs (A / B; weapons: A = Horde, B = Hunter): progress A÷B, boss and champion kill speed A÷B, chapter time B÷A (medians), walled builds A/B (boss or champion)')
     for x in res:
-        print(f"  {x['checkpoint']:<9} {cfg['paths'][x['path']]:<11}{x['milestone']:>3}  {x['a'] + ' / ' + x['b']:<22} progress ×{x['progress']:.2f}  boss ×{x['boss']:.2f}  "
+        print(f"  {x['checkpoint']:<9} {cfg['paths'][x['path']]:<11}{x['milestone']:>3}  {x['a'] + ' / ' + x['b']:<22} progress ×{x['progress']:.2f}  boss ×{x['boss']:.2f}  champ ×{x['champ']:.2f}  "
               f"chapter ×{x['chapter']:.2f}  walls {x['walls'][0]}/{x['walls'][1]} of {x['of'][0]}   " + '  '.join(('pass ' if ok else 'FAIL ') + k for k, ok in x['checks'].items()))
     bad = [x for x in res if not all(x['checks'].values())]
     print(f"Pair targets: {len(res) - len(bad)}/{len(res)} pairs pass" + (' · failing: ' + ', '.join(f"{x['checkpoint']} {x['a']}/{x['b']}" for x in bad) if bad else ''))
 
 
-CONFIG = """({version:VERSION,pair:PAIR_TARGETS,defence:PAIR_DEFENCE,wall:BOSS_BENCH_S,mut:Object.fromEntries(Object.keys(PATHS).map(p=>[p,Object.fromEntries(msFor(p).map(ms=>[ms,MUT[p][ms].map(o=>o[0])]))])),high:SWEEP_HIGH,low:SWEEP_LOW,min:SWEEP_MIN,rar:RAR.map(r=>r.n),pool:AFF_POOL,lines:Object.keys(AFF),training:Object.keys(TRAIN_PROFILES),
+CONFIG = """({version:VERSION,pair:PAIR_TARGETS,defence:PAIR_DEFENCE,wall:BOSS_BENCH_S,champTime:CHAMPION.time,mut:Object.fromEntries(Object.keys(PATHS).map(p=>[p,Object.fromEntries(msFor(p).map(ms=>[ms,MUT[p][ms].map(o=>o[0])]))])),high:SWEEP_HIGH,low:SWEEP_LOW,min:SWEEP_MIN,rar:RAR.map(r=>r.n),pool:AFF_POOL,lines:Object.keys(AFF),training:Object.keys(TRAIN_PROFILES),
  paths:Object.fromEntries(Object.keys(PATHS).map(p=>[p,pathName(p)])),weapons:Object.fromEntries(Object.keys(WEP).map(w=>[w,WEP[w].n+(WEP[w].twoHand?'':' + shield')]))})"""
 
 
@@ -246,8 +265,9 @@ async def main():
             cache, old = await calibrate(p, page, digest), False
         cps = cache['checkpoints']
         if a.calibrate:
+            cfg = await page.evaluate(CONFIG)
             for cp in cps:
-                print(f'  {title(cp)}: {hero_line(cp)}')
+                print(f'  {title(cp)}: {hero_line(cp, cfg)}')
             return
         if a.checkpoints and a.checkpoints != 'all':
             names = [x.strip() for x in a.checkpoints.split(',')]
@@ -269,13 +289,13 @@ async def main():
             print(json.dumps(builds[0], indent=1, ensure_ascii=False))
         await page.context.browser.close()
         jobs = [(cp, b) for cp in cps for b in builds]
-        res = await spread(p, jobs, lambda pg, j: pg.evaluate('([b,c,m])=>({...playBuild(b,c,m),boss:bossBench(b,c)})', [j[1], j[0], minutes]))
+        res = await spread(p, jobs, lambda pg, j: pg.evaluate('([b,c,m])=>({...playBuild(b,c,m),boss:bossBench(b,c),champ:champBench(b,c)})', [j[1], j[0], minutes]))
     rows = [{'checkpoint': cp, 'build': b, 'result': r} for (cp, b), r in zip(jobs, res)]
     if a.only:
         for x in rows:
             r = x['result']
             print(f"{title(x['checkpoint'])}: {r['progress']:.2f} stages in {minutes:g} min, {r['deaths']} defeats, {r['power']:.2f} of par (off {r['off']:.2f}, def {r['def']:.2f}), "
-                  f"boss alone {r['boss']:.1f} s, normal stage {'–' if r['stageT'] is None else round(r['stageT'], 1)} s, ttk {r['ttk']:.0f} s, ttd {'never' if r['ttd'] is None else str(round(r['ttd'])) + ' s'}, shares " + ' · '.join(f'{k} {v:.0%}' for k, v in r['shares'].items()))
+                  f"boss alone {r['boss']:.1f} s, champion alone {r['champ']:.1f} s, normal stage {'–' if r['stageT'] is None else round(r['stageT'], 1)} s, ttk {r['ttk']:.0f} s, ttd {'never' if r['ttd'] is None else str(round(r['ttd'])) + ' s'}, shares " + ' · '.join(f'{k} {v:.0%}' for k, v in r['shares'].items()))
     else:
         dead, apart = {}, {}
         for cp in cps:
@@ -298,12 +318,12 @@ async def main():
         shares = list(rows[0]['result']['shares'])
         with open(a.csv, 'w', encoding='utf-8-sig', newline='') as f:
             w = csv.writer(f)
-            w.writerow(['id', 'checkpoint', 'weapon', 'picks', 'rarities', 'lines', 'training', 'stages gained', 'defeats', 'power/par', 'off', 'def', 'ttk', 'ttd', 'boss alone s', 'stage s'] + [f'share {s}' for s in shares])
+            w.writerow(['id', 'checkpoint', 'weapon', 'picks', 'rarities', 'lines', 'training', 'stages gained', 'defeats', 'power/par', 'off', 'def', 'ttk', 'ttd', 'boss alone s', 'champion alone s', 'stage s'] + [f'share {s}' for s in shares])
             for x in rows:
                 cp, b, r = x['checkpoint'], x['build'], x['result']
                 w.writerow([b['id'], cp['place'], cfg['weapons'][b['weapon']], ' '.join(o for _, _, o in open_picks(b, cp)), ' '.join(cfg['rar'][g['rar']] for g in b['gear']),
                             ' '.join(f'{k}:{v}' for g in b['gear'] for k, v in g['aff'].items()), b['train'], round(r['progress'], 3), r['deaths']]
-                           + [round(r[k], 3) for k in ('power', 'off', 'def', 'ttk')] + ['' if r['ttd'] is None else round(r['ttd'], 1), round(r['boss'], 1), '' if r['stageT'] is None else round(r['stageT'], 1)] + [round(r['shares'][s], 4) for s in shares])
+                           + [round(r[k], 3) for k in ('power', 'off', 'def', 'ttk')] + ['' if r['ttd'] is None else round(r['ttd'], 1), round(r['boss'], 1), round(r['champ'], 1), '' if r['stageT'] is None else round(r['stageT'], 1)] + [round(r['shares'][s], 4) for s in shares])
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')  # Windows pipes can't write × and → otherwise

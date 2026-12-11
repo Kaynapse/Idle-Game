@@ -5,7 +5,7 @@
 // [key, title, icon (inside of a 24×24 line SVG, see SVG_LINE in ui.js), text]
 const HELP_TOPICS=[
  ['fight','Fighting','<circle cx="12" cy="12" r="6"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>',
-  `Your hero fights on his own. Defeat enemies to fill the threat meter and clear a stage; tougher enemies fill it more. Every ${STAGES_PER_CHAPTER}th stage is a boss to beat within ${BOSS_TIME_S}s. <b>Auto-push</b> moves on after each clear; fall on a new stage and you go back one to farm.`],
+  `Your hero fights on his own. Defeat enemies to fill the threat meter; tougher ones fill it more; glowing elites drop better loot. Stage 5 has a champion (beat it in ${CHAMPION.time}s), stage ${STAGES_PER_CHAPTER} a boss (${BOSS_TIME_S}s). <b>Auto-push</b> moves on; a fall on a new stage sends you back one.`],
  ['gear','Gear','<path d="M14.5 4l5.5 0 0 5.5-9 9-5.5-5.5z"/><path d="M4 20l4-4"/>',
   'Enemies drop items; rarer ones have extra stats. Tap an item to compare it: a green ▲ marks an upgrade, NEW an item you haven\'t opened. Lock what you want to keep and salvage the rest for gold.'],
  ['train','Training','<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/>',

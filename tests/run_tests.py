@@ -340,14 +340,22 @@ async def test_threat(browser):
        kill1=role=>{spawnEnemy(false,100,100,role);const was=R.threat;kill(R.enemies.at(-1),{});return +(R.threat-was).toFixed(9);};
       o.of=Object.keys(ENEMY_ROLES).every(k=>threatOf({role:k})===ENEMY_ROLES[k].hp);
       S.autoPush=false;setIdx(30);o.kills=['grunt','rusher','brute','swarmer'].map(kill1);
-      wipe();for(let k=0;k<49;k++)kill1('swarmer');o.before=R.clear;kill1('swarmer');o.after=R.clear;// 50 × 0.4 adds up to just under 20 in floating point
-      wipe();for(const [v,x] of [[0,'0%'],[12.87,'64%'],[13,'65%'],[19.99,'99%'],[20,'100%'],[22.4,'100%']]){R.threat=v;updateHud();if(txt()!==x)o.bad=[v,txt()];}
-      R.threat=12;updateHud();o.width=document.getElementById('stbar').style.width;
+      wipe();for(let k=0;k<74;k++)kill1('swarmer');o.before=R.clear;kill1('swarmer');o.after=R.clear;// 75 × 0.4 adds up to just under 30 in floating point
+      wipe();for(const [v,x] of [[0,'0%'],[19.305,'64%'],[19.5,'65%'],[29.99,'99%'],[30,'100%'],[33.6,'100%']]){R.threat=v;updateHud();if(txt()!==x)o.bad=[v,txt()];}
+      R.threat=18;updateHud();o.width=document.getElementById('stbar').style.width;
       R.death=true;S.best=60;endStage();o.death=[R.threat,stageIdx()];R.threat=12;S.best=25;S.autoPush=true;R.death=true;endStage();o.fall=[R.threat,stageIdx(),S.autoPush];
-      wipe();S.best=60;S.autoPush=true;setIdx(30);R.threat=19.5;kill1('grunt');endStage();o.clear=[stageIdx(),R.threat];o.help=HELP_HTML.includes('Defeat enemies to fill the threat meter and clear a stage; tougher enemies fill it more. Every 10th stage is a boss to beat within 60s.');return o}""")
-    check("threat: each enemy adds its role's HP; the stage clears at STAGE_THREAT, the bar shows a whole percentage, a death empties it; the help says so",
+      wipe();S.best=60;S.autoPush=true;setIdx(30);R.threat=29.5;kill1('grunt');endStage();o.clear=[stageIdx(),R.threat];
+      o.help=HELP_HTML.includes('Defeat enemies to fill the threat meter; tougher ones fill it more; glowing elites drop better loot. Stage 5 has a champion (beat it in 20s), stage 10 a boss (60s).');
+      // elites: ×6 threat, ×10 from stage index 70 (a grunt 6 and a brute 18; 10 and 30 late), in the meter too; the meter flashes on an elite kill
+      S.autoPush=false;const el=(i,role)=>{setIdx(i);R.threat=0;spawnEnemy(false,100,100,role,true);const e=R.enemies.at(-1);R.live=true;
+        document.getElementById('stwrap').classList.remove('flash');kill(e,{});R.live=false;return [threatOf(e),+R.threat.toFixed(9),document.getElementById('stwrap').classList.contains('flash')]};
+      o.elite=[el(30,'grunt'),el(30,'brute'),el(68,'grunt'),el(70,'grunt'),el(75,'brute')];
+      setIdx(30);R.threat=0;document.getElementById('stwrap').classList.remove('flash');R.live=true;kill1('grunt');R.live=false;o.noFlash=document.getElementById('stwrap').classList.contains('flash');return o}""")
+    check("threat: each enemy adds its role's HP; the stage clears at STAGE_THREAT (30), the bar shows a whole percentage, a death empties it; the help says so",
           r['of'] and r['kills'] == [1, 0.75, 3, 0.4] and not r['before'] and r['after'] and 'bad' not in r and r['width'] == '60%' and r['death'] == [0, 30]
           and r['fall'] == [0, 29, False] and r['clear'] == [31, 0] and r['help'] and not errors, (r, errors))
+    check('meter: an elite grunt fills 6 and an elite brute 18 (×10 from stage index 70: 10 and 30); the meter flashes when an elite dies, not for others',
+          r['elite'] == [[6, 6, True], [18, 18, True], [6, 6, True], [10, 10, True], [30, 30, True]] and not r['noFlash'], r)
     await page.context.close()
 
 
@@ -366,10 +374,10 @@ async def test_director(browser):
       seedRnd(4);o.group=0;for(let k=0;k<300;k++){setIdx(45);const T=threatTarget(),th=T*Math.random();spawnGroup({n:0,threat:th},T);const roles=new Set(R.enemies.map(e=>e.role)),sum=R.enemies.reduce((a,e)=>a+threatOf(e),0);
         if(roles.size!==1||R.enemies.length>4||th+sum-threatOf(R.enemies[0])>=T)o.group++;}
       S.equip.weapon.val=1e-9;const was=DIRECTOR.target;DIRECTOR.target=()=>200;setIdx(45);o.most=0;for(let k=0;k<1200;k++){R.hero.immune=9;update(.05);o.most=Math.max(o.most,onScreen().n);}DIRECTOR.target=was;
-      setIdx(45);R.eventT=99;callEvent('ring');for(const role of ['brute','brute','swarmer','swarmer','grunt'])spawnEnemy(false,9,99,role);R.spawnT=0;/* 7.8 of 8 threat: a group would come, the ring doesn't fit */let t=0;while(!R.pending&&t<9){R.hero.immune=9;update(.05);t+=.05;}o.waited=[+t.toFixed(2),R.enemies.length,R.pending.spots.length];return o}""")
+      setIdx(45);R.eventT=99;callEvent('ring');for(const role of ['brute','brute','swarmer','swarmer','grunt'])spawnEnemy(false,9,99,role);R.spawnT=0;/* 7.8 of 8 threat: a group would come, the ring doesn't fit */let t=0;while(R.queue.length&&t<9){R.hero.immune=9;update(.05);t+=.05;}o.waited=[+t.toFixed(2),R.enemies.length];return o}""")
     check('director: the target rises by 30% over a stage (1.27× at 90%); groups are one role and pass it by at most one enemy; 30 enemies is the limit even for a huge target; no groups while an event waits (3 s at most)',
-          abs(r['ramp'] - 1.27) < 1e-9 and r['targets'] == [4, 5, 7, 8, 8, 8] and not r['group'] and r['most'] == 30 and 2.95 <= r['waited'][0] <= 3.05 and r['waited'][1] == 5
-          and 4 <= r['waited'][2] <= 5 and not errors, (r, errors))
+          abs(r['ramp'] - 1.27) < 1e-9 and r['targets'] == [4, 5, 7, 8, 8, 8] and not r['group'] and r['most'] == 30 and 2.95 <= r['waited'][0] <= 3.05 and 9 <= r['waited'][1] <= 10
+          and not errors, (r, errors))
     await page.context.close()
 
 
@@ -377,36 +385,44 @@ async def test_events(browser):
     page, errors = await open_game(browser, STILL)
     r = await page.evaluate("""()=>{const o={};S.autoPush=false;S.best=99;seedRnd(6);
       o.seen=[3,4,9,10,19,20,45].map(i=>{setIdx(i);const s=new Set();for(let k=0;k<400;k++)s.add(pickEvent());return [...s].sort().join()});
-      o.tilt=[10,20,30,40,50].map(i=>{setIdx(i);const n={column:0,ring:0,burst:0};for(let k=0;k<6000;k++)n[pickEvent()]++;return Object.values(n).map(x=>x/6000)});
+      o.tilt=[10,20,30,40,50].map(i=>{setIdx(i);const n={column:0,ring:0,burst:0,elite:0};for(let k=0;k<6000;k++)n[pickEvent()]++;return Object.values(n).map(x=>x/6000)});
       S.equip.weapon.val=1e-9;o.first=[];o.gaps=[];for(let s=0;s<8;s++){setIdx(5+s*6);if(isBoss())continue;let last=0;for(let t=0;t<1800;t++){R.hero.immune=9;const was=R.eventT;update(.05);
         if(was!==null&&R.eventT>was){(last?o.gaps:o.first).push(+((t-last)*.05).toFixed(2));last=t;}}}
       o.col=[4,12,25,47].flatMap(i=>{seedRnd(i);setIdx(i);S.equip.weapon.val=10;S.equip.weapon.val*=enemyHp(i)*1.5/stats().dmg;return [...Array(6)].map(()=>{let n=0;resetStage();const own=new Set();for(let t=0;t<4000&&!R.clear;t++){R.hero.immune=9;update(.05);
          if(R.pending&&R.pending.key==='column'&&R.pending.started)own.add(R.pending);}R.clear=false;return own.size;});});
-      setIdx(45);R.eventT=99;R.threat=7.9;direct(.05);o.notYet=R.column;R.threat=8;direct(.05);o.forced=[R.column,R.eventT>98];setIdx(45);R.eventT=99;callEvent('column');R.queue=[];R.threat=15;direct(.05);o.twice=R.queue.length+!!R.pending;
+      setIdx(45);R.eventT=99;R.threat=11.9;direct(.05);o.notYet=R.column;R.threat=12;direct(.05);o.forced=[R.column,R.eventT>98];setIdx(45);R.eventT=99;callEvent('column');R.queue=[];R.threat=15;direct(.05);o.twice=R.queue.length+!!R.pending;
       setIdx(2);R.eventT=99;R.threat=15;direct(.05);o.early=R.column;return o}""")
-    want = [(40, 70, 0), (40, 35, 50), (80, 35, 25), (40, 70, 25), (40, 35, 50)]
+    want = [(40, 70, 0, 30), (40, 35, 50, 30), (40, 35, 25, 60), (80, 35, 25, 30), (40, 70, 25, 30)]
     check('events: only unlocked ones come, each chapter favours its own',
-          r['seen'] == ['', 'column', 'column', 'column,ring', 'column,ring', 'burst,column,ring', 'burst,column,ring']
+          r['seen'] == ['', 'column', 'column', 'column,elite,ring', 'column,elite,ring', 'burst,column,elite,ring', 'burst,column,elite,ring']
           and all(abs(x - y / sum(w)) < .03 for row, w in zip(r['tilt'], want) for x, y in zip(row, w)) and not errors, (r, errors))
     check('events: the first 6-9 s into a stage, then every 15-20 s; from stage 5 every stage gets a Column (at 40% of the meter at the latest, without touching the clock)',
           len(r['first']) >= 6 and len(r['gaps']) >= 24 and all(5.9 <= x <= 9.1 for x in r['first']) and all(14.9 <= x <= 20.1 for x in r['gaps']) and min(r['col']) >= 1
           and not r['notYet'] and r['forced'] == [True, True] and r['twice'] == 0 and not r['early'], r)
     r = await page.evaluate("""()=>{const o={bad:[],sides:new Set(),roles:new Set(),trim:[]};seedRnd(2);S.autoPush=false;S.equip.weapon.val=1e-9;
-      for(let k=0;k<40;k++){setIdx(45);R.spawnT=R.eventT=999;R.column=true;callEvent('column');update(.05);const P=R.pending,n=P.spots.length,marks=columnMarks(P),side=P.side,[sx,sy]=[P.spots[0].x,P.spots[0].y];draw();
-        o.sides.add(side);o.roles.add(P.role);const at=[],was=spawnEnemy;let t=0;spawnEnemy=(...a)=>{was(...a);at.push([t,R.enemies.at(-1).x,R.enemies.at(-1).y,R.enemies.at(-1).role]);};
-        while(R.pending&&t<9){R.hero.immune=9;update(.05);t+=.05;}spawnEnemy=was;
-        const edge=[sy===GROUND_TOP+14,sx===ARENA_W-14,sy===ARENA_H-14,sx===14][side],inside=marks.every(m=>m.x>=m.r&&m.x<=ARENA_W-m.r&&m.y>=GROUND_TOP+m.r&&m.y<=ARENA_H-m.r),row=new Set(marks.map(m=>side%2?m.x:m.y)).size===1;
-        if(n<5||n>8||at.length!==n||marks.length!==n||!edge||!inside||!row||at.some(a=>a[1]!==sx||a[2]!==sy||a[3]!==P.role)||at.some((a,j)=>Math.abs(a[0]-.6-j*EVENTS.column.gap[P.role])>.051))o.bad.push([P.role,side,n,at.map(a=>+a[0].toFixed(2)),edge,inside,row]);}
+      for(let k=0;k<40;k++){setIdx(45);R.spawnT=R.eventT=999;R.column=true;const at=[],was=spawnEnemy,roll=rollEvent;let t=0,P=null,n=0;
+        rollEvent=(...a)=>{const p=roll(...a);if(p){P=p;n=p.spots.length;}return p;};spawnEnemy=(...a)=>{was(...a);at.push([t,R.enemies.at(-1).x,R.enemies.at(-1).y,R.enemies.at(-1).role]);};
+        callEvent('column');while((R.queue.length||R.pending)&&t<9){R.hero.immune=9;update(.05);t+=.05;}spawnEnemy=was;rollEvent=roll;
+        const side=P.side,[sx,sy]=[at[0][1],at[0][2]],edge=[sy===GROUND_TOP+14,sx===ARENA_W-14,sy===ARENA_H-14,sx===14][side];o.sides.add(side);o.roles.add(P.role);
+        if(n<5||n>8||at.length!==n||!edge||at.some(a=>a[1]!==sx||a[2]!==sy||a[3]!==P.role)||at.some((a,j)=>Math.abs(a[0]-j*EVENTS.column.gap[P.role])>.051))o.bad.push([P.role,side,n,at.map(a=>+a[0].toFixed(2)),edge]);}
       o.sides=o.sides.size;o.roles=o.roles.size;setIdx(45);
       for(let k=0;k<60;k++){const a=rollEvent({key:'column',budget:4},99,30,false),b=rollEvent({key:'burst',budget:4.5},99,30,false),c=rollEvent({key:'ring',budget:8},99,30,false);if(a.spots.length<5||b.spots.length<10||b.spots.length>11||c.spots.length>8)o.trim.push([a.spots.length,b.spots.length,c.spots.length]);}
       const R2=(room,free,late)=>rollEvent({key:'burst',budget:8},room,free,late)?.spots.length??null;o.fit=[R2(3.9,30,false),R2(99,9,false),R2(2,30,true),R2(-1,30,true),R2(99,3,true),R2(99,0,true)];
-      setIdx(45);const at=[...Array(3)].map((_,k)=>['ring','burst','column'][k]).map(key=>{setIdx(45);R.spawnT=R.eventT=999;R.column=true;callEvent(key);update(.05);const n=R.enemies.length;let t=0;while(!R.enemies.length&&t<3){update(.05);t+=.05;}return [n,+t.toFixed(2)]});o.warn=at;
+      // no markers: every event arrives in the tick it is rolled (rings and bursts whole, a Column's first enemy), and a pending event draws nothing
+      const tg=DIRECTOR.target;DIRECTOR.target=()=>100;// room for everything
+      o.warn=['ring','burst','column','elite'].map(key=>{setIdx(45);R.spawnT=R.eventT=999;R.column=R.elitePack=true;callEvent(key);update(.05);return [EVENTS[key].warn,R.enemies.length,R.pending?R.pending.spots.length:0]});
+      DIRECTOR.target=tg;
+      o.marks=typeof columnMarks;o.drawn=/pending/.test(draw.toString());setIdx(45);R.pending={key:'ring',t:.3,spots:[{x:120,y:200,role:'grunt'}]};draw();R.pending=null;
       R.hero.y=GROUND_MID;R.hero.x=ARENA_W/2;const sp=rollEvent({key:'ring',budget:8},99,30).spots,n=sp.length;o.even=sp.every((s,k)=>Math.abs(Math.hypot(s.x-R.hero.x,s.y-R.hero.y)-95)<.01&&Math.abs(((sp[(k+1)%n].a-s.a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-2*Math.PI/n)<1e-6);
       o.inside=true;for(const [x,y] of [[15,70],[ARENA_W-15,70],[ARENA_W/2,ARENA_H-15]]){R.hero.x=x;R.hero.y=y;for(const key of ['ring','burst'])for(const s of rollEvent({key,budget:8},99,30).spots){const r=ENEMY_ROLES[s.role].r;if(s.x<r||s.x>ARENA_W-r||s.y<GROUND_TOP+r||s.y>ARENA_H-r)o.inside=false;}}return o}""")
-    check('column: a 0.6 s row of red marks along one edge, then 5-8 enemies of one role enter at one spot, rushers every 0.25 s and grunts every 0.45 s',
+    check('column: 5-8 enemies of one role enter at one spot on an edge straight away, one after another: rushers every 0.25 s and grunts every 0.45 s',
           not r['bad'] and r['sides'] == 4 and r['roles'] == 2 and not errors, (r['bad'][:3], r, errors))
-    check('events: trimmed to their budget but not below their minimum; without room they come late and smaller, never at 30 enemies; all are announced 0.6 s ahead; rings are even and stay inside the arena',
-          not r['trim'] and r['fit'] == [None, None, 5, 1, 3, None] and all(n == 0 and .55 <= t <= .65 for n, t in r['warn']) and r['even'] and r['inside'], r)
+    check('events: trimmed to their budget but not below their minimum; without room they come late and smaller, never at 30 enemies; rings are even and stay inside the arena',
+          not r['trim'] and r['fit'] == [None, None, 5, 1, 3, None] and r['even'] and r['inside'], r)
+    w = r['warn']
+    check('no markers: no event waits or marks the ground; rings, bursts and Elite packs appear at once, a Column starts at once; nothing is drawn for a pending event',
+          all(x[0] == 0 for x in w) and w[0][1] >= 6 and w[0][2] == 0 and w[1][1] >= 4 and w[1][2] == 0 and w[2][1] == 1 and w[2][2] >= 4 and w[3][1] >= 1 and w[3][2] == 0
+          and r['marks'] == 'undefined' and not r['drawn'] and not errors, (w, r['marks'], r['drawn'], errors))
     await page.context.close()
 
 
@@ -1700,7 +1716,9 @@ async def test_reskin(browser):
     glow = [x for x in re.findall(r'box-shadow:([^;}]+)', css) if re.match(r'(?!inset)\s*0 0 [1-9]', x)]
     check('holo: the carved gold frame and text outlines are gone, no text under 12px, no box-shadow glows', not gone and not small and not glow, (gone, small, glow))
     js = files[str(Path('js/render.js'))]
-    check('holo: damage numbers are Rajdhani 700 at 11px, big ones 15px', "px=(f.big?15:11)*V.k,font=`700 ${px}px 'Rajdhani'" in js)
+    check('holo: damage numbers are Rajdhani 700 at 11px, big ones 15px, bleed ticks smaller (BLEED_TICK.px); the ELITE tag is Barlow Condensed',
+          "px=(f.big?15:f.small?BLEED_TICK.px:11)*V.k,font=`700 ${px}px 'Rajdhani'" in js and "'Barlow Condensed',sans-serif`" in js.split('function eliteTag')[1][:500]
+          and 0 < float(re.search(r'BLEED_TICK=\{[^}]*px:([\d.]+)', read('js/config.js')).group(1)) < 11)
 
     page, errors = await open_game(browser)
     await page.click('[data-tab=gear]')
@@ -2427,9 +2445,6 @@ async def test_scenes(browser):
     bad = {n: (round(x['light'], 1), round(darkest[n.split('_')[0]], 1)) for n, x in out.items()
            if n not in ('earth_city', 'mars_dunes') and x['light'] > darkest[n.split('_')[0]] * .85}
     check('scenes: every new ground is at least 15% darker than each enemy of its world', not bad, bad)
-    await page.evaluate("S.best=99;setIdx(24);R.pending={key:'ring',t:.3,spots:[{x:120,y:200,role:'grunt'}]};draw()")
-    look = await page.evaluate("[1,2,3,4,5,6,7,8,9,10,12].map(c=>!!ARENA_SCENES[worldOf(c).scene].outline)")
-    check('scenes: warning circles get their white edge in the Desert and on all of Mars', look == [False, False, True, False, False] + [True] * 6 and not errors, (look, errors))
     await page.context.close()
 
 
@@ -2642,6 +2657,13 @@ async def test_sweep_checkpoints(browser):
           and last['extra'] and last['why'] == ['not reached by the bot yet: Greatsword milestone 30, Hammer milestone 30, Shield milestone 30']
           and last['mastery'] == {'greatsword': 30, 'blunt': 30, 'shield': 30} and all(c['level'] == c['idx'] + 1 and c['gold'] == c['idx'] * 100 for c in cps)
           and [len(x) for x in r['cap']] == [3, min(6, len(cps))] and all(x[-1]['extra'] for x in r['cap']) and all(w in str(r['cap'][0]) for w in want) and not errors, (cps, r['cap'], errors))
+    # Each weapon's own hero: from its own bots, at its furthest point where they didn't get as far (hammers stop at 65)
+    own = lambda c, w, far: min(c['idx'], far)
+    check("build sweep: every checkpoint has each weapon's own hero, from that weapon's bots only (at their furthest point if they got no further), with that weapon's mastery paths",
+          all(c['by']['greatsword']['level'] == own(c, 'greatsword', 75) + 1 and c['by']['blunt']['level'] == own(c, 'blunt', 65) + 1
+              and c['by']['blunt']['gold'] == own(c, 'blunt', 65) * 100 and set(c['by']['greatsword']['mastery']) == {'greatsword'}
+              and set(c['by']['blunt']['mastery']) == {'blunt', 'shield'} for c in cps)
+          and last['by']['blunt']['mastery']['shield'] == 30 and last['by']['greatsword']['mastery']['greatsword'] == 30, [(c['idx'], c['by']) for c in cps])
     sys.path.insert(0, str(ROOT / 'tools'))
     import build_sweep
     base, changed = r['hashes'][0], r['hashes'][1:]
@@ -2655,7 +2677,7 @@ async def test_sweep_smoke(browser):
     page, errors = await sweep_page(browser)
     cps = json.loads(read('tools/checkpoints.json'))['checkpoints']
     r = await page.evaluate("""cp=>makeBuilds(4).map(b=>{const fine=o=>Object.values(o).every(v=>typeof v!=='number'||Number.isFinite(v));setBuild(b,cp);const st=stats(),p=powerBuckets(),w=WEP[S.equip.weapon.kind];
-      const start={ok:S.level===cp.level&&stageIdx()===cp.idx&&S.equip.weapon.kind===b.weapon,caps:st.crit<=CAPS.crit&&st.block<=CAPS.block&&st.aps<=w.aps*(1+CAPS.aspd)+1e-9,err:Math.abs(p.buckets.reduce((a,x)=>a*x.mult,1)/(p.power/p.anchor)-1)};
+      const start={ok:S.level===heroAt(cp,b.weapon).level&&stageIdx()===cp.idx&&S.equip.weapon.kind===b.weapon,caps:st.crit<=CAPS.crit&&st.block<=CAPS.block&&st.aps<=w.aps*(1+CAPS.aspd)+1e-9,err:Math.abs(p.buckets.reduce((a,x)=>a*x.mult,1)/(p.power/p.anchor)-1)};
       const a=playBuild(b,cp,1),end=stats(),again=JSON.stringify(playBuild(b,cp,1))===JSON.stringify(a);return {id:b.id,...start,fine:fine(st)&&fine(end)&&fine(a)&&fine(a.shares),progress:a.progress,share:Object.values(a.shares).reduce((x,y)=>x+y,0),again}})""", cps[len(cps) // 2])
     bad = [x for x in r if not (x['ok'] and x['caps'] and x['err'] < 1e-9 and x['fine'] and x['progress'] > 0 and abs(x['share'] - 1) < 1e-9 and x['again'])]
     check('build sweep: eight random builds fight for a minute without errors or broken numbers, stay under the caps and get somewhere, the same way every time',
@@ -2668,7 +2690,7 @@ async def test_sweep_smoke(browser):
 PICK_FIGHT = """window.pickFight=o=>{const rnd=Math.random;Math.random=()=>o.rnd??0.99;// 0.99: no crits, blocks or Concussion; 0: all of them
  S=newState();S.sound=false;S.level=10;S.equip.weapon=makeItem(o.weapon,10,0);S.picks={greatsword:{},shield:{},blunt:{},...o.picks};
  for(const p in S.mastery)S.mastery[p].lvl=30;setIdx(o.boss?STAGES_PER_CHAPTER-1:5);R.enemies=[];Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,focusOn:null});
- const h=R.hero,E=o.foes.map(f=>{spawnEnemy(!!f.boss,h.x+(f.dx??20),h.y+(f.dy??0),f.role||'grunt');const e=R.enemies[R.enemies.length-1];
+ const h=R.hero,E=o.foes.map(f=>{spawnEnemy(!!f.boss,h.x+(f.dx??20),h.y+(f.dy??0),f.role||'grunt',!!f.elite);const e=R.enemies[R.enemies.length-1];if(f.champ)e.champ=true;
   e.hp=e.max=f.hp??1e9;if(f.left)e.hp=e.max*f.left;e.dmg=f.dmg??0;if(f.still)e.spd=0;return e;});
  const log=[],real=hit,st=stats();let t=0,most=0;
  hit=(e,d,x={})=>{const h0=e.hp,l={t:+t.toFixed(2),src:x.src||'main',i:E.indexOf(e),left:e.hp/e.max,stun:e.stun};real(e,d,x);log.push({...l,d:h0-e.hp});};
@@ -2786,6 +2808,7 @@ async def test_sweep_boss(browser):
     page, errors = await sweep_page(browser)
     cps = json.loads(read('tools/checkpoints.json'))['checkpoints']
     r = await page.evaluate("""cp=>makeBuilds(2).map(b=>{const t=bossBench(b,cp);return {id:b.id,t,again:bossBench(b,cp)===t,adds:R.enemies.filter(e=>!e.boss).length}})""", cps[0])
+    ch = await page.evaluate("""cp=>makeBuilds(2).map(b=>{const t=champBench(b,cp);return {t,again:champBench(b,cp)===t,stage:stageIdx(),others:R.enemies.filter(e=>!e.champ).length}})""", cps[0])
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / 'sweep.json'
         p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/build_sweep.py'), '--quick', '--minutes', '0.2', '--no-calibrate', '--json', str(out),
@@ -2796,10 +2819,18 @@ async def test_sweep_boss(browser):
     slow = await page.evaluate("cp=>makeBuilds(2).map(b=>{const r=playBuild(b,cp,0.5);return {p:r.progress,t:r.stageT}})", next(c for c in cps if c['place'] == 'Mars 2'))
     check('build sweep: a build that clears no normal stage gets its stage time from its pace (run time ÷ the part of the stage it did)',
           sum(0 < x['p'] < 1 for x in slow) >= 2 and all(x['t'] is not None and abs(x['t'] - 30 / x['p']) < 1e-6 for x in slow if x['p'] < 1), slow)
-    check('build sweep: each build fights its chapter boss alone for up to 60 s, the same way every time; the report shows boss × per pick, the pairs with chapter time and walls, and their targets, also in the JSON',
-          len(r) == 4 and all(0 < x['t'] < 1e9 and x['again'] and x['adds'] == 0 for x in r) and p.returncode == 0 and '/ boss ' in text and 'Pair targets:' in text
-          and 'chapter ×' in text and 'walls ' in text and all(x['result']['boss'] > 0 and 'stageT' in x['result'] for x in j.get('rows', []))
-          and j.get('pairs') and all('chapter' in x and 'walls' in x for x in j['pairs']) and not errors, (r, text[-600:], errors))
+    check('build sweep: each build fights its chapter boss and its champion alone for up to 60 s, the same way every time; the report shows boss × and champ × per pick, the pairs with chapter time and walls, and their targets, also in the JSON',
+          len(r) == 4 and all(0 < x['t'] < 1e9 and x['again'] and x['adds'] == 0 for x in r) and p.returncode == 0 and '/ boss ' in text and '/ champ ' in text and 'Pair targets:' in text
+          and len(ch) == 4 and len({x['t'] for x in ch}) > 1 and all(0 < x['t'] < 1e4 and x['again'] and x['stage'] % 10 == 4 and x['others'] == 0 for x in ch)
+          and 'chapter ×' in text and 'champ ×' in text and 'walls ' in text and all(x['result']['boss'] > 0 and x['result']['champ'] > 0 and 'stageT' in x['result'] for x in j.get('rows', []))
+          and j.get('pairs') and all('chapter' in x and 'walls' in x and 'champ' in x for x in j['pairs']) and not errors, (r, ch, text[-600:], errors))
+    # Chapter time = 8 normal stages + the champion + the boss; a build is walled by a boss over 60 s or a champion over its 20 s
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import build_sweep
+    cfg = {'wall': 60, 'champTime': 20}
+    check('build sweep: chapter time is 8 × the normal stage + the champion + the boss; a champion over 20 s is a wall like a boss over 60 s',
+          build_sweep.chapter_time({'stageT': 10, 'champ': 15, 'boss': 40}, 60) == 135 and build_sweep.walled({'boss': 61, 'champ': 5}, cfg)
+          and build_sweep.walled({'boss': 30, 'champ': 21}, cfg) and not build_sweep.walled({'boss': 60, 'champ': 20}, cfg))
     await page.context.close()
 
 
@@ -2842,6 +2873,124 @@ async def test_lost_canvas(browser):
     await page.context.close()
 
 
+async def test_elites(browser):
+    page, errors = await open_game(browser, STILL + PICK_FIGHT)
+    E = await page.evaluate('ELITE')
+    # Multipliers: HP ×6 (×10 from idx 70), damage, size and speed; the same random numbers as a normal one of its role otherwise
+    r = await page.evaluate("""()=>[30,70].flatMap(i=>['grunt','brute'].map(role=>{S.best=99;setIdx(i);const two=[false,true].map(el=>{seedRnd(9);spawnEnemy(false,100,200,role,el);return R.enemies.at(-1)});
+      const [n,e]=two;return {i,role,hp:e.max/n.max,dmg:e.dmg/n.dmg,r:e.r/n.r,spd:e.spd/n.spd,elite:e.elite===true&&!('elite' in n)}}))""")
+    check('elites: HP ×6 (×10 from stage index 70), damage ×1.5, size ×1.4 and speed ×0.9 against a normal enemy of the same role',
+          all(near(x['hp'], E['hpLate'] if x['i'] >= E['lateFrom'] else E['hp']) and near(x['dmg'], E['dmg']) and near(x['r'], E['size']) and near(x['spd'], E['spd']) and x['elite'] for x in r), r)
+    # Rewards ×6 (×10): gold and XP; drop chance ×6 at the same random roll; stuns last half as long (brutes no less than half)
+    r = await page.evaluate("""()=>{const out=[],ax=addXp;let xp=0;addXp=a=>{xp=a;};
+      for(const i of [30,75]){S.best=99;setIdx(i);for(const el of [false,true]){spawnEnemy(false,100,200,'grunt',el);const e=R.enemies.at(-1),g=S.gold,rnd=Math.random;Math.random=()=>0.99;kill(e,{});Math.random=rnd;out.push([S.gold-g,xp]);}}
+      addXp=ax;
+      const drops=[false,true].map(el=>{setIdx(30);let n=0;const d=dropItem;dropItem=()=>{n++;};const rnd=Math.random;Math.random=()=>DROP_CHANCE*5;spawnEnemy(false,100,200,'grunt',el);kill(R.enemies.at(-1),{});Math.random=rnd;dropItem=d;return n;});
+      setIdx(30);for(const role of ['grunt','brute'])spawnEnemy(false,100,200,role,true);const [g,b]=R.enemies.slice(-2);stunEnemy(g,1);stunEnemy(b,1);
+      return {out,drops,stun:[g.stun,b.stun]}}""")
+    o = r['out']
+    check('elites: gold and XP ×6 (×10 late), and the drop chance ×6; stuns on them last half as long',
+          near(o[1][0] / o[0][0], E['hp']) and near(o[1][1] / o[0][1], E['hp']) and near(o[3][0] / o[2][0], E['hpLate']) and near(o[3][1] / o[2][1], E['hpLate'])
+          and r['drops'] == [0, 1] and r['stun'] == [0.5, 0.5], r)
+    # Two rarity rolls, the better kept: seeded, the lucky roll equals the better of two plain rolls with the same numbers; an elite's drop uses it
+    r = await page.evaluate("""()=>{const out=[];setIdx(30);for(let s=1;s<=300;s++){seedRnd(s);const a=rollRarity(false),b=rollRarity(false);seedRnd(s);const e=rollRarity(true);
+        if(e!==Math.max(a,b))out.push([s,a,b,e]);}
+      const luck=[false,true].map(el=>{let l=null;const d=dropItem;dropItem=(i,boss)=>{l=boss;};spawnEnemy(false,100,200,'grunt',el);const rnd=Math.random;Math.random=()=>0;kill(R.enemies.at(-1),{});Math.random=rnd;dropItem=d;return l;});
+      return {bad:out,luck}}""")
+    check('elites: their drops roll rarity twice and keep the better roll (seeded)', not r['bad'] and r['luck'] == [False, True], r)
+    # Hunter picks: Giant Slayer and Executioner treat elites as bosses (no execute below 25%, +80% under 35%)
+    P = await page.evaluate('PICK')
+    G, X = P['giant'], P['exec']
+    main = lambda r, i=0: [x for x in r['log'] if x['src'] == 'main' and x['i'] == i]
+    g = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{10:'giant'}},foes:[{elite:true,hp:2e3,left:.6}],secs:30})")
+    x = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{elite:true,hp:3e3,left:.35}],secs:30})")
+    low = await page.evaluate("(()=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{elite:true,hp:1e6,left:.1}],secs:1});return {...o,alive:!R.enemies[0].dead}})()")
+    m, mx = main(g), main(x)
+    check('elites: Giant Slayer and Executioner treat them as bosses (no execute below 25%; +80% under 35%)',
+          all(near(z['d'], g['dmg'] * (1 + (G['high'] if z['left'] > G['at'] else G['boss']))) for z in m) and any(z['left'] <= G['at'] for z in m)
+          and all(near(z['d'], x['dmg'] * (1 + X['dmg'] if z['left'] < X['boss'] else 1)) for z in mx) and any(z['left'] < X['boss'] for z in mx)
+          and low['alive'] and all(near(z['d'], low['dmg'] * (1 + X['dmg'])) for z in main(low)), (m[:3], mx[:3], main(low)[:2]))
+    # Kill-based picks: one stack per 1.5 s of hitting an elite or a champion, as on a boss
+    r = await page.evaluate("""['elite','champ'].map(k=>pickFight({weapon:'greatsword',picks:{greatsword:{10:'momentum',15:'lifeKill',25:'frenzy'}},foes:[{[k]:true}],secs:7.4}))""")
+    check('elites and champions: Momentum, Bloodthirst and Blood Frenzy gain one stack per 1.5 s of hitting them (4 in 7.4 s)',
+          all(x['frenzy'] == 4 and x['mom'] == 4 for x in r), [(x['mom'], x['frenzy']) for x in r])
+    await page.context.close()
+
+
+async def test_elite_pack(browser):
+    page, errors = await open_game(browser, STILL)
+    # Count by chapter, escorts of the same role, from one edge, together; never before index 10
+    r = await page.evaluate("""()=>{const o={bad:[],n:{}};S.autoPush=false;S.best=99;seedRnd(3);
+      for(const i of [12,33,61,75])for(let k=0;k<60;k++){setIdx(i);const P=rollEvent({key:'elite',budget:4},999,30,false),el=P.spots.filter(s=>s.elite),es=P.spots.filter(s=>!s.elite),ch=chap(i)+1;
+        const [lo,hi]=ch>=7?[2,3]:ch>=4?[1,2]:[1,1];(o.n[i]??=new Set()).add(el.length);
+        if(el.length<lo||el.length>hi||es.length<2||es.length>3||new Set(P.spots.map(s=>s.role)).size!==1||P.t!==0)o.bad.push([i,el.length,es.length]);}
+      for(const i in o.n)o.n[i]=[...o.n[i]].sort();
+      // no room: escorts go first; it waits when not even one elite fits, then comes late with one
+      setIdx(33);const te=threatOf({role:'grunt',elite:true}),tn=threatOf({role:'grunt'});
+      const others=['rusher','brute','swarmer'].map(k=>[k,ENEMY_ROLES[k].from]);for(const [k] of others)ENEMY_ROLES[k].from=999;o.room=[rollEvent({key:'elite',budget:4},te+tn+0.01,30,false),rollEvent({key:'elite',budget:4},te-1,30,false),rollEvent({key:'elite',budget:4},te-1,30,true),rollEvent({key:'elite',budget:4},999,0,true)]
+        .map(P=>P&&[P.spots.filter(s=>s.elite).length,P.spots.filter(s=>!s.elite).length]);for(const [k,f] of others)ENEMY_ROLES[k].from=f;
+      // at least one per stage from index 10 (forced at 60% of the meter), none before; the director brings them in
+      o.per=[5,12,25,47].map(i=>{seedRnd(i);setIdx(i);S.equip.weapon.val=10;S.equip.weapon.val*=enemyHp(i)*1.5/stats().dmg;let n=0;const was=spawnEnemy;spawnEnemy=(...a)=>{if(a[4])n++;was(...a);};
+        for(let t=0;t<6000&&!R.clear;t++){R.hero.immune=9;update(.05);}spawnEnemy=was;return n;});
+      setIdx(45);R.eventT=99;R.threat=17.9;direct(.05);o.notYet=R.elitePack;R.threat=18;direct(.05);o.forced=R.elitePack;setIdx(5);R.eventT=99;R.threat=25;direct(.05);o.early=R.elitePack;return o}""")
+    check('elite pack: 1 elite from chapter 2, 1-2 from chapter 4, 2-3 from chapter 7, with 2-3 escorts of the same role, all at once',
+          not r['bad'] and r['n'] == {'12': [1], '33': [1, 2], '61': [2, 3], '75': [2, 3]}, r)
+    check('elite pack: escorts are dropped first when there is no room; it waits when not even one elite fits, then comes late with one; none before index 10, at least one per stage from 10 (at 60% of the meter at the latest)',
+          r['room'][0][0] == 1 and r['room'][0][1] <= 1 and r['room'][1] is None and r['room'][2] == [1, 0] and r['room'][3] is None
+          and r['per'][0] == 0 and all(x >= 1 for x in r['per'][1:]) and not r['notYet'] and r['forced'] and not r['early'] and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_champion(browser):
+    page, errors = await open_game(browser, STILL)
+    LOOK = "({banner:!document.getElementById('champin').hidden,bar:!document.getElementById('bossui').hidden,name:document.getElementById('bossname').textContent,time:document.getElementById('bosstime').textContent,champ:document.getElementById('bossui').classList.contains('champ')})"
+    # Only on stage 5, when the meter fills: the director rests, the banner shows, then it walks in from the far edge
+    r = await page.evaluate("""()=>{const o={};S.autoPush=false;S.best=99;S.equip.weapon.val=1e-9;
+      const fill=i=>{setIdx(i);R.threat=STAGE_THREAT-0.5;spawnEnemy(false,100,200,'grunt');R.live=true;kill(R.enemies.at(-1),{});R.live=false;};
+      fill(33);o.other=[!!R.champ,R.clear];fill(34);o.five=[!!R.champ,R.clear];
+      for(let k=0;k<10;k++)spawnEnemy(false,30+k*15,200,'grunt');const n=R.enemies.filter(e=>!e.dead).length;o.banner=!document.getElementById('champin').hidden;
+      let t=0,spawned=0;const was=spawnEnemy;spawnEnemy=(...a)=>{spawned++;was(...a);};
+      while(!R.champ.e&&t<5){R.hero.immune=9;update(.05);t+=.05;}spawnEnemy=was;const c=R.champ.e;
+      o.walk=+t.toFixed(2);o.kept=R.enemies.filter(e=>!e.champ).length===n;o.spawned=spawned;
+      o.stats=[c.max/enemyHp(34),c.dmg/enemyDmg(34),c.spd,c.r/ENEMY_ROLES.brute.r,c.role];o.far=Math.hypot(c.x-R.hero.x,c.y-R.hero.y)>80;
+      for(let k=0;k<98;k++){R.hero.immune=9;update(.05);}o.more=R.enemies.length-n-1;updateHud();o.look="""+LOOK+""";return o}""")
+    check('champion: only on stage 5 when the meter fills; spawning stops, the enemies on screen stay; a banner, then it walks in from the far edge; its bar and timer show',
+          r['other'] == [False, True] and r['five'] == [True, False] and r['banner'] and abs(r['walk'] - 1.2) < .06 and r['kept'] and r['spawned'] == 0 and r['more'] == 0 and r['far']
+          and near(r['stats'][0], 12) and near(r['stats'][1], 1.2) and r['stats'][2] == 24 and near(r['stats'][3], 1.3) and r['stats'][4] == 'brute'
+          and r['look']['bar'] and r['look']['champ'] and r['look']['name'] == 'Champion' and r['look']['time'] == '0:16' and not errors, (r, errors))
+    # Win: the stage clears, exactly one item (rarity rolled twice), 12 grunts' gold and XP
+    r = await page.evaluate("""()=>{const o={};S.autoPush=true;S.best=99;S.autoSalv=0;setIdx(34);R.champ={t:0,e:null};update(.05);const c=R.champ.e,g=S.gold,n=S.inv.length;let luck=null;
+      const d=dropItem;dropItem=(i,boss,...a)=>{luck=boss;d(i,boss,...a);};const st=stats();kill(c,{});dropItem=d;o.gold=(S.gold-g)/(goldFor(34)*st.goldM);o.items=S.inv.length-n;o.luck=luck;
+      o.clear=R.clear;endStage();o.next=stageIdx();return o}""")
+    check('champion: a win clears the stage, drops exactly one item (rarity rolled twice) and pays 12 grunts of gold',
+          near(r['gold'], 12) and r['items'] == 1 and r['luck'] is True and r['clear'] and r['next'] == 35 and not errors, r)
+    # Timeout: the meter resets and stage 5 starts over, also on a new stage (no fall-back). A death falls back as usual.
+    r = await page.evaluate("""()=>{const o={};S.autoPush=true;S.best=33;S.equip.weapon.val=1e-9;setIdx(34);R.threat=STAGE_THREAT;R.champ={t:0,e:null};
+      let t=0;while(t<25&&R.champ){R.hero.immune=9;R.hero.hp=stats().hp;update(.05);t+=.05;}o.up=[+t.toFixed(1),stageIdx(),R.threat,!!R.champ,S.autoPush];
+      setIdx(34);R.champ={t:0,e:null};update(.05);R.death=true;endStage();o.death=[stageIdx(),S.autoPush];
+      S.best=60;S.autoPush=true;setIdx(34);R.champ={t:0,e:null};update(.05);R.death=true;endStage();o.farmDeath=[stageIdx()];return o}""")
+    check('champion: when its 20 s run out the meter resets and stage 5 starts over with no fall-back; a death falls back as usual',
+          19.9 <= r['up'][0] <= 20.2 and r['up'][1:] == [34, 0, False, True] and r['death'] == [33, False] and r['farmDeath'] == [34] and not errors, r)
+    await page.context.close()
+
+
+async def test_bleed_ticks(browser):
+    page, errors = await open_game(browser, STILL + PICK_FIGHT)
+    # Bleed every crit, then no more crits: per second one small dark-red number per enemy, the sum of all its stacks that second
+    r = await page.evaluate("""fx=>{S.fx=fx;const o=pickFight({weapon:'greatsword',picks:{greatsword:{15:'bleed'}},foes:[{dx:20},{dx:-20,dy:10}],secs:.05,rnd:0});
+      const E=[...R.enemies];for(const e of E){e.bleeds=[{dps:30,t:3},{dps:12,t:1.5}];e.bleedSum=e.bleedT=0;}S.fx=fx;R.fx=[];R.hero.atkCd=99;
+      const nums=[],seen=new Set();for(let t=0;t<4;t+=.05){R.hero.atkCd=99;R.hero.hp=stats().hp;update(.05);for(const f of R.fx)if(f.k==='t'&&f.small&&!seen.has(f)){seen.add(f);nums.push([+t.toFixed(2),f.t,f.c]);}}
+      return {nums,col:FX_COL.bleed}}""", True)
+    off = await page.evaluate("""fx=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{15:'bleed'}},foes:[{}],secs:.05,rnd:0});const e=R.enemies[0];e.bleeds=[{dps:30,t:3}];S.fx=false;R.fx=[];
+      for(let t=0;t<4;t+=.05){R.hero.atkCd=99;update(.05);}return R.fx.filter(f=>f.small).length}""", False)
+    n = r['nums']
+    # Each enemy: 1 s → 30 + 12 = 42; 2 s → 30 + 6 = 36; 3 s → 30; then nothing
+    want = sorted(['42', '42', '36', '36', '30', '30'])
+    check('bleed ticks: one small dark-red number per bleeding enemy per second, the bleed damage of that second (all stacks summed); none with Screen effects off',
+          sorted(x[1] for x in n) == want and all(x[2] == r['col'] for x in n) and off == 0 and not errors, (n, off, errors))
+    await page.context.close()
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_threat, test_director, test_events, test_boss_spawns, test_offline_same, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
@@ -2854,7 +3003,7 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
          test_buckets, test_caps, test_damage_counter, test_balance_bot,
          test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard,
-         test_picks, test_v12_migrates_to_v13, test_sweep_boss)
+         test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

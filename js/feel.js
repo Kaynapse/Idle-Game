@@ -105,8 +105,14 @@ function stepBanner(dt){
  if(R.newCh&&S.chapter===R.newCh&&!isBoss()&&arenaSeen()){const world=newWorldAt(S.chapter),calm=calmFx(),len=world?GF.chapter.world:GF.chapter.len,b=$('chin');
   banner={ch:S.chapter,t:len};R.newCh=0;$('chnew').hidden=!world;$('chname').textContent=chapterLabel(S.chapter);$('chplace').textContent=worldOf(S.chapter).place;
   b.style.animationDuration=len+'s';b.classList.toggle('calm',calm);b.hidden=false;}
- else if(banner&&((banner.t-=dt)<=0||S.chapter!==banner.ch))endBanner();}
+ else if(banner&&((banner.t-=dt)<=0||S.chapter!==banner.ch))endBanner();
+ if(champBanner&&((champBanner.t-=dt)<=0||!R.champ))endChampBanner();}
 function endBanner(){if(!banner)return;banner=null;$('chin').hidden=true;}
+// ---- the champion banner: shows while the champion is on its way (CHAMPION.banner s, on game time in combat.js); the fight goes on ----
+let champBanner=null;
+function championBanner(){const calm=calmFx(),b=$('champin');endBanner();champBanner={t:CHAMPION.banner};b.style.animationDuration=CHAMPION.banner+'s';b.classList.toggle('calm',calm);
+ b.hidden=true;void b.offsetWidth;b.hidden=false;}
+function endChampBanner(){champBanner=null;$('champin').hidden=true;}
 // How far the boss still is above its spot (0 = landed, 1 = above the arena), and how much of its aura and of the dimming shows
 const introLift=e=>{const I=R.intro,[a,b]=GF.intro.drop;return!I||I.calm||I.e!==e?0:1-Math.max(0,Math.min(1,(I.t-a)/(b-a)))**2;};
 const introAura=()=>{const I=R.intro;return!I||I.calm?1:Math.max(0,Math.min(1,(I.t-GF.intro.drop[1])/(I.len-GF.intro.drop[1])));};

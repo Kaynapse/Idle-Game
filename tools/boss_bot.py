@@ -12,7 +12,8 @@ hero and against par (PAR in config.js: 1.0 = kills the boss alone in 35 s and s
 without regen; picks that hit an area don't count here), and how much each bucket multiplies it. share = its part of
 the growth (log scale); LOW / HIGH = far from its planned share. Mastery counts stat picks and combat
 picks (measured in the fights since the last boss), so ttk and ttd, which leave combat picks out, differ.
-Each full hour: stage, best, level, DPS, gold income per minute (last 10 min) and the next training costs.
+Each full hour: stage, best, level, DPS, champion attempts, wins and fails and elites killed that hour, gold income per minute
+(last 10 min) and the next training costs.
 Target since v0.4.3: first attempts take ~25-45s, ttk and ttd in the same range, a few tries at most.
 
 --weapon  plays one weapon type only (blunt = hammer + shield) and salvages what it can't use.
@@ -64,7 +65,7 @@ function botTick(){
   cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
    ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};
   if(!reported.has(i)){reported.add(i);cur.report=bucketReport(i);}}}}
-window.__snap=()=>({falls:R.fails||0,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,
+window.__snap=()=>({falls:R.fails||0,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,tally:{...R.tally},
  train:Object.keys(TRAIN).map(k=>{const t=TRAIN[k],l=S.training[k];return [t.n,l,t.max&&l>=t.max?null:Math.round(trainCost(k,l))];})});
 window.__run=secs=>{const end=__t+secs;let acc=0;while(__t<end){update(0.05);__t+=0.05;acc+=0.05;if(acc>=1){acc=0;botTick();}}
  return {t:__t,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level};};
@@ -100,7 +101,9 @@ async def main():
             st=await pg.evaluate("__run(60)")
             if k%30==29:print(f"{k+1:4d}min stage {st['stage']} best {st['best']} lvl {st['lvl']}",flush=True)
             sn=await pg.evaluate("__snap()");earned.append(sn['earned'])
-            if (k+1)%60==0:sn['h']=(k+1)//60;sn['gpm']=(earned[-1]-earned[-11])/10;sn['gpm60']=(earned[-1]-earned[-61])/60;snaps.append(sn)
+            if (k+1)%60==0:
+                sn['h']=(k+1)//60;sn['gpm']=(earned[-1]-earned[-11])/10;sn['gpm60']=(earned[-1]-earned[-61])/60
+                sn['hour']={x:sn['tally'][x]-(snaps[-1]['tally'][x] if snaps else 0) for x in sn['tally']};snaps.append(sn)  # champions and elites this hour
         log=await pg.evaluate("__log");seen=await pg.evaluate("__seen");caps=await pg.evaluate("CAPS");gap=await pg.evaluate("GAP_STAGES");await b.close()
     shutil.rmtree(tmp,ignore_errors=True)
     summary(log);hourly(snaps);shares(log)
@@ -108,11 +111,14 @@ async def main():
         if seen[k]>=caps[k]-1e-9:print(f"CAP reached: {k} at {seen[k]:.0%}")
     if out:
         span=min(60,len(earned)-1)
-        Path(out).write_text(json.dumps({'hours':hours,'weapon':weapon,'best':sn['best'],'falls':sn['falls'],'gpm':(earned[-1]-earned[-1-span])/span,'seen':seen,'gapStages':gap,'bosses':log,'hourly':snaps}),encoding='utf-8')
+        Path(out).write_text(json.dumps({'hours':hours,'weapon':weapon,'best':sn['best'],'falls':sn['falls'],'gpm':(earned[-1]-earned[-1-span])/span,'tally':sn['tally'],'seen':seen,'gapStages':gap,'bosses':log,'hourly':snaps}),encoding='utf-8')
 def hourly(snaps):
-    # Where the bot stands each hour, and gold income (last 10 min, counting what it spent) against the next training costs
+    # Where the bot stands each hour, champions (attempts, won, failed) and elites killed that hour, and gold income (last 10 min,
+    # counting what it spent) against the next training costs
     for s in snaps:
-        print(f"{s['h']}h: stage {s['stage']} best {s['best']} lvl {s['lvl']} dps {s['dps']} | gold {s['gpm']:.0f}/min | "
+        c=s['hour']
+        print(f"{s['h']}h: stage {s['stage']} best {s['best']} lvl {s['lvl']} dps {s['dps']} | champions {c['champ']} ({c['champWin']} won, {c['champFail']} failed), "
+              f"elites {c['elites']} | gold {s['gpm']:.0f}/min | "
               +', '.join(f"{n} L{l} " + (f"{c} ({c/max(1,s['gpm']):.1f}min)" if c is not None else 'max') for n,l,c in s['train']))
 def summary(log):
     seen={}

@@ -6,7 +6,7 @@ Stage numbers are chapter-stage (3-7 = chapter 3, stage 7). "idx" counts stages 
 
 ## Stages and enemies
 
-- 10 stages per chapter; stage 10 of each chapter is the boss. A normal stage is cleared when its threat meter reaches 20; every kill adds the enemy's threat (its HP compared with a grunt).
+- 10 stages per chapter; stage 10 of each chapter is the boss. A normal stage is cleared when its threat meter reaches 30; every kill adds the enemy's threat (its HP compared with a grunt).
 - Formulas (i = idx, chap(i) = chapter − 1):
   - HP: `i=>12*1.11**i*1.4**chap(i)`
   - Hit: `i=>1.6*1.08**i*1.35**chap(i)`
@@ -71,19 +71,26 @@ hp, dmg, loot (gold and XP) and drop are multipliers on the base enemy. Speed in
 - Keeps the threat on screen at a target (ch = chapter): `ch=>Math.min(3+ch,8)`. It rises by 30% from an empty threat meter to a full one.
 - Below the target, a group of 2–4 enemies of one role walks in from a random edge every 0.5–1s, at most one enemy past the target. None come while an event waits for room.
 - An event comes 6–9s into a stage, then every 15–20s. It spends 4–8 threat (never below its minimum count) and may push the screen 50% over the target. If it doesn't fit it waits up to 3s, then comes with as many enemies as fit.
-- No Column yet when the meter is 40% full: one comes then.
-- Chapters favour column, ring, burst in turn (double weight).
+- No Column yet when the meter is 40% full: one comes then. The same for the Elite pack at 60%.
+- Chapters favour column, ring, burst, elite in turn (double weight).
 - Never more than 30 enemies on screen. Boss stages don't use the director: a pack every 2.8–4.2s, or 0.8s after at most 2 enemies are left.
 
 ## Events
 
-Weight among unlocked events. Warning = seconds of red ground markers.
+Weight among unlocked events. Wait = seconds before they arrive (0: at once, no markers).
 
-| Event | Weight | First stage | Warning | Count | Enemies | How |
+| Event | Weight | First stage | Wait | Count | Enemies | How |
 |---|---|---|---|---|---|---|
-| column | 40 | 1-5 | 0.6s | 5–8 | grunt or rusher | one by one: grunt every 0.45s, rusher every 0.25s |
-| ring | 35 | 2-1 | 0.6s | 6–8 | grunt or rusher | around the hero |
-| burst | 25 | 3-1 | 0.6s | 10–14 | swarmer (rusher ×4–5 until then) | from a corner |
+| column | 40 | 1-5 | 0s | 5–8 | grunt or rusher | one by one: grunt every 0.45s, rusher every 0.25s |
+| ring | 35 | 2-1 | 0s | 6–8 | grunt or rusher | around the hero |
+| burst | 25 | 3-1 | 0s | 10–14 | swarmer (rusher ×4–5 until then) | from a corner |
+| elite | 30 | 2-1 | 0s | 1–1 from chapter 2, 1–2 from chapter 4, 2–3 from chapter 7 | elites of one role + 2–3 escorts of that role | together from one edge; ignores the budget |
+
+## Elites and champions
+
+- Elites (from the Elite pack): any role. HP, threat, gold, XP and drop chance ×6 (×10 from idx 70), hit ×1.5, size ×1.4, speed ×0.9. Their drops roll rarity 2 times (best kept); stuns on them last at most 50%. They count as bosses for Giant Slayer, Executioner and the kill-based picks.
+- Champion: on stage 5 of every chapter, when the threat meter is full, the director stops and the champion walks in after 1.2s. Relative to a grunt of that stage: HP ×12, hit ×1.2 every 1.6s, gold ×12, XP ×12; speed 24, the brute sprite ×1.3. Beat it within 20s: the stage clears and exactly one item drops (rarity rolled twice). Time up: the stage starts over (no step back). A death falls back as usual. It counts as a boss for the Hunter and kill-based picks.
+- Bleed shows its damage once every 1s per enemy, as one small number (9px).
 
 ## Chapter bosses
 
@@ -202,9 +209,9 @@ Cost of the next level: `(k,l)=>TRAIN[k].c0*TRAIN[k].g**l` (l = levels already b
 
 ## Mutations
 
-At each milestone mastery level the player picks one of two mutations. Shield mutations work with one-handed weapons only; weapon mutations only while that weapon is equipped. Two-handed weapons get twice the milestones. Each weapon milestone pairs a Horde pick (packs, clearing stages) with a Hunter pick (bosses, single target); both Shield picks are defensive. Kill-based picks also count boss hits: every 1.5 s of hitting a boss counts as one kill.
+At each milestone mastery level the player picks one of two mutations. Shield mutations work with one-handed weapons only; weapon mutations only while that weapon is equipped. Two-handed weapons get twice the milestones. Each weapon milestone pairs a Horde pick (packs, clearing stages) with a Hunter pick (bosses, single target); both Shield picks are defensive. Kill-based picks also count boss hits: every 1.5 s of hitting a boss, elite or champion counts as one kill.
 
-Balance targets (tools/build_sweep.py, wherever both picks are open): Horde progress at least 1× the Hunter pick's; Hunter boss kill time at most 0.8× the Horde pick's (the boss alone for up to 60 s); Hunter chapter time (9 × the average normal-stage time + the boss kill time, median) at most 1.33× the Horde pick's, and no more walled builds (boss not dead within 60 s) than the Horde pick. Defensive pairs (all of Shield, Greatsword 20, Blunt 15) only need their progress within 0.75–1.33× of each other.
+Balance targets (tools/build_sweep.py, wherever both picks are open): Horde progress at least 1× the Hunter pick's; Hunter boss kill time at most 0.8× the Horde pick's (the boss alone for up to 60 s); Hunter chapter time (8 × the average normal-stage time + the champion and boss kill times, median) at most 1.33× the Horde pick's, and no more walled builds (boss not dead within 60 s, or champion not dead within 20 s) than the Horde pick. Defensive pairs (all of Shield, Greatsword 20, Blunt 15) only need their progress within 0.75–1.33× of each other.
 
 ### Greatsword
 

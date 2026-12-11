@@ -41,6 +41,9 @@ async def main():
     row('stages cleared',[r['best']+1 for r in A],[r['best']+1 for r in B],n,rng=True)
     row('gold/min, last hour',[r['gpm'] for r in A],[r['gpm'] for r in B],n,rng=True)
     row('deaths per hour',[r['falls']/float(hours) for r in A],[r['falls']/float(hours) for r in B],n,rng=True)
+    one=lambda x:f'{x:,.1f}'
+    for k,name in (('champ','champion attempts/h'),('champWin','  won/h'),('champFail','  failed/h'),('elites','elites killed/h')):
+        row(name,[r['tally'][k]/float(hours) for r in A],[r['tally'][k]/float(hours) for r in B],one,rng=True)
     if common:
         i=max(common);a,b=[x[i] for x in at[:runs]],[x[i] for x in at[runs:]]
         rows.append([f'At boss {a[0]["stage"]}:','','',''])

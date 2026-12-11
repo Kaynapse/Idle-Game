@@ -5,13 +5,15 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.997';
+const GAME_NAME='Space IDLE', VERSION='0.4.998';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
 const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6, HERO_TXT_Y=27;// HERO_TXT_Y: how far above the hero his own numbers start (over his head)
 // Damage-number colours (Rajdhani, dark stroke): hit, crit, damage taken, heal, block/immune.
-const FX_COL={hit:'#ffffff',crit:'#ffd257',taken:'#ff4d5e',heal:'#5be37a',guard:'#6fe6ff'};
+const FX_COL={hit:'#ffffff',crit:'#ffd257',taken:'#ff4d5e',heal:'#5be37a',guard:'#6fe6ff',bleed:'#b3263a'};
+// Bleed ticks: once a second each bleeding enemy shows that second's bleed damage (all stacks) as a small dark-red number (px, like hits' 11)
+const BLEED_TICK={every:1,px:9};
 // Loot orbs (visual only). A drop's orb flies from the kill spot to the hero in fly s (eased, arcing arc units up); a kept Rare/Epic orb first
 // glows at the kill spot for hold s. Epic also flashes the arena (flash s, flashA opacity). At most max in flight;
 // extras skip to the burst. A boss's second drop starts stagger s later, offset units to the side. Salvaged drops fly as a salvC orb and end as gold text.
@@ -19,8 +21,19 @@ const LOOT_FX={max:8,fly:0.45,hold:0.5,flash:0.15,flashA:0.25,arc:18,orbR:3.5,st
 const STAGES_PER_CHAPTER=10;
 // Stage progress = threat destroyed. Each enemy's threat = its HP compared with a grunt of the same stage (ENEMY_ROLES[role].hp),
 // so area and single-target builds are fair by design. The meter fills from 0 to STAGE_THREAT.
-const STAGE_THREAT=20;
-const threatOf=e=>ENEMY_ROLES[e.role].hp;// grunt 1, rusher 0.75, brute 3, swarmer 0.4
+const STAGE_THREAT=30;
+// Elites: any normal role can spawn as an elite (Elite pack event). Threat, HP and rewards scale together, so income per second stays the same.
+// They count as bosses for Giant Slayer, Executioner and the kill-based picks; stuns on them last stunMul as long.
+const ELITE={hp:6,hpLate:10,lateFrom:70,// HP and threat ×6, ×10 from stage index 70 (chapter 8)
+ dmg:1.5,size:1.4,spd:0.9,// damage ×1.5, sprite and hit radius ×1.4, speed ×0.9
+ rarityRolls:2,stunMul:0.5,// an elite's drop rolls rarity twice and keeps the better one
+ aura:{normal:'#ffc04d',glow:'#4de8ff',void:'#ff5cd6'}};// glow under it, by enemy palette (ENEMY_PALETTE_ACTS)
+const eliteMult=i=>i>=ELITE.lateFrom?ELITE.hpLate:ELITE.hp;
+const threatOf=e=>ENEMY_ROLES[e.role].hp*(e.elite?eliteMult(stageIdx()):1);// grunt 1, rusher 0.75, brute 3, swarmer 0.4 (elites ×6, ×10 late)
+// Champion: guards stage 5 of every chapter (stage index % 10 === 4). It walks in once the meter is full; beat it within time s or the stage
+// starts over (a death falls back as usual). hp/dmg/gold/xp in grunts of that stage; atk = seconds between hits, spd px/s, size × the sprite.
+const CHAMPION={hp:12,dmg:1.2,atk:1.6,spd:24,size:1.3,time:20,gold:12,xp:12,sprite:'brute',banner:1.2};// banner = seconds before it walks in
+const championStage=i=>i%STAGES_PER_CHAPTER===4;
 // Bag: starts at base slots; buy one grid row (+row slots) at a time, up to maxRows. Next row costs c0 * g^(rows bought).
 const BAG={base:30,row:5,maxRows:10,c0:2000,g:4};
 const invCap=()=>BAG.base+BAG.row*S.bagRows, bagCost=()=>BAG.c0*BAG.g**S.bagRows;
@@ -108,13 +121,16 @@ const DIRECTOR={
  budget:[4,8],over:0.5,// each event spends 4-8 threat and may push the screen up to 50% over the target
  wait:3,// an event that doesn't fit waits this long at most, then comes with as many enemies as fit (at least one)
  columnAt:0.4,// no Column yet when the meter is this full: one comes now, so every stage gets one (the event clock doesn't change)
+ eliteAt:0.6,// the same for the Elite pack
  maxEnemies:30,// phone performance
- tilt:['column','ring','burst']};// chapter n doubles the weight of tilt[(n-1) % 3]
-// Events: w = weight among unlocked events, from = first stage index, warn = seconds of red ground markers first.
+ tilt:['column','ring','burst','elite']};// chapter n doubles the weight of tilt[(n-1) % 4]
+// Events: w = weight among unlocked events, from = first stage index, warn = seconds before they arrive (0: at once).
 const EVENTS={
- column:{w:40,from:4, warn:0.6,count:[5,8],roles:['grunt','rusher'],gap:{grunt:0.45,rusher:0.25}},// single file from one edge, one every gap s (so they don't overlap)
- ring:  {w:35,from:10,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:95},// evenly around the hero
- burst: {w:25,from:20,warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// swarm from a corner (alt until swarmers unlock)
+ column:{w:40,from:4, warn:0,count:[5,8],roles:['grunt','rusher'],gap:{grunt:0.45,rusher:0.25}},// single file from one edge, one every gap s (so they don't overlap)
+ ring:  {w:35,from:10,warn:0,count:[6,8],roles:['grunt','rusher'],radius:95},// evenly around the hero
+ burst: {w:25,from:20,warn:0,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}},// swarm from a corner (alt until swarmers unlock)
+ // Elites (count by first chapter) of one role with escorts (normal enemies of that role) from one edge. Ignores the budget, not the room.
+ elite: {w:30,from:10,warn:0,count:{2:[1,1],4:[1,2],7:[2,3]},escort:[2,3]}};
 // Sprites (files and animation data in js/sprites.js). Each role and the boss: [Earth sprite, Mars sprite] (later worlds: odd, even chapters).
 // A new role must map to an existing sprite here until it has its own art.
 const ENEMY_SPRITES={grunt:['zapper','crag_crab'],rusher:['saucerling','dune_skitter'],brute:['bruiser','basalt_titan'],swarmer:['goo_pup','spore_puff']};
@@ -156,7 +172,7 @@ const ARENA_GROUND={horizon:38,gap:20};
 const ARENA_FALLBACK={scenes:['earth_city','mars_dunes'],hue:[8,-8,-14,5],night:[0.75,0.5]};
 // Arena scenes: one entry per place, built from the layers in js/arena.js (what each field means is explained there).
 // ground = 4 tones, dark to light: at least 15% darker than every enemy of that world, or the enemies get lost (a test checks).
-// n = how many of a thing, per = one per so many pixels of ground. outline = white edge on warning circles (they are hard to see on red or sandy ground).
+// n = how many of a thing, per = one per so many pixels of ground.
 // seed = fixed random numbers (else the chapter's own).
 const SOFT=[{per:1500,rx:[9,26],ry:[2,6],tone:0,rough:3},{per:5200,rx:[5,12],ry:[1,2],tone:2,rough:3}], SPECKS={per:260,w:[1,2]};
 const MARS_PATCHES=[{per:2600,rx:[10,30],ry:[1,4],tone:[0,2,0.65],rough:4}], MARS_RIPPLES={per:300,w:[2,6]};
@@ -172,7 +188,7 @@ const ARENA_SCENES={
   horizon:[{type:'treeline',c:['#101d1c','#0a1414'],h:[[0.3,0.45],[0.2,0.32]]}],hedge:true,ground:['#1c2e22','#243a2b','#2f4a35','#3e6143'],patches:SOFT,noise:SPECKS,
   path:{c:['#3d3024','#4e3d2d','#614c38'],w:[5,16],bend:2.2},
   features:[{type:'tufts',per:700},{type:'logs',n:4,c:['#3a2a1e','#4e3a2a']},{type:'mushrooms',n:6,c:['#a3656b','#d9d4c7']},{type:'fireflies',n:14,c:['#d8f07a','#6f7f3a']}]},
- earth_desert:{outline:true,sky:{c:['#3b5b86','#5677a0','#8aa3bd','#d9b98a']},disc:[{x:0.2,y:0.62,r:9,c:'#f2d79a'}],
+ earth_desert:{sky:{c:['#3b5b86','#5677a0','#8aa3bd','#d9b98a']},disc:[{x:0.2,y:0.62,r:9,c:'#f2d79a'}],
   horizon:[{type:'buttes',n:4,c:'#7a4e33',h:[0.28,0.5]},{type:'ridge',c:['#a8724a','#b8825a'],h:[0.06,0.22]}],ground:['#4d3923','#5a432a','#6b5135','#7c623f'],
   patches:[{per:2400,rx:[14,34],ry:[2,5],tone:[0,2,0.5],rough:4}],noise:{per:120,w:[3,8]},
   features:[{type:'rocks',n:6,c:['#4a3c30','#6e5a48','#8a745e']},{type:'cacti',n:4,c:['#3f5a3a','#55784c']}]},
@@ -183,20 +199,20 @@ const ARENA_SCENES={
   horizon:[{type:'tower',c:'#141a26',light:'#e8c170',rocket:['#c8ccd4','#8a93a6'],beam:'#1e2840'}],ground:['#2f323a','#3a3d45','#4a4e58','#5c616c'],
   patches:[{per:3600,rx:[12,30],ry:[2,6],tone:0,rough:4}],noise:SPECKS,
   features:[{type:'seams',every:24,c:['#2a2c33']},{type:'scorch',n:3,c:['#25262b']},{type:'stripes',c:['#c8a24a','#25262b']}]},
- mars_dunes:{seed:2,outline:true,sky:{c:['#3b2433','#6b3a35','#9a5a3e']},
+ mars_dunes:{seed:2,sky:{c:['#3b2433','#6b3a35','#9a5a3e']},
   disc:[{x:0.74,y:0.28,min:7,r:4,c:'#8a7a6e',bits:[[3,-3,2,2,'#3b2433'],[-2,0,2,1,'#5f5665']]},{x:0.2,y:0.28,min:7,dy:6,r:2,c:'#8a7a6e'}],
   horizon:[{type:'mesas',c:'#3e2c27'}],ground:MARS_GROUND,patches:MARS_PATCHES,noise:MARS_RIPPLES,
   features:[{type:'ridges',at:[0.16,0.44,0.74]},{type:'craters',n:5,c:['#29262e']},{type:'rocks',n:9,c:BASALT}]},
- mars_canyon:{outline:true,sky:{c:['#2a1a22','#3a2228','#4a2a2e','#6b3a35']},horizon:[{type:'cliffs',c:'#4d2f27',line:'#3f2721'}],
+ mars_canyon:{sky:{c:['#2a1a22','#3a2228','#4a2a2e','#6b3a35']},horizon:[{type:'cliffs',c:'#4d2f27',line:'#3f2721'}],
   ground:MARS_GROUND,patches:MARS_PATCHES,noise:MARS_RIPPLES,path:{c:['#33241f','#44302a','#57402f'],w:[9,30],bend:2.6},
   features:[{type:'walls',c:['#3a2420','#4d2f27','#633b2f'],line:'#2e1c19'},{type:'rocks',n:8,size:[6,12],c:BASALT}]},
- mars_polar:{outline:true,sky:{c:['#2b2433','#3d3040','#5a4a58','#7a6a72']},horizon:[{type:'ridge',c:['#5c6273','#787f92'],h:[0.12,0.4],stripes:true}],
+ mars_polar:{sky:{c:['#2b2433','#3d3040','#5a4a58','#7a6a72']},horizon:[{type:'ridge',c:['#5c6273','#787f92'],h:[0.12,0.4],stripes:true}],
   ground:['#2e303c','#373a46','#454957','#555a6a'],patches:[{per:2200,rx:[12,32],ry:[1,4],tone:[0,2,0.5],rough:4}],noise:{per:320,w:[1,4]},
   features:[{type:'troughs',n:3,c:['#262833']},{type:'streaks',n:10,c:['#523729','#634633']},{type:'spots',n:26,c:['#878ea2']}]},
- mars_olympus:{outline:true,sky:{c:['#120e1c','#1d1628','#2e2033','#46303a'],stars:{per:10,h:0.6,c:'#8f86a0'}},horizon:[{type:'volcano',c:['#4a2c26','#5e382f']}],
+ mars_olympus:{sky:{c:['#120e1c','#1d1628','#2e2033','#46303a'],stars:{per:10,h:0.6,c:'#8f86a0'}},horizon:[{type:'volcano',c:['#4a2c26','#5e382f']}],
   ground:['#26232b','#2e2a33','#3d3742','#4a4350'],patches:[{per:2000,rx:[10,28],ry:[2,5],tone:[0,2,0.6],rough:4}],noise:{per:300,w:[1,3]},
   features:[{type:'flows',n:4,c:['#1f1c24']},{type:'cracks',n:7,c:['#1a171f','#6b3a2a']},{type:'rocks',n:9,c:BASALT}]},
- mars_phobos:{outline:true,sky:{c:['#05070d'],stars:{per:3,h:0.95,c:'#a9aebb'}},
+ mars_phobos:{sky:{c:['#05070d'],stars:{per:3,h:0.95,c:'#a9aebb'}},
   disc:[{planet:true,x:0.88,y:0.82,r:0.45,c:['#6b3a35','#8c5535','#a86d44'],band:'#52382d',dark:'#2b1917'}],horizon:[],ground:['#2f2d2d','#3a3838','#4a4746','#5b5755'],
   patches:[{per:2200,rx:[8,24],ry:[2,5],tone:[0,2,0.6],rough:4}],noise:SPECKS,
   features:[{type:'grooves',n:6,c:['#2a2828']},{type:'craters',n:8,c:['#252323']},{type:'motes',n:24,c:['#6d6966']}]}};
@@ -250,9 +266,10 @@ const GAP_STAGES=5;// the best stage of any two weapons should be at most this f
 // Build sweep (tools/build_sweep.py): a build is DOMINANT above 1.3 times and DEAD below 0.7 times the median progress, if it's also SWEEP_MIN stages away from it
 const SWEEP_HIGH=1.3, SWEEP_LOW=0.7, SWEEP_MIN=0.5;
 // Mastery pairs: each weapon milestone lists its Horde pick (packs) first and its Hunter pick (bosses) second. The sweep checks, wherever both are open:
-// Horde progress >= horde x Hunter's; Hunter boss kill speed >= 1/boss x Horde's; Hunter chapter time (9 normal stages + the boss, median) <= chapter x
-// Horde's, and no more walled builds (boss not dead within BOSS_BENCH_S) than Horde. Defensive pairs (all of Shield, and the milestones in PAIR_DEFENCE)
-// only need their progress within defence of each other. BOSS_BENCH_S: the sweep's boss benchmark fights the boss alone for at most this long.
+// Horde progress >= horde x Hunter's; Hunter boss kill speed >= 1/boss x Horde's; Hunter chapter time (8 normal stages + the champion + the boss,
+// median) <= chapter x Horde's, and no more walled builds (boss not dead within BOSS_BENCH_S, or champion not within CHAMPION.time) than Horde.
+// Defensive pairs (all of Shield, and the milestones in PAIR_DEFENCE) only need their progress within defence of each other.
+// BOSS_BENCH_S: the sweep's boss and champion benchmarks fight it alone for at most this long.
 const PAIR_TARGETS={horde:1, boss:0.8, chapter:1.33, defence:[0.75,1.33]}, PAIR_DEFENCE={greatsword:[20],blunt:[15]}, BOSS_BENCH_S=60;
 // Systems that open later list their unlock here, so the sweep tests builds at that point: {n:'Forge',stage:30} (stage index) or {n:'Skills',level:20} (player level)
 const UNLOCKS=[];
@@ -295,6 +312,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.998',["New: elite enemies: bigger, tougher, glowing, and they drop better loot","New: a champion guards stage 5 of every chapter. Beat it within 20 seconds","Bleed damage now shows as numbers","Stages take a bit longer to fill","Enemies no longer flash red markers before they arrive"]],
  ['0.4.997',["Every mastery milestone is now a real choice: one pick for clearing packs, one for bosses","New picks: Focus, Giant Slayer (Greatsword) and Shockwave (Hammer); Earthquake now comes at Hammer level 5","Bleed stacks up to 3 times; Guardbreaker and Executioner hit bosses harder","The Hammer hits 14% harder","Changed picks were reset: choose again at the highlighted milestones"]],
  ['0.4.996',["Fixed: the arena could turn black with smeared trails on phones after switching apps"]],
  ['0.4.995',["Stages now fill a threat meter: tougher enemies fill it more","Enemies keep coming in a steady stream instead of waves with pauses","New: enemies charge in a column from one side"]],

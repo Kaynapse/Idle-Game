@@ -30,8 +30,12 @@ function updateStrip(st,bs){const h=R.hero,key=stageIdx()+'/'+(R.fails||0);
  if(!panelOpen)return;$('cstrip').classList.toggle('boss',bs);
  $('cst').textContent=stageLabel(stageIdx());$('chpbar').style.width=R.hpShow*100+'%';$('chp').classList.toggle('low',h.hp/st.hp<0.3);
  $('chptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)}`;$('cprog').hidden=bs;$('cboss').hidden=!bs;$('ctime').hidden=!bs;
- if(bs){$('cbossbar').style.width=$('bossbar').style.width;$('ctime').textContent=$('bosstime').textContent;$('ctime').classList.toggle('urgent',R.bossT<10);}
+ if(bs){$('cbossbar').style.width=$('bossbar').style.width;$('ctime').textContent=$('bosstime').textContent;$('ctime').classList.toggle('urgent',fightLeft()<urgentAt());}
  else $('cprog').textContent=$('sttxt').textContent;}
+// Seconds left on the boss's or the champion's timer, and when it turns red (the last 10 s of a boss, 5 s of a champion)
+const fightLeft=()=>isBoss()?R.bossT:R.champ?.e?R.champT:0, urgentAt=()=>isBoss()?10:5;
+// The stage meter flashes when an elite dies
+function flashMeter(){const b=$('stwrap');b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');}
 WIDE_MQ.addEventListener('change',showTabs);
 const itemName=it=>`${RAR[it.rar].n} ${KIND_NAME[it.kind]}`;
 const findItem=id=>S.inv.find(x=>x.id===id)||Object.values(S.equip).find(x=>x.id===id);
@@ -193,15 +197,17 @@ function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textConten
  $('version').textContent=`${GAME_NAME} v${VERSION} · Warrior only`;}
 function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidden=!R.update||!!R.intro;if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
- // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar
- const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=chapterLong(S.chapter);$('stnum').textContent=`${bs?'Boss':'Stage'} ${S.stage}/${STAGES_PER_CHAPTER}`;$('bossui').hidden=!bs||!!R.intro;$('stwrap').hidden=bs;
- if(bs){const boss=R.enemies.find(e=>e.boss),hp=boss?Math.max(0,boss.hp):0,t=Math.ceil(R.bossT);
-  $('sttxt').textContent=i>S.best?'First kill: full loot':`Full loot left: ${Math.max(0,BOSS_DAILY-bossUsed(i))}`;
-  $('bossname').textContent=SPRITES.bosses[bossSlug(S.chapter)].name;
-  $('bossbar').style.width=(boss?hp/boss.max*100:R.bossSpawned?0:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)}`:'';
-  $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',R.bossT<10);}
+ // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar. A champion gets the same banner
+ // (gold edge) above the full stage bar.
+ const bs=isBoss(),i=stageIdx(),ce=!bs&&R.champ?.e,cs=!!ce&&!R.clear,big=bs?R.enemies.find(e=>e.boss):ce;
+ $('stagelbl').textContent=chapterLong(S.chapter);$('stnum').textContent=`${bs?'Boss':'Stage'} ${S.stage}/${STAGES_PER_CHAPTER}`;$('bossui').hidden=!(bs||cs)||!!R.intro;$('bossui').classList.toggle('champ',cs);$('stwrap').hidden=bs;
+ if(bs||cs){const hp=big?Math.max(0,big.hp):0,left=fightLeft(),t=Math.ceil(left);
+  $('bossname').textContent=cs?'Champion':SPRITES.bosses[bossSlug(S.chapter)].name;
+  $('bossbar').style.width=(big?hp/big.max*100:R.bossSpawned?0:100)+'%';$('bosshp').textContent=big?`${fmt(hp)} / ${fmt(big.max)}`:'';
+  $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',left<urgentAt());}
+ if(bs)$('sttxt').textContent=i>S.best?'First kill: full loot':`Full loot left: ${Math.max(0,BOSS_DAILY-bossUsed(i))}`;
  else{const p=Math.min(1,R.threat/STAGE_THREAT+1e-9)*100;$('stbar').style.width=p+'%';$('sttxt').textContent=Math.floor(p)+'%';}
- updateStrip(st,bs);$('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
+ updateStrip(st,bs||cs);$('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
  if($('push').classList.contains('on')!==S.autoPush||!$('push').innerHTML){$('push').classList.toggle('on',S.autoPush);$('push').innerHTML=S.autoPush?'AUTO<br>PUSH':'FARM-<br>ING';
   $('push').setAttribute('aria-label',S.autoPush?'Auto-push on':'Farming: repeats this stage');}
  $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;

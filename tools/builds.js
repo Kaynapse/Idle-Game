@@ -56,13 +56,17 @@ function makeCheckpoints(runs){
  const out=pts.map(p=>({...p,from:p.i}));// merge the closest two, then the next closest, as long as everything merged fits in one chapter
  for(;;){let k=0,gap=Infinity;for(let j=1;j<out.length;j++)if(out[j].i-out[j-1].from<=STAGES_PER_CHAPTER&&out[j].i-out[j-1].i<gap){k=j;gap=out[j].i-out[j-1].i;}
   if(!k)break;out[k].from=out[k-1].from;out[k].why=[...out[k-1].why,...out[k].why];out.splice(k-1,1);}
+ // by = each weapon's own hero there, from its own bots only (at their furthest point if they didn't get that far): builds play as their weapon's hero
+ const own=(w,i)=>{const list=runs.filter(r=>r.weapon===w),at=got(list,Math.min(i,reach(list))),m=k=>median(at.map(a=>a[k]));
+  return{level:Math.round(m('level')),ilvl:Math.round(m('ilvl')),gold:Math.round(m('gold')),mastery:Object.fromEntries(pathsOf(w).map(p=>[p,Math.floor(median(at.map(a=>a.mastery[p])))]))};};
+ const weps=Object.keys(WEP).filter(w=>runs.some(r=>r.weapon===w&&r.at[0]));
  const hero=(i,why)=>({idx:i,place:placeName(i),why:[...new Set(why)],level:Math.round(pooled(i,'level')),ilvl:Math.round(pooled(i,'ilvl')),gold:Math.round(pooled(i,'gold')),
-  mastery:Object.fromEntries(paths.map(p=>[p,Math.floor(masteryAt(p,i))]))});
+  mastery:Object.fromEntries(paths.map(p=>[p,Math.floor(masteryAt(p,i))])),by:Object.fromEntries(weps.map(w=>[w,own(w,i)]))});
  const cps=out.map(c=>hero(c.i,c.why));
  for(const c of cps)if(cps.filter(o=>o.place===placeName(c.idx)||o.place===c.place).length>1)c.place=stageLabel(c.idx);// two in one chapter: say which stage
  // Milestones the runs never reached still get tested: at the last point, as if they had been
  if(Object.keys(late).length){const c=hero(cps.length?cps[cps.length-1].idx:end,[]);c.place+=' +';
-  for(const p in late){c.mastery[p]=Math.max(...late[p]);}c.why=['not reached by the bot yet: '+Object.keys(late).flatMap(p=>late[p].map(ms=>`${pathName(p)} milestone ${ms}`)).join(', ')];cps.push({...c,extra:true});}
+  for(const p in late){c.mastery[p]=Math.max(...late[p]);for(const w in c.by)if(p in c.by[w].mastery)c.by[w].mastery[p]=c.mastery[p];}c.why=['not reached by the bot yet: '+Object.keys(late).flatMap(p=>late[p].map(ms=>`${pathName(p)} milestone ${ms}`)).join(', ')];cps.push({...c,extra:true});}
  return cps;}
 // At most n of them: the closest two in a row become one (the later), until they fit. The extra one at the end always stays.
 function capCheckpoints(cps,n){const l=cps.map(c=>({...c}));
@@ -71,23 +75,26 @@ function capCheckpoints(cps,n){const l=cps.map(c=>({...c}));
  return l;}
 // Changes when the numbers behind the checkpoints change: then they have to be calibrated again
 function progressionHash(){const at=[0,1,9,10,25,50,99],v=[[enemyHp,enemyDmg,goldFor,xpNeed,mNeed].map(f=>at.map(i=>f(i+1).toPrecision(6))),Object.entries(TRAIN).map(([k,t])=>[k,t.p,t.c0,t.g,t.max]),
-  BOSS,WORLDS.map(w=>[w.name,w.places.length]),CHAPTERS_PER_WORLD,STAGES_PER_CHAPTER,STAGE_THREAT,Object.keys(PATHS).map(p=>[p,msFor(p)]),UNLOCKS];
+  BOSS,WORLDS.map(w=>[w.name,w.places.length]),CHAPTERS_PER_WORLD,STAGES_PER_CHAPTER,STAGE_THREAT,Object.keys(PATHS).map(p=>[p,msFor(p)]),UNLOCKS,
+  typeof ELITE==='object'?[ELITE,CHAMPION]:null];
  let h=0x811c9dc5;for(const c of JSON.stringify(v))h=Math.imul(h^c.charCodeAt(0),0x01000193)>>>0;return h.toString(16).padStart(8,'0');}
 
 // ================= ONE TEST FIGHT =================
+// The hero a build of weapon w plays at a checkpoint: its weapon's own (cp.by, from that weapon's bots), else the pooled one
+function heroAt(cp,w){const h=cp.by?.[w];return h?{...cp,...h,mastery:{...cp.mastery,...h.mastery}}:cp;}
 // Puts the build at a checkpoint: a fresh save with the checkpoint's hero, the build's gear, training and the picks that are open there.
-function setBuild(b,cp){S=newState();S.sound=false;S.level=cp.level;S.training=spendTraining(b.train,cp.gold);S.autoSalv=RAR.length-1;S.inv=[];
- for(const g of b.gear){const it=withRandom(()=>0.5,()=>makeItem(g.kind,cp.ilvl,MAIN_RAR));it.rar=g.rar;it.aff={...g.aff};S.equip[g.kind==='shield'?'shield':'weapon']=it;}
- for(const p in b.picks){S.mastery[p].lvl=cp.mastery[p];for(const ms in b.picks[p])if(+ms<=cp.mastery[p])S.picks[p][ms]=b.picks[p][ms];}
+function setBuild(b,cp){const h=heroAt(cp,b.weapon);S=newState();S.sound=false;S.level=h.level;S.training=spendTraining(b.train,h.gold);S.autoSalv=RAR.length-1;S.inv=[];
+ for(const g of b.gear){const it=withRandom(()=>0.5,()=>makeItem(g.kind,h.ilvl,MAIN_RAR));it.rar=g.rar;it.aff={...g.aff};S.equip[g.kind==='shield'?'shield':'weapon']=it;}
+ for(const p in b.picks){S.mastery[p].lvl=h.mastery[p];for(const ms in b.picks[p])if(+ms<=h.mastery[p])S.picks[p][ms]=b.picks[p][ms];}
  S.best=cp.idx-1;S.autoPush=true;R.swCd=0;Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,swing:0});R.newCh=0;R.fx=[];R.loot=[];R.dying=[];R.fails=0;R.dmgBy={};R.dmgBase=0;setIdx(cp.idx);}
 // Plays it for some minutes of game time by the bot's rules (push, and farm 120 s after a defeat), without buying, equipping or picking anything.
 // progress = stages gained: the furthest point reached, with the part of that stage that was done (threat meter, or the boss's HP).
-// stageT = the average time from the start of a normal stage to its clear (farmed ones too), for the sweep's chapter time. A build that cleared none
+// stageT = the average time from the start of a normal stage (not boss, not champion) to its clear (farmed ones too), for the sweep's chapter time. A build that cleared none
 // gets the time a whole stage would take at its pace (run time ÷ the part of the stage it did), like the boss benchmark; null only if it did none.
 function playBuild(b,cp,minutes){return withRandom(buildRnd(b.seed*31+cp.idx),()=>{setBuild(b,cp);
  const st=stats(),p=powerBuckets(),boss=chap(cp.idx)*STAGES_PER_CHAPTER+STAGES_PER_CHAPTER-1;let far=cp.idx,farm=0,now=0,t0=0;const took=[];
  const look=()=>{const i=stageIdx();far=Math.max(far,S.best+1);if(i>S.best){const e=R.enemies.find(e=>e.boss);far=Math.max(far,i+Math.min(0.99,isBoss()?(e?1-e.hp/e.max:0):R.threat/STAGE_THREAT));}};
- const rs=resetStage,cl=cleared;resetStage=()=>{t0=now;rs();};cleared=i=>{if((i+1)%STAGES_PER_CHAPTER)took.push(now-t0);cl(i);};
+ const rs=resetStage,cl=cleared;resetStage=()=>{t0=now;rs();};cleared=i=>{if((i+1)%STAGES_PER_CHAPTER&&!championStage(i))took.push(now-t0);cl(i);};
  try{for(let t=1;t<=minutes*1200;t++){now=t*0.05;update(0.05);if(t%20)continue;// 0.05 s steps; the rules run once a second
   look();S.gold=0;S.inv.length=0;R.fx.length=0;R.loot.length=0;R.dying.length=0;if(!S.autoPush&&++farm>=120){S.autoPush=true;farm=0;}}}
  finally{resetStage=rs;cleared=cl;}
@@ -103,3 +110,10 @@ function bossBench(b,cp){return withRandom(buildRnd(b.seed*37+cp.idx+1),()=>{set
  for(let t=1;t<=BOSS_BENCH_S*20;t++){R.hero.hp=st.hp;R.spawnT=R.bossT=1e9;update(0.05);R.enemies=R.enemies.filter(e=>e.boss);
   boss=boss||R.enemies.find(e=>e.boss);if(boss?.dead)return t*0.05;}
  return BOSS_BENCH_S/Math.max(1e-6,boss?1-boss.hp/boss.max:0);});}
+// Champion benchmark: the same for the champion of the checkpoint's chapter (stage 5), alone, without its timer, for at most BOSS_BENCH_S seconds.
+// Over CHAMPION.time it would have won (a wall for the sweep).
+function champBench(b,cp){return withRandom(buildRnd(b.seed*41+cp.idx+2),()=>{setBuild(b,cp);const i=chap(cp.idx)*STAGES_PER_CHAPTER+4,st=stats();
+ S.autoPush=false;S.best=i;setIdx(i);R.champ={t:0,e:null};let c=null;// its own hold on the champion: a win clears R.champ and ends the stage
+ for(let t=1;t<=BOSS_BENCH_S*20;t++){R.hero.hp=st.hp;R.spawnT=1e9;if(R.champ)R.champT=1e9;update(0.05);R.enemies=R.enemies.filter(e=>e.champ);
+  c=c||R.champ?.e;if(c?.dead)return t*0.05;}
+ return BOSS_BENCH_S/Math.max(1e-6,c?1-c.hp/c.max:0);});}

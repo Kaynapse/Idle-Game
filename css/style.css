@@ -41,7 +41,7 @@
  --scan:repeating-linear-gradient(0deg,rgba(111,230,255,.035) 0 1px,transparent 1px 3px);
  /* derived tones */
  --ink-dark:#1a1204;--txt:0 1px 0 rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.6);--row:rgba(111,230,255,.14);--edge-dim:rgba(143,179,199,.28);
- --track:rgba(143,179,199,.16);--sky-track:rgba(77,163,255,.18);--soft:rgba(111,230,255,.06);--accent-soft:rgba(111,230,255,.16);
+ --track:rgba(143,179,199,.16);--sky-track:rgba(77,163,255,.18);--soft:rgba(111,230,255,.06);--accent-soft:rgba(111,230,255,.16);--gold-soft:rgba(255,210,87,.45);
  --off:#2a2c3a;--off-ink:#7d7890;--nav-bg:rgba(5,10,20,.94);--shade:rgba(2,4,9,.76);--gold-glow:rgba(255,210,87,.45);--sweep:rgba(255,255,255,.12);
  --red-fill:#b8283a;--hp-low:#c22a3a;--hp-edge:rgba(0,0,0,.28);--hp-trail:rgba(255,255,255,.55);--sel-bg:rgba(255,77,94,.18);--warn-bg:rgba(255,210,87,.12);
  --boss-top:#3b1f6e;--boss-bot:#24113f;--boss-glow:rgba(154,91,255,.53);--boss-track:#140a24;--boss-hi:#c79bff;--timer-bg:#1a1024;--timer-line:#d8c6ff;
@@ -117,6 +117,11 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .chin{--fill:var(--scan),var(--panel-solid);--edge-c:var(--accent);--ew:2px;filter:drop-shadow(0 0 8px var(--accent-soft))}.chin i{display:block;font-style:normal;font-size:17px;font-weight:600;color:var(--accent)}
 .bossin.calm,.bossin.calm::after,.chin.calm::after{animation:none}
 .chin.calm{animation-name:chfade}@keyframes chfade{0%,100%{opacity:0}20%,80%{opacity:1}}
+/* the champion's banner and HP bar: the boss's look with a gold edge */
+.champin,.bossui.champ{--edge-c:var(--gold);filter:drop-shadow(0 0 8px var(--gold-soft))}.champin span{color:var(--gold)}
+.champin.calm{animation:chfade 1.2s both}
+/* the stage meter flashes when an elite dies */
+.bar.st.flash{animation:meterFlash .5s ease-out}@keyframes meterFlash{0%{filter:brightness(2.4) drop-shadow(0 0 4px var(--gold))}100%{filter:none}}
 /* red arena edges: heavy hits and low HP (feel.js sets the opacity) */
 .redge{position:absolute;inset:0;opacity:0;pointer-events:none;box-shadow:inset 0 0 44px 10px var(--blood)}
 .crown{color:var(--gold)}

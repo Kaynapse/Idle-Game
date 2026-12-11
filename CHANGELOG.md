@@ -4,6 +4,16 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.998 (2026-12-12)
+
+- **Build:** Elites: ×6 HP (×10 from stage index 70), ×1.5 damage, ×1.4 size, ×0.9 speed, stuns last half as long. They fill the meter, pay gold and XP and roll drops ×6 (×10), and their drops roll rarity twice and keep the better. A ring aura in the world's accent colour and an "ELITE" tag; the meter flashes when one dies. Giant Slayer, Executioner and the 1.5 s kill rule treat them as bosses.
+- **Build:** Elite pack event (from stage index 10): 1 elite (chapter 2), 1–2 (chapter 4), 2–3 (chapter 7+) of one role plus 2–3 escorts of that role, all at once from one edge. At least one per stage, by 60% of the meter at the latest; it waits for room like the other events but ignores the budget.
+- **Build:** Champions: when stage 5's meter fills, spawning stops, a CHAMPION banner shows and a big brute (×12 HP, ×1.2 damage, ×1.6 attack speed, ×1.3 size) walks in from the far edge with a boss-style bar and a 20 s timer. A win clears the stage, drops exactly one item (rarity rolled twice) and pays 12 grunts' gold and XP. A timeout resets the meter and stage 5 starts over, with no fall-back; a death falls back as usual. Counts as a boss for the Hunter and kill-based picks.
+- **Build:** Bleed ticks: once a second, one small dark-red number per bleeding enemy (all stacks summed). Follows the Screen effects switch.
+- **Tuning:** Threat per stage 20 → 30.
+- **Design:** No more red spawn markers or their wait: events arrive at once (the Column still one by one).
+- **Code:** Build sweep: heroes per weapon at each checkpoint (calibrated from that weapon's own runs), a champion benchmark (champ × per pick), chapter time 8 × stage time + champion + boss, and a champion over 20 s counts as a wall. The bot and build_compare count champion attempts, wins, fails and elites per hour.
+
 ## v0.4.997 (2026-12-11)
 
 - **Design:** Every weapon mastery milestone pairs a Horde pick (clearing packs, left) with a Hunter pick (bosses, right); the cards carry a Horde or Hunter tag. Both Shield picks stay defensive. Kill-based picks (Momentum, Bloodthirst, Blood Frenzy) also count every 1.5 s of hitting a boss as a kill.
