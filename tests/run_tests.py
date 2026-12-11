@@ -2682,56 +2682,63 @@ near = lambda a, b: abs(a / b - 1) < 1e-6  # damage is read back from HP, which 
 async def test_picks(browser):
     page, errors = await open_game(browser, STILL + PICK_FIGHT)
     await page.evaluate("update0=update")
+    P = await page.evaluate("PICK")  # the tests follow the tuning numbers
     main = lambda r, i=0: [x for x in r['log'] if x['src'] == 'main' and x['i'] == i]
-    # Focus: +30% from the first attack that comes 2 s after the first one on this target
+    # Focus: its bonus from the first attack that comes its delay after the first one on this target
     r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{5:'focus'}},foes:[{}],secs:5})")
     m = main(r)
     t0 = m[0]['t']
-    check('picks: Focus adds 30% once the hero has hit the same target for 2 s, not before',
-          len(m) > 4 and all(near(x['d'], r['dmg'] * (1.3 if x['t'] - t0 >= 2 - 1e-6 else 1)) for x in m)
-          and any(x['t'] - t0 < 2 for x in m) and any(x['t'] - t0 >= 2 for x in m), m)
+    F = P['focus']
+    check(f"picks: Focus adds {F['dmg']:.0%} once the hero has hit the same target for {F['after']} s, not before",
+          len(m) > 4 and all(near(x['d'], r['dmg'] * (1 + F['dmg'] if x['t'] - t0 >= F['after'] - 1e-6 else 1)) for x in m)
+          and any(x['t'] - t0 < F['after'] for x in m) and any(x['t'] - t0 >= F['after'] for x in m), m)
     # Giant Slayer: +50% on a boss above half HP, +25% below; nothing on a normal enemy
     r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{10:'giant'}},foes:[{boss:true,hp:2e3,left:.6}],secs:30})")
     g = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{10:'giant'}},foes:[{}],secs:3})")
-    m = main(r)
-    check('picks: Giant Slayer is +50% on a boss above half HP, +25% below it, and nothing on a normal enemy',
-          all(near(x['d'], r['dmg'] * (1.5 if x['left'] > .5 else 1.25)) for x in m) and any(x['left'] > .5 for x in m) and any(x['left'] <= .5 for x in m)
+    m, G = main(r), P['giant']
+    check(f"picks: Giant Slayer is +{G['high']:.0%} on a boss above half HP, +{G['boss']:.0%} below it, and nothing on a normal enemy",
+          all(near(x['d'], r['dmg'] * (1 + (G['high'] if x['left'] > G['at'] else G['boss']))) for x in m) and any(x['left'] > G['at'] for x in m) and any(x['left'] <= G['at'] for x in m)
           and all(near(x['d'], g['dmg']) for x in main(g)), m)
     # Bleed: every hit a crit; stacks reach 3 and never more; each stack bleeds 60% of its hit over 3 s
     r = await page.evaluate("""(()=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{15:'bleed'}},foes:[{}],secs:6,rnd:0});
       const e=R.enemies[0];o.last=e.bleeds.map(b=>b.dps);return o})()""")
     m = main(r)
-    check('picks: Bleed stacks up to 3 times and no more, 60% of the hit over 3 s each',
-          r['most'] == 3 and len(m) > 6 and near(r['last'][-1], m[-1]['d'] * .6 / 3) and sum(x['d'] for x in r['log'] if x['src'] == 'bleed') > 0, (r['most'], r['last'], m[-1]))
-    # Guardbreaker: every 5th attack triples and stuns 0.3 s (normal enemies and bosses)
+    B = P['bleed']
+    check(f"picks: Bleed stacks up to {B['max']} times and no more, {B['pct']:.0%} of the hit over {B['dur']} s each",
+          r['most'] == B['max'] and len(m) > 6 and near(r['last'][-1], m[-1]['d'] * B['pct'] / B['dur']) and sum(x['d'] for x in r['log'] if x['src'] == 'bleed') > 0, (r['most'], r['last'], m[-1]))
+    # Guardbreaker: every Nth attack multiplies and stuns (normal enemies and bosses)
+    GB = P['guardbreak']
     for boss in (False, True):
         r = await page.evaluate("b=>pickFight({weapon:'greatsword',picks:{greatsword:{25:'guardbreak'}},foes:[{boss:b}],secs:9})", boss)
         m = main(r)
-        ok = len(m) >= 10 and all(near(x['d'], r['dmg'] * (3 if (k + 1) % 5 == 0 else 1)) for k, x in enumerate(m))
-        stuns = await page.evaluate("b=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{25:'guardbreak'}},foes:[{boss:b}],secs:0.05});R.hero.attacks=4;const e=R.enemies[0];e.stun=0;attack(e,stats());return e.stun}", boss)
-        check(f"picks: Guardbreaker triples every 5th attack and stuns 0.3 s ({'boss' if boss else 'normal enemy'})", ok and abs(stuns - .3) < 1e-9, (stuns, [x['d'] / r['dmg'] for x in m]))
-    # Executioner: a boss under 25% HP takes +40% from main attacks; a normal enemy under 15% dies to the next hit
+        ok = len(m) >= 10 and all(near(x['d'], r['dmg'] * (GB['mult'] if (k + 1) % GB['every'] == 0 else 1)) for k, x in enumerate(m))
+        stuns = await page.evaluate("b=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{25:'guardbreak'}},foes:[{boss:b}],secs:0.05});R.hero.attacks=PICK.guardbreak.every-1;const e=R.enemies[0];e.stun=0;attack(e,stats());return e.stun}", boss)
+        check(f"picks: Guardbreaker deals ×{GB['mult']} on every {GB['every']}th attack and stuns {GB['stun']} s ({'boss' if boss else 'normal enemy'})", ok and abs(stuns - GB['stun']) < 1e-9, (stuns, [x['d'] / r['dmg'] for x in m]))
+    # Executioner: a boss under its threshold takes more from main attacks; a normal enemy under its threshold dies to the next hit
+    X = P['exec']
     r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{boss:true,hp:3e3,left:.35}],secs:30})")
     n = await page.evaluate("(()=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{hp:1e6,left:.1}],secs:1});return {...o,dead:R.enemies.length===0||R.enemies[0].dead}})()")
     m = main(r)
-    check('picks: Executioner adds 40% to main attacks on a boss under 25% HP (none above), and kills a normal enemy under 15%',
-          all(near(x['d'], r['dmg'] * (1.4 if x['left'] < .25 else 1)) for x in m) and any(x['left'] < .25 for x in m) and any(x['left'] >= .25 for x in m)
+    check(f"picks: Executioner adds {X['dmg']:.0%} to main attacks on a boss under {X['boss']:.0%} HP (none above), and kills a normal enemy under {X['below']:.0%}",
+          all(near(x['d'], r['dmg'] * (1 + X['dmg'] if x['left'] < X['boss'] else 1)) for x in m) and any(x['left'] < X['boss'] for x in m) and any(x['left'] >= X['boss'] for x in m)
           and n['dead'] and main(n)[0]['d'] >= 1e5, m)
-    # Shockwave: every 4th hammer hit also strikes the enemies near the target (Cleave's radius) for 100% of that hit, never one further away
+    # Shockwave: every Nth hammer hit also strikes the enemies near the target (Cleave's radius) for a share of that hit, never one further away
+    W = P['shockwave']
     r = await page.evaluate("""pickFight({weapon:'blunt',picks:{blunt:{30:'shockwave'}},secs:12,
       foes:[{hp:1e10,still:true,dx:40},{still:true,dx:40,dy:25},{still:true,dx:40,dy:-25},{still:true,dx:40+CLEAVE_R+20}]})""")
     m, sw = main(r), [x for x in r['log'] if x['src'] == 'shockwave']
     hit_t = {x['t'] for x in sw}
-    check('picks: Shockwave hits the enemies near the target for 100% on every 4th hit, and no one further away',
-          len(m) >= 8 and len(sw) == 2 * (len(m) // 4) and {x['i'] for x in sw} == {1, 2} and all(near(x['d'], r['dmg']) for x in sw)
-          and hit_t == {x['t'] for k, x in enumerate(m) if (k + 1) % 4 == 0}, (len(m), sw))
+    check(f"picks: Shockwave hits the enemies near the target for {W['pct']:.0%} on every {W['every']}th hit, and no one further away",
+          len(m) >= 2 * W['every'] and len(sw) == 2 * (len(m) // W['every']) and {x['i'] for x in sw} == {1, 2} and all(near(x['d'], r['dmg'] * W['pct']) for x in sw)
+          and hit_t == {x['t'] for k, x in enumerate(m) if (k + 1) % W['every'] == 0}, (len(m), sw))
     # Shield Bash: +20% only while its own stun lasts; another stun (a hammer's) gives nothing
     r = await page.evaluate("""(()=>{pickFight({weapon:'blunt',picks:{shield:{15:'bash'}},foes:[{},{role:'brute'}],secs:0.05});const [e,b]=R.enemies,o={},rnd=Math.random;
       const dealt=x=>{const h0=x.hp;hit(x,100,{quiet:true});return h0-x.hp;};
       stunEnemy(e,1);o.other=dealt(e);e.stun=0;Math.random=()=>0;damageHero(e);damageHero(b);Math.random=rnd;o.stun=e.stun;o.bash=dealt(e);o.bruteT=b.bashT;
-      for(let k=0;k<31;k++){R.hero.hp=stats().hp;for(const x of R.enemies)x.dmg=0;update0(0.05);}o.after=dealt(e);o.stunAfter=e.stun;return o})()""")
-    check('picks: Shield Bash stuns 1.5 s and adds 20% only while its own stun lasts, not on other stuns',
-          r['other'] == 100 and abs(r['stun'] - 1.5) < 1e-9 and abs(r['bash'] - 120) < 1e-9 and r['after'] == 100 and abs(r['bruteT'] - .75) < 1e-9, r)
+      for(let k=0;k<Math.ceil(PICK.bash.stun/0.05)+1;k++){R.hero.hp=stats().hp;for(const x of R.enemies)x.dmg=0;update0(0.05);}o.after=dealt(e);o.stunAfter=e.stun;return o})()""")
+    BS = P['bash']
+    check(f"picks: Shield Bash stuns {BS['stun']} s and adds {BS['dmg']:.0%} only while its own stun lasts, not on other stuns",
+          r['other'] == 100 and abs(r['stun'] - BS['stun']) < 1e-9 and abs(r['bash'] - 100 * (1 + BS['dmg'])) < 1e-9 and r['after'] == 100 and abs(r['bruteT'] - BS['stun'] / 2) < 1e-9, r)
     # Kill-based picks: one stack (and one heal) per 1.5 s of hitting a boss; nothing from hitting a normal enemy that doesn't die
     r = await page.evaluate("""(()=>{let heals=0,last=null;const o=pickFight({weapon:'greatsword',picks:{greatsword:{10:'momentum',15:'lifeKill',25:'frenzy'}},foes:[{boss:true,dx:30}],secs:7.4,keepHp:true,
       tick:(t,E)=>{const h=R.hero;if(t===0)h.hp=1;if(last!==null&&h.hp-last>stats().hp*0.02)heals++;last=h.hp;}});return {...o,heals}})()""")
@@ -2785,9 +2792,14 @@ async def test_sweep_boss(browser):
                                                  stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         text = (await p.communicate())[0].decode('utf-8', 'replace')
         j = json.loads(out.read_text(encoding='utf-8')) if out.exists() else {}
-    check('build sweep: each build fights its chapter boss alone for up to 60 s, the same way every time; the report shows boss × per pick, the pairs and their targets, also in the JSON',
+    # A build that clears no normal stage in its run (at Mars 2 most don't) gets the time a whole stage would take at its pace, not "none"
+    slow = await page.evaluate("cp=>makeBuilds(2).map(b=>{const r=playBuild(b,cp,0.5);return {p:r.progress,t:r.stageT}})", next(c for c in cps if c['place'] == 'Mars 2'))
+    check('build sweep: a build that clears no normal stage gets its stage time from its pace (run time ÷ the part of the stage it did)',
+          sum(0 < x['p'] < 1 for x in slow) >= 2 and all(x['t'] is not None and abs(x['t'] - 30 / x['p']) < 1e-6 for x in slow if x['p'] < 1), slow)
+    check('build sweep: each build fights its chapter boss alone for up to 60 s, the same way every time; the report shows boss × per pick, the pairs with chapter time and walls, and their targets, also in the JSON',
           len(r) == 4 and all(0 < x['t'] < 1e9 and x['again'] and x['adds'] == 0 for x in r) and p.returncode == 0 and '/ boss ' in text and 'Pair targets:' in text
-          and all(x['result']['boss'] > 0 for x in j.get('rows', [])) and j.get('pairs') and not errors, (r, text[-600:], errors))
+          and 'chapter ×' in text and 'walls ' in text and all(x['result']['boss'] > 0 and 'stageT' in x['result'] for x in j.get('rows', []))
+          and j.get('pairs') and all('chapter' in x and 'walls' in x for x in j['pairs']) and not errors, (r, text[-600:], errors))
     await page.context.close()
 
 

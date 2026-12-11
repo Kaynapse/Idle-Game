@@ -34,7 +34,8 @@ READ = r"""(()=>{
   xpNeed:[1,5,10,15,20,25,30,35,40,45,50,55,60].map(l=>[l,xpNeed(l)]),
   mNeed:[0,5,10,15,20,25,30].map(l=>[l,mNeed(l)]),
   muts:Object.keys(PATHS).map(p=>({p,n:PATHS[p].n,src:PATHS[p].src,weapon:!!WEP[p],ms:msFor(p).map(m=>({m,opts:MUT[p][m].map(o=>[o[1],o[2]])}))})),
-  bossHitKill:BOSS_HIT_KILL_S,pair:PAIR_TARGETS,bench:BOSS_BENCH_S};
+  bossHitKill:BOSS_HIT_KILL_S,pair:PAIR_TARGETS,bench:BOSS_BENCH_S,
+  defence:Object.entries(PAIR_DEFENCE).flatMap(([p,l])=>l.map(m=>`${PATHS[p].n} ${m}`))};
  S=newState();const s1=stats();S.level=2;const s2=stats();S.level=1;// starter gear, rolled at the middle value too
  Math.random=rnd;
  out.hero={wname:WEP[S.equip.weapon.kind].n,dmgGs:s1.dmg,aps:s1.aps,hp:s1.hp,crit:s1.crit,critMult:s1.critMult,regen:s1.regen,dmgLvl:s2.dmg/s1.dmg-1,weapon:S.equip.weapon.kind};
@@ -194,9 +195,11 @@ def render(d):
         f'(packs, clearing stages) with a Hunter pick (bosses, single target); both Shield picks are defensive. Kill-based picks also count boss hits: '
         f'every {num(d["bossHitKill"])} s of hitting a boss counts as one kill.\n')
     T = d['pair']
-    add(f'Balance targets (tools/build_sweep.py, wherever both picks are open): Horde progress at least {num(T["horde"])}× the Hunter pick\'s, '
-        f'Hunter progress at least {num(T["hunter"])}× the Horde pick\'s, Hunter boss kill time at most {num(T["boss"])}× the Horde pick\'s '
-        f'(the boss alone for up to {num(d["bench"])} s); Shield pairs within {num(T["shield"][0])}–{num(T["shield"][1])}× of each other.')
+    add(f'Balance targets (tools/build_sweep.py, wherever both picks are open): Horde progress at least {num(T["horde"])}× the Hunter pick\'s; '
+        f'Hunter boss kill time at most {num(T["boss"])}× the Horde pick\'s (the boss alone for up to {num(d["bench"])} s); Hunter chapter time '
+        f'(9 × the average normal-stage time + the boss kill time, median) at most {num(T["chapter"])}× the Horde pick\'s, and no more walled builds '
+        f'(boss not dead within {num(d["bench"])} s) than the Horde pick. Defensive pairs (all of Shield, {", ".join(d["defence"])}) only need '
+        f'their progress within {num(T["defence"][0])}–{num(T["defence"][1])}× of each other.')
     for m in d['muts']:
         add(f'\n### {m["n"]}\n')
         add(f'Mastery XP: {m["src"][0].lower() + m["src"][1:]}.\n')

@@ -4,6 +4,14 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.997 (2026-12-11)
+
+- **Design:** Every weapon mastery milestone pairs a Horde pick (clearing packs, left) with a Hunter pick (bosses, right); the cards carry a Horde or Hunter tag. Both Shield picks stay defensive. Kill-based picks (Momentum, Bloodthirst, Blood Frenzy) also count every 1.5 s of hitting a boss as a kill.
+- **Build:** New picks: Focus (+80% damage after 0.5 s on the same target) and Giant Slayer (+40% damage to bosses, +70% above half HP) for the Greatsword; Shockwave (every 4th hit also strikes enemies near the target for 75%) for the Hammer. Swiftness, Heavy Edge and Knockback are gone. Earthquake moved to Hammer level 5. Pick numbers live in one table (`PICK`).
+- **Tuning:** Cleave 50% → 15%. Bleed 60% → 100% of the crit over 3 s, stacks 3 times. Blood Frenzy +2% / 30% cap → +4% / 50%. Guardbreaker every 6th ×2, 0.5 s stun → every 5th ×3, 0.3 s stun. Executioner kills under 25% (was 15%), and bosses under 35% take +80%. Earthquake 60% → 40%. Crusher every 5th ×3 → every 4th ×4. Shield Bash stuns 1.5 s and its target takes +20%. Thorns 50% → 40%. Bulwark 200% → 100%. Fortress every 20 s → every 10 s. Hammer damage ×1.4 → ×1.6. Brutes are no longer knockback-proof (knockback is gone); their stuns still last half as long.
+- **Design:** Save v13: picks that no longer exist at their milestone are cleared, with a note to choose again at the highlighted milestones.
+- **Code:** Build sweep: a boss benchmark (the boss alone, up to 60 s), normal-stage times, chapter time (9 × the stage time + the boss) and walled builds, checked per mastery pair against `PAIR_TARGETS`. Targets still failing in the full sweep: Hunter boss speed ≥ 1.25× for Hammer 5 Sunder (×1.12–1.16), Greatsword 25 Guardbreaker (×1.01–1.03) and Greatsword 30 Executioner (×1.15); Horde progress ≥ Hunter for Greatsword 25 Blood Frenzy (×0.82–0.95); Hunter chapter time ≤ 1.33× for Greatsword 5 Focus (Earth 4, Earth 5, Mars 3), Hammer 5 Sunder (Earth 2, Earth 4, Mars 2, Mars 3), Hammer 30 Crusher (Mars 2, Mars 3) and Greatsword 30 Executioner (×1.40); defensive pairs within 0.75–1.33 for Greatsword 20 at Earth 5 (×1.33, just over) and Shield 30 Bulwark / Fortress (×1.62). No ranges were widened.
+
 ## v0.4.996 (2026-12-11)
 
 - **Fix:** The arena could turn black with smeared trails on phones after switching apps: Android throws away the arena's cached picture in the background. Every frame now starts by clearing the arena with the place's ground colour, and the arena, the sprites' hit-flash copies and the damage numbers are drawn again when their canvas is lost or the game comes back to the screen.
