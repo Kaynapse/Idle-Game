@@ -6,8 +6,7 @@ Stage numbers are chapter-stage (3-7 = chapter 3, stage 7). "idx" counts stages 
 
 ## Stages and enemies
 
-- 10 stages per chapter; stage 10 of each chapter is the boss. A normal stage needs 20 kills (stage progress per kill depends on the role).
-- A new pack arrives every 3.5s × the last spawn pattern's wait. With 2 or fewer enemies left, the next wave comes after 0.8s × that wait.
+- 10 stages per chapter; stage 10 of each chapter is the boss. A normal stage is cleared when its threat meter reaches 20; every kill adds the enemy's threat (its HP compared with a grunt).
 - Formulas (i = idx, chap(i) = chapter − 1):
   - HP: `i=>12*1.11**i*1.4**chap(i)`
   - Hit: `i=>1.6*1.08**i*1.35**chap(i)`
@@ -60,23 +59,31 @@ Enemy colours: normal from chapter 1, glow from chapter 11, void from chapter 26
 
 hp, dmg, loot (gold and XP) and drop are multipliers on the base enemy. Speed in units/s, attack = seconds between hits, progress = stage progress per kill, first stage = where the role starts to appear.
 
-| Role | HP | Dmg | Speed | Attack | Pack | Progress | Loot | Drop | First stage | Weight | Crowd control |
+| Role | HP | Dmg | Speed | Attack | Boss-stage pack | Threat | Loot | Drop | First stage | Weight | Crowd control |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | grunt | 1 | 1 | 36–48 | 1.2 | 2–4 | 1 | 1 | 1 | 1-1 | 50 | – |
-| rusher | 0.75 | 0.7 | 70–80 | 0.8 | 2–3 | 1 | 0.8 | 0.8 | 2-1 | 25 | – |
-| brute | 3 | 2 | 20–24 | 1.8 | 1–1 | 2 | 2.5 | 2 | 3-1 | 10 | no knockback, stuns last 50% |
-| swarmer | 0.4 | 0.35 | 44–52 | 1 | 5–8 | 0.5 | 0.35 | 0.3 | 4-1 | 15 | – |
+| rusher | 0.75 | 0.7 | 70–80 | 0.8 | 2–3 | 0.75 | 0.8 | 0.8 | 2-1 | 25 | – |
+| brute | 3 | 2 | 20–24 | 1.8 | 1–1 | 3 | 2.5 | 2 | 3-1 | 10 | no knockback, stuns last 50% |
+| swarmer | 0.4 | 0.35 | 44–52 | 1 | 5–8 | 0.4 | 0.35 | 0.3 | 4-1 | 15 | – |
 
-## Spawn patterns
+## Spawn director
 
-Weight among unlocked patterns. Wait multiplies the time to the next wave. Warning = seconds of red ground markers. Boss stages use packs only.
+- Keeps the threat on screen at a target (ch = chapter): `ch=>Math.min(3+ch,8)`. It rises by 30% from an empty threat meter to a full one.
+- Below the target, a group of 2–4 enemies of one role walks in from a random edge every 0.5–1s, at most one enemy past the target. None come while an event waits for room.
+- An event comes 6–9s into a stage, then every 15–20s. It spends 4–8 threat (never below its minimum count) and may push the screen 50% over the target. If it doesn't fit it waits up to 3s, then comes with as many enemies as fit.
+- No Column yet when the meter is 40% full: one comes then.
+- Chapters favour column, ring, burst in turn (double weight).
+- Never more than 30 enemies on screen. Boss stages don't use the director: a pack every 2.8–4.2s, or 0.8s after at most 2 enemies are left.
 
-| Pattern | Weight | First stage | Wait | Warning | Count | Enemies |
+## Events
+
+Weight among unlocked events. Warning = seconds of red ground markers.
+
+| Event | Weight | First stage | Warning | Count | Enemies | How |
 |---|---|---|---|---|---|---|
-| pack | 60 | 1-1 | 1 | – | pack size | any unlocked role |
-| pincer | 20 | 1-5 | 2 | – | pack size | any unlocked role |
-| ring | 12 | 2-1 | 2.5 | 0.6s | 6–8 | grunt, rusher |
-| burst | 8 | 3-1 | 2 | 0.6s | 10–14 | swarmer (rusher ×4–5 until then) |
+| column | 40 | 1-5 | 0.6s | 5–8 | grunt or rusher | one by one: grunt every 0.45s, rusher every 0.25s |
+| ring | 35 | 2-1 | 0.6s | 6–8 | grunt or rusher | around the hero |
+| burst | 25 | 3-1 | 0.6s | 10–14 | swarmer (rusher ×4–5 until then) | from a corner |
 
 ## Chapter bosses
 
@@ -299,7 +306,7 @@ Starts with 30 slots. Each row adds 5, up to 10 rows. Row cost: 2,000 × 4^(rows
 ## Offline
 
 - Counted from timestamps, up to 24h. Less than a minute away gives nothing.
-- The hero farms the best cleared stage at 65% of DPS (crits included), at most 0.15 kills per second.
+- The hero farms the best cleared stage at 65% of DPS (crits included), at most 0.15 threat per second (one threat pays what one grunt does).
 - Drops are rolled per kill at the normal drop chance and go through auto-salvage and the bag as usual.
 
 ## Glossary

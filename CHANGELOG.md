@@ -4,6 +4,13 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.995 (2026-12-11)
+
+- **Design:** Stages fill a threat meter instead of counting kills: each enemy adds its HP compared with a grunt (`STAGE_THREAT`). The bar shows a percentage.
+- **Build:** A spawn director keeps the arena busy: small groups keep coming whenever there is room (`DIRECTOR`), and an event comes every 15-20 s. Boss stages spawn exactly as before.
+- **Build:** New event: the Column, a warned single file from one edge, at least once in every stage that has it unlocked. Chapters take turns favouring Column, Ring and Burst. The pincer is gone.
+- **Code:** Offline progress counts threat (rewards unchanged); the bot and the build comparison report deaths per hour.
+
 ## v0.4.994 (2026-12-11)
 
 - **Code:** Build sweep: many gear, mastery and training builds tested from checkpoints that follow the game's progression; par measured against the target boss fight; build gap target 5 stages; two test fixes. No gameplay change.

@@ -40,6 +40,7 @@ async def main():
     n=lambda x:f'{x:,.0f}'
     row('stages cleared',[r['best']+1 for r in A],[r['best']+1 for r in B],n,rng=True)
     row('gold/min, last hour',[r['gpm'] for r in A],[r['gpm'] for r in B],n,rng=True)
+    row('deaths per hour',[r['falls']/float(hours) for r in A],[r['falls']/float(hours) for r in B],n,rng=True)
     if common:
         i=max(common);a,b=[x[i] for x in at[:runs]],[x[i] for x in at[runs:]]
         rows.append([f'At boss {a[0]["stage"]}:','','',''])

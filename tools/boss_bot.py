@@ -64,7 +64,7 @@ function botTick(){
   cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
    ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};
   if(!reported.has(i)){reported.add(i);cur.report=bucketReport(i);}}}}
-window.__snap=()=>({stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,
+window.__snap=()=>({falls:R.fails||0,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,
  train:Object.keys(TRAIN).map(k=>{const t=TRAIN[k],l=S.training[k];return [t.n,l,t.max&&l>=t.max?null:Math.round(trainCost(k,l))];})});
 window.__run=secs=>{const end=__t+secs;let acc=0;while(__t<end){update(0.05);__t+=0.05;acc+=0.05;if(acc>=1){acc=0;botTick();}}
  return {t:__t,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level};};
@@ -108,7 +108,7 @@ async def main():
         if seen[k]>=caps[k]-1e-9:print(f"CAP reached: {k} at {seen[k]:.0%}")
     if out:
         span=min(60,len(earned)-1)
-        Path(out).write_text(json.dumps({'hours':hours,'weapon':weapon,'best':sn['best'],'gpm':(earned[-1]-earned[-1-span])/span,'seen':seen,'gapStages':gap,'bosses':log,'hourly':snaps}),encoding='utf-8')
+        Path(out).write_text(json.dumps({'hours':hours,'weapon':weapon,'best':sn['best'],'falls':sn['falls'],'gpm':(earned[-1]-earned[-1-span])/span,'seen':seen,'gapStages':gap,'bosses':log,'hourly':snaps}),encoding='utf-8')
 def hourly(snaps):
     # Where the bot stands each hour, and gold income (last 10 min, counting what it spent) against the next training costs
     for s in snaps:

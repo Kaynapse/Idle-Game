@@ -5,42 +5,64 @@
 // The fight happens on the ground only: from a little below the horizon to the bottom edge. The hero starts each stage in the middle of it.
 const GROUND_TOP=ARENA_GROUND.horizon+ARENA_GROUND.gap, GROUND_MID=(GROUND_TOP+ARENA_H)/2;
 const R={hpShow:1,hpTrail:1,hurtT:0,hero:{x:ARENA_W/2,y:GROUND_MID,hp:1,atkCd:0,target:null,retarget:0,attacks:0,hits:0,blocks:0,fortT:0,immune:0,swing:0,face:0,moving:false,hitT:0,hitCd:0},
- enemies:[],dying:[],fx:[],loot:[],flash:0,kills:0,spawnT:0,bossSpawned:false,clear:false,death:false,newCh:0,dmgBy:{},dmgBase:0};
-function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.kills=0;R.spawnT=0.6;R.pending=null;R.waveWait=1;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=GROUND_MID;
+ enemies:[],dying:[],fx:[],loot:[],flash:0,threat:0,spawnT:0,queue:[],pending:null,bossSpawned:false,clear:false,death:false,newCh:0,dmgBy:{},dmgBase:0};
+function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.enemies=[];R.threat=0;R.spawnT=0.6;R.eventT=null;R.queue=[];R.pending=null;R.column=false;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=GROUND_MID;
  R.hold=R.clear=R.death=false;if(R.intro)endIntro();// a stage end still waiting, or a boss's entrance, is dropped
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
 
 function edgePoint(side=Math.random()*4|0){const px=20+Math.random()*(ARENA_W-40),py=GROUND_TOP+20+Math.random()*(ARENA_H-GROUND_TOP-40),m=14;
  return [[px,GROUND_TOP+m],[ARENA_W-m,py],[px,ARENA_H-m],[m,py]][side%4];}
+const rollF=([lo,hi])=>lo+Math.random()*(hi-lo);
 const rollN=([lo,hi])=>lo+Math.floor(Math.random()*(hi-lo+1));
 // Weighted pick among the table entries unlocked at this stage (optionally limited to some keys).
-function pickWeighted(T,keys=Object.keys(T)){const i=stageIdx(),open=keys.filter(k=>T[k].from<=i);
- let r=Math.random()*open.reduce((a,k)=>a+T[k].w,0);for(const k of open)if((r-=T[k].w)<0)return k;return open[0];}
+function pickWeighted(T,keys=Object.keys(T),w=k=>T[k].w){const i=stageIdx(),open=keys.filter(k=>T[k].from<=i);
+ let r=Math.random()*open.reduce((a,k)=>a+w(k),0);for(const k of open)if((r-=w(k))<0)return k;return open[0];}
 // Enemy roles (ENEMY_ROLES in config): each pack is one role, picked by weight among the roles unlocked at this stage.
 const pickRole=keys=>pickWeighted(ENEMY_ROLES,keys);
 const roleOf=e=>ENEMY_ROLES[e.role]||ENEMY_ROLES.grunt;
 const clampX=(v,r)=>Math.max(r,Math.min(ARENA_W-r,v)),clampY=(v,r)=>Math.max(GROUND_TOP+r,Math.min(ARENA_H-r,v));
-// A pack: one role, from one edge point, so they reach the hero bunched up. Returns spawn spots [{x,y,role}].
+// A pack (boss stages): one role, from one edge point, so they reach the hero bunched up. Returns spawn spots [{x,y,role}].
 function rollPack(side){const role=pickRole(),ro=ENEMY_ROLES[role],[px,py]=edgePoint(side),spread=ro.pack[1]>4?50:36;
  return Array.from({length:rollN(ro.pack)},()=>({x:px+(Math.random()-0.5)*spread,y:py+(Math.random()-0.5)*spread,role}));}
-const slotsOf=spots=>spots.reduce((a,s)=>a+ENEMY_ROLES[s.role].slot,0);
-// Spawn patterns (SPAWN_PATTERNS in config). capLeft is free room in the on-screen cap, in slots (swarmers take 0.5).
-function rollWave(key){const P=SPAWN_PATTERNS[key],h=R.hero;
- if(key==='pincer'){const side=Math.random()*4|0;return [...rollPack(side),...rollPack(side+2)];}
- if(key==='ring'){const role=pickRole(P.roles),r=ENEMY_ROLES[role].r,n=rollN(P.count),a0=Math.random()*Math.PI*2;
-  return Array.from({length:n},(_,k)=>{const a=a0+k/n*Math.PI*2;return{x:clampX(h.x+Math.cos(a)*P.radius,r),y:clampY(h.y+Math.sin(a)*P.radius,r),role,a};});}
- if(key==='burst'){const sw=ENEMY_ROLES[P.role].from<=stageIdx(),role=sw?P.role:P.alt.role,n=rollN(sw?P.count:P.alt.count);
-  const cx=Math.random()<0.5?40:ARENA_W-40,cy=Math.random()<0.5?GROUND_TOP+40:ARENA_H-40,r=ENEMY_ROLES[role].r;
-  return Array.from({length:n},()=>({x:clampX(cx+(Math.random()-0.5)*56,r),y:clampY(cy+(Math.random()-0.5)*56,r),role}));}
- return rollPack();}
-function spawnWave(capLeft){let key=isBoss()?'pack':pickWeighted(SPAWN_PATTERNS),spots=rollWave(key);
- if(key!=='pack'&&slotsOf(spots)>capLeft+1e-9){key='pack';spots=rollPack();}// doesn't fit: normal pack instead
- if(key==='pack'){let room=capLeft;spots=spots.filter(s=>(room-=ENEMY_ROLES[s.role].slot)>=-1e-9);}// a pack shrinks to fit, as before
- if(isBoss())spots=spots.slice(0,Math.max(0,BOSS.adds-R.enemies.filter(e=>!e.boss).length));// boss fights: at most BOSS.adds others
- const P=SPAWN_PATTERNS[key];R.waveWait=P.wait;R.spawnT=PACK_EVERY*(0.8+Math.random()*0.4)*P.wait;R.lastWave=key;
- if(P.warn)R.pending={t:P.warn,key,spots};// red markers first, enemies after the warning
- else spots.forEach(placeSpot);}
+function bossPack(){const spots=rollPack().slice(0,Math.max(0,BOSS.adds-R.enemies.filter(e=>!e.boss).length));// at most BOSS.adds others
+ R.spawnT=BOSS.packEvery*(0.8+Math.random()*0.4);spots.forEach(placeSpot);}
+
+// ===== SPAWN DIRECTOR (normal stages; DIRECTOR and EVENTS in config) =====
+// R.spawnT = time to the next group, R.eventT = to the next event, R.queue = events waiting for room, R.pending = the event that is being
+// announced or still walking in, R.column = this stage had (or has queued) its Column.
+// What is on screen, with the enemies an event still has to bring
+function onScreen(){const a=[...R.enemies.filter(e=>!e.dead),...(R.pending?R.pending.spots:[])];return {n:a.length,threat:a.reduce((s,e)=>s+threatOf(e),0)};}
+const threatTarget=()=>DIRECTOR.target(S.chapter)*(1+DIRECTOR.ramp*Math.min(1,R.threat/STAGE_THREAT));
+const pickEvent=()=>pickWeighted(EVENTS,undefined,k=>EVENTS[k].w*(k===DIRECTOR.tilt[(S.chapter-1)%DIRECTOR.tilt.length]?2:1));
+function callEvent(key){R.queue.push({key,budget:rollF(DIRECTOR.budget),wait:0});if(key==='column')R.column=true;}
+function direct(dt){const D=DIRECTOR,P=R.pending;
+ if(P){P.t-=dt;// red markers first; then everyone at once, or one by one (gap)
+  while(P.spots.length&&P.t<=1e-9){P.started=true;if(P.gap){placeSpot(P.spots.shift());P.t+=P.gap;}else P.spots.splice(0).forEach(placeSpot);}
+  if(!P.spots.length)R.pending=null;}
+ if((R.eventT=(R.eventT??rollF(D.firstEvent))-dt)<=0){R.eventT+=rollF(D.eventEvery);const key=pickEvent();if(key)callEvent(key);}
+ if(!R.column&&R.threat>=STAGE_THREAT*D.columnAt&&EVENTS.column.from<=stageIdx())callEvent('column');
+ const now=onScreen(),target=threatTarget(),q=R.queue[0];
+ if(q&&!R.pending){q.wait+=dt;R.pending=rollEvent(q,target*(1+D.over)-now.threat,D.maxEnemies-now.n,q.wait>=D.wait);if(R.pending){R.queue.shift();return;}}
+ if((R.spawnT-=dt)<=0&&!R.queue.length&&now.threat<target)spawnGroup(now,target);}
+// One role from one edge point, until the target is reached: so at most one enemy over it
+function spawnGroup(now,target){const role=pickRole(),[x,y]=edgePoint(),max=DIRECTOR.maxEnemies;
+ for(let k=rollN(DIRECTOR.group),th=now.threat,n=now.n;k>0&&th<target&&n<max;k--,n++,th+=threatOf({role}))placeSpot({x:x+(Math.random()-0.5)*36,y:y+(Math.random()-0.5)*36,role});
+ R.spawnT=rollF(DIRECTOR.groupGap);}
+// An event's enemies, trimmed to its budget (not below its usual minimum) and to the free room. null = doesn't fit; late = then as many as fit.
+function rollEvent({key,budget},room,free,late){const P=EVENTS[key],h=R.hero,alt=P.role&&ENEMY_ROLES[P.role].from>stageIdx();
+ const role=alt?P.alt.role:P.role||pickRole(P.roles),[lo,hi]=alt?P.alt.count:P.count,th=threatOf({role}),r=ENEMY_ROLES[role].r;
+ const fit=Math.min(free,Math.floor(room/th+1e-9));if(free<1||fit<lo&&!late)return null;
+ const n=Math.max(1,Math.min(fit,Math.max(lo,Math.min(rollN([lo,hi]),Math.floor(budget/th+1e-9))))),each=f=>Array.from({length:n},(_,k)=>({role,...f(k)}));
+ const ev=spots=>({key,role,t:P.warn,gap:P.gap?.[role],spots});
+ if(key==='ring'){const a0=Math.random()*Math.PI*2;return ev(each(k=>{const a=a0+k/n*Math.PI*2;return{x:clampX(h.x+Math.cos(a)*P.radius,r),y:clampY(h.y+Math.sin(a)*P.radius,r),a};}));}
+ if(key==='burst'){const cx=Math.random()<0.5?40:ARENA_W-40,cy=Math.random()<0.5?GROUND_TOP+40:ARENA_H-40;
+  return ev(each(()=>({x:clampX(cx+(Math.random()-0.5)*56,r),y:clampY(cy+(Math.random()-0.5)*56,r)})));}
+ const side=Math.random()*4|0,[x,y]=edgePoint(side);return {...ev(each(()=>({x,y}))),side};}
+// Where a Column's warning shows: a row of n marks along its edge, w wide each, around the spot where it enters
+function columnMarks({side,role,spots}){const r=ENEMY_ROLES[role].r+3,w=r*2+2,n=spots.length,{x,y}=spots[0],h=side%2===0;
+ const from=(v,lo,hi)=>Math.max(lo+r,Math.min(hi-r-(n-1)*w,v-(n-1)*w/2)),a=h?from(x,0,ARENA_W):from(y,GROUND_TOP,ARENA_H);
+ return spots.map((_,k)=>h?{x:a+k*w,y,r}:{x,y:a+k*w,r});}
 const placeSpot=s=>spawnEnemy(false,s.x,s.y,s.role);
 function spawnEnemy(boss,sx,sy,role='grunt'){const i=stageIdx(),[ex,ey]=edgePoint(),x=sx??ex,y=sy??ey,ro=ENEMY_ROLES[role];
  const hp=enemyHp(i)*(boss?BOSS.hp:ro.hp)*(0.9+Math.random()*0.2);
@@ -120,7 +142,7 @@ function kill(e,o){e.dead=true;R.dying.push({e,ch:S.chapter,t:SPRITE_FX.fade});f
  if(act('greatsword','frenzy'))R.frenzy=Math.min(15,R.frenzy+1);
  if(act('blunt','quake')&&o.src!=='quake')aoe(e.x,e.y,60,st.dmg*0.6,{src:'quake'});
  if(R.clear)return;
- if(isBoss()){if(e.boss)R.clear=true;}else if((R.kills+=ro.prog)>=KILLS_PER_STAGE)R.clear=true;}
+ if(isBoss()){if(e.boss)R.clear=true;}else if((R.threat+=threatOf(e))>=STAGE_THREAT-1e-9)R.clear=true;}
 function damageHero(e){const h=R.hero,st=stats();
  if(h.immune>0){fxText(h.x,h.y-HERO_TXT_Y,'Immune',FX_COL.guard);return;}
  if(Math.random()<st.block){play('block');addMastery('shield',e.dmg/enemyDmg(stageIdx())*4);fxText(h.x,h.y-HERO_TXT_Y,'Block',FX_COL.guard);feelBlock();
@@ -135,13 +157,11 @@ function damageHero(e){const h=R.hero,st=stats();
  if(h.hp<=0)R.death=true;}
 
 function update(dt){if(R.hold){R.hold=false;endStage();}const h=R.hero,st=stats();
- // A warned wave (ring/burst) appears when its markers run out; the next wave's timer only runs once it's on the field.
- if(R.pending){if((R.pending.t-=dt)<=0){R.pending.spots.forEach(placeSpot);R.pending=null;}}else R.spawnT-=dt;
  if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;R.bossT=BOSS_TIME_S;bossArrives(R.enemies[R.enemies.length-1]);}
  // Boss timer runs on game time; when it hits 0 with the boss alive the attempt fails like a death.
  else if(R.bossSpawned&&!R.clear&&R.enemies.some(e=>e.boss&&!e.dead)&&(R.bossT-=dt)<=0){R.bossT=0;R.timeUp=true;}
- if(R.enemies.length<=WAVE_LOW_N&&!R.pending&&R.spawnT>EMPTY_WAVE_S*R.waveWait)R.spawnT=EMPTY_WAVE_S*R.waveWait;// few left: next wave comes quickly, so waves overlap
- const cap=5+Math.min(S.chapter,5)-R.enemies.reduce((a,e)=>a+(e.boss?1:roleOf(e).slot),0);if(R.spawnT<=0&&!R.pending&&cap>0)spawnWave(cap);
+ if(!isBoss())direct(dt);
+ else{R.spawnT-=dt;if(R.enemies.length<=BOSS.packLow)R.spawnT=Math.min(R.spawnT,BOSS.packSoon);if(R.spawnT<=0)bossPack();}// few left: the next pack comes soon
  h.hp=Math.min(st.hp,h.hp+st.hp*st.regen*dt);
  // HP bar animation: the red bar glides to the real value; the pale trail holds briefly after a hit, then drains to it
  {const pct=Math.max(0,h.hp/st.hp);R.hpShow+=(pct-R.hpShow)*Math.min(1,dt*14);R.hurtT-=dt;

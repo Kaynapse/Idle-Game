@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.994';
+const GAME_NAME='Space IDLE', VERSION='0.4.995';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -16,13 +16,17 @@ const FX_COL={hit:'#ffffff',crit:'#ffd257',taken:'#ff4d5e',heal:'#5be37a',guard:
 // glows at the kill spot for hold s. Epic also flashes the arena (flash s, flashA opacity). At most max in flight;
 // extras skip to the burst. A boss's second drop starts stagger s later, offset units to the side. Salvaged drops fly as a salvC orb and end as gold text.
 const LOOT_FX={max:8,fly:0.45,hold:0.5,flash:0.15,flashA:0.25,arc:18,orbR:3.5,stagger:0.12,offset:10,burstR:16,salvC:'#8a8f99',goldC:'#ffd257'};
-const STAGES_PER_CHAPTER=10, KILLS_PER_STAGE=20;
+const STAGES_PER_CHAPTER=10;
+// Stage progress = threat destroyed. Each enemy's threat = its HP compared with a grunt of the same stage (ENEMY_ROLES[role].hp),
+// so area and single-target builds are fair by design. The meter fills from 0 to STAGE_THREAT.
+const STAGE_THREAT=20;
+const threatOf=e=>ENEMY_ROLES[e.role].hp;// grunt 1, rusher 0.75, brute 3, swarmer 0.4
 // Bag: starts at base slots; buy one grid row (+row slots) at a time, up to maxRows. Next row costs c0 * g^(rows bought).
 const BAG={base:30,row:5,maxRows:10,c0:2000,g:4};
 const invCap=()=>BAG.base+BAG.row*S.bagRows, bagCost=()=>BAG.c0*BAG.g**S.bagRows;
-const OFFLINE_CAP_S=24*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_KPS=0.15;
+const OFFLINE_CAP_S=24*3600, OFFLINE_EFF=0.65, OFFLINE_MAX_TPS=0.15;// TPS: threat (grunts' worth of enemies) per second
 const BOSS_TIME_S=60;// a boss not beaten within this many seconds of game time counts as a fall
-const DROP_CHANCE=0.03, PACK_EVERY=3.5, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
+const DROP_CHANCE=0.03, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
 // Two-handed weapons have no Shield tree, so their path gets twice the milestones (6 picks, like weapon + shield).
 const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;
 // c = rarity colour (tile edge and tint, icon, loot orb, reward edge); t = lighter readable version for item names
@@ -75,22 +79,31 @@ const MUT={
   30:[['quake','Earthquake','Kills send out a 60% shockwave.','<path d="M2 14.5l5-2 3 2 4-3 4 2 4-1v9H2z" fill="currentColor"/><path d="M11 15l1.5 2.8-1 3.7" fill="none"/><path d="M6 9l1-3.5M12 8V3.5M18 9l-1-3.5" fill="none" stroke-width="4.6"/><path d="M6 9l1-3.5M12 8V3.5M18 9l-1-3.5" fill="none" stroke="currentColor" stroke-width="2"/>'],
    ['crusher','Crusher','Every 5th hit deals triple damage.','<rect x="3.5" y="2.5" width="17" height="8" rx="1.8" fill="currentColor"/><rect x="10.3" y="10.5" width="3.4" height="11.5" rx="1.2" fill="currentColor"/>']]}};
 // Enemy roles. hp/dmg/loot(gold+XP)/drop are multipliers on the base enemy (grunt). spd = [min,max] px/s, atk = seconds between hits,
-// r = size, pack = [min,max] per pack, prog = stage progress per kill, slot = share of the on-screen cap, from = first stage index
-// (one new role per chapter for now), w = spawn weight among unlocked roles. noKnock / stunMul: crowd-control resistance.
+// r = size, pack = [min,max] per pack (boss stages), from = first stage index (one new role per chapter for now),
+// w = spawn weight among unlocked roles. noKnock / stunMul: crowd-control resistance.
 // Look: sprites in ENEMY_SPRITES; fill, line, lw and speedLines only draw the fallback circle when a sprite fails to load.
 const ENEMY_ROLES={
- grunt:  {hp:1,   dmg:1,   spd:[36,48],atk:1.2,r:9, pack:[2,4],prog:1,  slot:1,  loot:1,   drop:1,  from:0, w:50,fill:null,     line:'#000',   lw:1.5},
- rusher: {hp:0.75,dmg:0.7, spd:[70,80],atk:0.8,r:7, pack:[2,3],prog:1,  slot:1,  loot:0.8, drop:0.8,from:10,w:25,fill:'#d9532b',line:'#000',   lw:1.5,speedLines:true},
- brute:  {hp:3,   dmg:2,   spd:[20,24],atk:1.8,r:14,pack:[1,1],prog:2,  slot:1,  loot:2.5, drop:2,  from:20,w:10,fill:'#4a4038',line:'#120d09',lw:3.5,noKnock:true,stunMul:0.5},
- swarmer:{hp:0.4, dmg:0.35,spd:[44,52],atk:1.0,r:6, pack:[5,8],prog:0.5,slot:0.5,loot:0.35,drop:0.3,from:30,w:15,fill:'#8fae3a',line:'#000',   lw:1.2}};
-// Spawn patterns: how a wave arrives. w = weight among unlocked patterns, from = first stage index, wait = multiplier on the time
-// to the next wave (big waves buy a longer pause, so enemies and stage progress per minute stay level), warn = seconds of red ground
-// markers before the enemies appear. Boss stages use packs only. A wave that doesn't fit the free arena cap becomes a normal pack.
-const SPAWN_PATTERNS={
- pack:  {w:60,from:0, wait:1},
- pincer:{w:20,from:4, wait:2},// two packs from opposite edges at once
- ring:  {w:12,from:10,wait:2.5,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:95},// evenly around the hero
- burst: {w:8, from:20,wait:2,  warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// big swarm from a corner (alt until swarmers unlock)
+ grunt:  {hp:1,   dmg:1,   spd:[36,48],atk:1.2,r:9, pack:[2,4],loot:1,   drop:1,  from:0, w:50,fill:null,     line:'#000',   lw:1.5},
+ rusher: {hp:0.75,dmg:0.7, spd:[70,80],atk:0.8,r:7, pack:[2,3],loot:0.8, drop:0.8,from:10,w:25,fill:'#d9532b',line:'#000',   lw:1.5,speedLines:true},
+ brute:  {hp:3,   dmg:2,   spd:[20,24],atk:1.8,r:14,pack:[1,1],loot:2.5, drop:2,  from:20,w:10,fill:'#4a4038',line:'#120d09',lw:3.5,noKnock:true,stunMul:0.5},
+ swarmer:{hp:0.4, dmg:0.35,spd:[44,52],atk:1.0,r:6, pack:[5,8],loot:0.35,drop:0.3,from:30,w:15,fill:'#8fae3a',line:'#000',   lw:1.2}};
+// Spawn director: keeps on-screen threat at a target, sends a group whenever it drops below, and spends a budget on an event
+// every 15-20 s. Boss stages don't use it (they spawn packs on a timer, see BOSS).
+const DIRECTOR={
+ target:ch=>Math.min(3+ch,8),// on-screen threat it keeps; ch = chapter (1-based)
+ ramp:0.3,// the target rises by 30% from an empty meter to a full one
+ group:[2,4],groupGap:[0.5,1],// base flow: groups of 2-4 every 0.5-1 s while below target, and none while an event waits for room
+ eventEvery:[15,20],firstEvent:[6,9],// seconds between events; the first comes 6-9 s into a stage
+ budget:[4,8],over:0.5,// each event spends 4-8 threat and may push the screen up to 50% over the target
+ wait:3,// an event that doesn't fit waits this long at most, then comes with as many enemies as fit (at least one)
+ columnAt:0.4,// no Column yet when the meter is this full: one comes now, so every stage gets one (the event clock doesn't change)
+ maxEnemies:30,// phone performance
+ tilt:['column','ring','burst']};// chapter n doubles the weight of tilt[(n-1) % 3]
+// Events: w = weight among unlocked events, from = first stage index, warn = seconds of red ground markers first.
+const EVENTS={
+ column:{w:40,from:4, warn:0.6,count:[5,8],roles:['grunt','rusher'],gap:{grunt:0.45,rusher:0.25}},// single file from one edge, one every gap s (so they don't overlap)
+ ring:  {w:35,from:10,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:95},// evenly around the hero
+ burst: {w:25,from:20,warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// swarm from a corner (alt until swarmers unlock)
 // Sprites (files and animation data in js/sprites.js). Each role and the boss: [Earth sprite, Mars sprite] (later worlds: odd, even chapters).
 // A new role must map to an existing sprite here until it has its own art.
 const ENEMY_SPRITES={grunt:['zapper','crag_crab'],rusher:['saucerling','dune_skitter'],brute:['bruiser','basalt_titan'],swarmer:['goo_pup','spore_puff']};
@@ -194,10 +207,9 @@ function worldOf(ch){const i=Math.min(ch,WORLDS.length*CHAPTERS_PER_WORLD)-1,wor
 const chapterLabel=ch=>{const w=worldOf(ch);return w.world.name+' '+w.n;}, chapterLong=ch=>chapterLabel(ch)+' · '+worldOf(ch).place;// "Earth 3", "Earth 3 · Desert"
 const stageLabel=i=>chapterLabel(chap(i)+1)+'-'+(i%STAGES_PER_CHAPTER+1);// stage index → "Earth 3-7"
 const newWorldAt=ch=>ch>1&&ch<=WORLDS.length*CHAPTERS_PER_WORLD&&ch%CHAPTERS_PER_WORLD===1, worldBossAt=ch=>ch%CHAPTERS_PER_WORLD===0;
-const EMPTY_WAVE_S=0.8, WAVE_LOW_N=2;// with WAVE_LOW_N or fewer enemies left, the next wave comes after EMPTY_WAVE_S × the last pattern's wait
 // Chapter boss, relative to a normal enemy of the stage. atk = seconds between hits, spd px/s, r size, gold/xp loot multipliers,
-// adds = most other enemies on screen during a boss fight.
-const BOSS={hp:38,dmg:1,atk:2,spd:28,r:20,gold:15,xp:10,adds:3};
+// adds = most other enemies on screen during a boss fight; they come in packs every packEvery s, or packSoon s once at most packLow enemies are left.
+const BOSS={hp:38,dmg:1,atk:2,spd:28,r:20,gold:15,xp:10,adds:3,packEvery:3.5,packSoon:0.8,packLow:2};
 const HERO_HP_PER_LVL=0.05;// +5% max HP per player level
 // Scaling formulas
 // Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
@@ -267,6 +279,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.995',["Stages now fill a threat meter: tougher enemies fill it more","Enemies keep coming in a steady stream instead of waves with pauses","New: enemies charge in a column from one side"]],
  ['0.4.992',["Each world now spans 5 chapters, every one a new place","Earth goes from the city to a night forest, desert, frozen tundra and a launch site","Mars goes from red dunes to Valles Marineris, the polar cap, Olympus Mons and Phobos","Stages have new names: chapter 7 is now Mars 2","A banner greets you in each new chapter, and every fifth boss is a World Boss"]],
  ['0.4.991',["New name: Space IDLE!","Install it: add the game to your home screen and play offline","New home: kaynapse.github.io/SpaceIDLE","Moving to the new address? Bring your progress with ⚙ Settings › Copy code","Leo holds his greatsword in both hands"]],
  ['0.4.99',["Hits feel heavier: impact sparks, screen shake and freeze frames on big hits","Bosses you haven't beaten get an entrance (tap to skip)","Enemies burst into pixels; the arena's edges glow red when Leo is low on HP","New Screen effects switch in ⚙ Settings"]],

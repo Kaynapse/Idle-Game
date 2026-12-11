@@ -197,7 +197,7 @@ function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidd
   $('bossname').textContent=SPRITES.bosses[bossSlug(S.chapter)].name;
   $('bossbar').style.width=(boss?hp/boss.max*100:R.bossSpawned?0:100)+'%';$('bosshp').textContent=boss?`${fmt(hp)} / ${fmt(boss.max)}`:'';
   $('bosstime').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('bosstime').classList.toggle('urgent',R.bossT<10);}
- else{$('stbar').style.width=(R.kills/KILLS_PER_STAGE*100)+'%';$('sttxt').textContent=`${Math.floor(R.kills)}/${KILLS_PER_STAGE}`;}
+ else{const p=Math.min(1,R.threat/STAGE_THREAT+1e-9)*100;$('stbar').style.width=p+'%';$('sttxt').textContent=Math.floor(p)+'%';}
  updateStrip(st,bs);$('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
  if($('push').classList.contains('on')!==S.autoPush||!$('push').innerHTML){$('push').classList.toggle('on',S.autoPush);$('push').innerHTML=S.autoPush?'AUTO<br>PUSH':'FARM-<br>ING';
   $('push').setAttribute('aria-label',S.autoPush?'Auto-push on':'Farming: repeats this stage');}

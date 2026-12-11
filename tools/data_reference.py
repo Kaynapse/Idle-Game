@@ -20,13 +20,13 @@ READ = r"""(()=>{
  const out={
   formulas:{enemyHp:enemyHp.toString(),enemyDmg:enemyDmg.toString(),goldFor:goldFor.toString(),xpFor:xpFor.toString(),
    itemGrowth:itemGrowth.toString(),xpNeed:xpNeed.toString(),mNeed:mNeed.toString(),trainCost:trainCost.toString()},
-  consts:{STAGES_PER_CHAPTER,KILLS_PER_STAGE,BOSS_TIME_S,DROP_CHANCE,PACK_EVERY,CLEAVE_R,BOSS_DAILY,EMPTY_WAVE_S,WAVE_LOW_N,
-   OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_KPS,TWO_HAND_HP,HERO_HP_PER_LVL},
+  consts:{STAGES_PER_CHAPTER,STAGE_THREAT,BOSS_TIME_S,DROP_CHANCE,CLEAVE_R,BOSS_DAILY,
+   OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_TPS,TWO_HAND_HP,HERO_HP_PER_LVL},
   stages:[...Array(10)].map((_,c)=>[c*10,c*10+9].map(i=>({i,hp:enemyHp(i),dmg:enemyDmg(i),gold:goldFor(i),xp:xpFor(i)}))),
   worlds:WORLDS.map((w,i)=>({n:w.long||w.name,label:w.name,from:i*CHAPTERS_PER_WORLD+1,places:w.places,scenes:!!w.scenes})),acts:ENEMY_PALETTE_ACTS,
   buckets:BUCKETS,flags:[BUCKET_LOW,BUCKET_HIGH],caps:CAPS,par:{f:[['Offence',parOff],['Defence',parDef]].map(([n,f])=>[n,f.toString()]),
    PAR,rows:[0,10,20,50,100].map(i=>[i,parOff(i),parDef(i)])},
-  roles:ENEMY_ROLES,patterns:SPAWN_PATTERNS,boss:BOSS,rar:RAR,aff:AFF,pool:AFF_POOL,wep:WEP,bag:BAG,milestones:MILESTONES,
+  roles:Object.fromEntries(Object.entries(ENEMY_ROLES).map(([k,r])=>[k,{...r,threat:threatOf({role:k})}])),director:{...DIRECTOR,target:DIRECTOR.target.toString()},events:EVENTS,boss:BOSS,rar:RAR,aff:AFF,pool:AFF_POOL,wep:WEP,bag:BAG,milestones:MILESTONES,
   items:[0,10,20,30,40,50,60,70,80,90].map(il=>({il,growth:itemGrowth(il),wep:item('greatsword',il,0).val,twoHp:item('greatsword',il,0).hp,
    shield:item('shield',il,0).val,salv:salvageVal({ilvl:il,rar:0})})),
   block:RAR.map((_,r)=>item('shield',0,r).block),
@@ -78,10 +78,8 @@ def render(d):
     add('Stage numbers are chapter-stage (3-7 = chapter 3, stage 7). "idx" counts stages from 0 (1-1 = 0, 2-1 = 10).')
 
     add('\n## Stages and enemies\n')
-    add(f'- {per} stages per chapter; stage {per} of each chapter is the boss. A normal stage needs {c["KILLS_PER_STAGE"]} kills '
-        f'(stage progress per kill depends on the role).')
-    add(f'- A new pack arrives every {num(c["PACK_EVERY"])}s × the last spawn pattern\'s wait. With {c["WAVE_LOW_N"]} or fewer '
-        f'enemies left, the next wave comes after {num(c["EMPTY_WAVE_S"])}s × that wait.')
+    add(f'- {per} stages per chapter; stage {per} of each chapter is the boss. A normal stage is cleared when its '
+        f'threat meter reaches {num(c["STAGE_THREAT"])}; every kill adds the enemy\'s threat (its HP compared with a grunt).')
     add('- Formulas (i = idx, chap(i) = chapter − 1):')
     for k, n in (('enemyHp', 'HP'), ('enemyDmg', 'Hit'), ('goldFor', 'Gold'), ('xpFor', 'XP')):
         add(f'  - {n}: `{f[k]}`')
@@ -107,20 +105,32 @@ def render(d):
         cc = ', '.join(x for x in (('no knockback' if r.get('noKnock') else ''),
                                    (f'stuns last {pct(r["stunMul"])}' if r.get('stunMul') else '')) if x) or '–'
         rows.append([k, num(r['hp']), num(r['dmg']), f'{r["spd"][0]}–{r["spd"][1]}', num(r['atk']), f'{r["pack"][0]}–{r["pack"][1]}',
-                     num(r['prog']), num(r['loot']), num(r['drop']), stage_name(r['from'], per), r['w'], cc])
-    add(table(['Role', 'HP', 'Dmg', 'Speed', 'Attack', 'Pack', 'Progress', 'Loot', 'Drop', 'First stage', 'Weight', 'Crowd control'], rows))
+                     num(r['threat']), num(r['loot']), num(r['drop']), stage_name(r['from'], per), r['w'], cc])
+    add(table(['Role', 'HP', 'Dmg', 'Speed', 'Attack', 'Boss-stage pack', 'Threat', 'Loot', 'Drop', 'First stage', 'Weight', 'Crowd control'], rows))
 
-    add('\n## Spawn patterns\n')
-    add('Weight among unlocked patterns. Wait multiplies the time to the next wave. Warning = seconds of red ground markers. '
-        'Boss stages use packs only.\n')
+    D = d['director']
+    two = lambda r: f'{num(r[0])}–{num(r[1])}'
+    add('\n## Spawn director\n')
+    add(f'- Keeps the threat on screen at a target (ch = chapter): `{D["target"]}`. It rises by {pct(D["ramp"])} from an empty threat meter to a full one.')
+    add(f'- Below the target, a group of {two(D["group"])} enemies of one role walks in from a random edge every {two(D["groupGap"])}s, at most one enemy past the target. '
+        'None come while an event waits for room.')
+    add(f'- An event comes {two(D["firstEvent"])}s into a stage, then every {two(D["eventEvery"])}s. It spends {two(D["budget"])} threat (never below its minimum count) '
+        f'and may push the screen {pct(D["over"])} over the target. If it doesn\'t fit it waits up to {num(D["wait"])}s, then comes with as many enemies as fit.')
+    add(f'- No Column yet when the meter is {pct(D["columnAt"])} full: one comes then.')
+    add('- Chapters favour ' + ', '.join(D['tilt']) + ' in turn (double weight).')
+    add(f'- Never more than {D["maxEnemies"]} enemies on screen. Boss stages don\'t use the director: a pack every {num(B["packEvery"] * 0.8)}–{num(B["packEvery"] * 1.2)}s, '
+        f'or {num(B["packSoon"])}s after at most {B["packLow"]} enemies are left.')
+
+    add('\n## Events\n')
+    add('Weight among unlocked events. Warning = seconds of red ground markers.\n')
     rows = []
-    for k, p in d['patterns'].items():
-        cnt = f'{p["count"][0]}–{p["count"][1]}' if p.get('count') else 'pack size'
-        who = p.get('role') or (', '.join(p['roles']) if p.get('roles') else 'any unlocked role')
+    for k, p in d['events'].items():
+        who = p.get('role') or ' or '.join(p['roles'])
         if p.get('alt'):
             who += f' ({p["alt"]["role"]} ×{p["alt"]["count"][0]}–{p["alt"]["count"][1]} until then)'
-        rows.append([k, p['w'], stage_name(p['from'], per), num(p['wait']), num(p['warn']) + 's' if p.get('warn') else '–', cnt, who])
-    add(table(['Pattern', 'Weight', 'First stage', 'Wait', 'Warning', 'Count', 'Enemies'], rows))
+        how = ('one by one: ' + ', '.join(f'{r} every {num(g)}s' for r, g in p['gap'].items())) if p.get('gap') else 'around the hero' if p.get('radius') else 'from a corner'
+        rows.append([k, p['w'], stage_name(p['from'], per), num(p['warn']) + 's', f'{p["count"][0]}–{p["count"][1]}', who, how])
+    add(table(['Event', 'Weight', 'First stage', 'Warning', 'Count', 'Enemies', 'How'], rows))
 
     add('\n## Chapter bosses\n')
     add(f'- Relative to the base enemy of the boss stage: HP ×{num(B["hp"])}, hit ×{num(B["dmg"])} every {num(B["atk"])}s, '
@@ -223,7 +233,7 @@ def render(d):
     add('\n## Offline\n')
     add(f'- Counted from timestamps, up to {num(c["OFFLINE_CAP_S"] / 3600)}h. Less than a minute away gives nothing.')
     add(f'- The hero farms the best cleared stage at {pct(c["OFFLINE_EFF"])} of DPS (crits included), '
-        f'at most {num(c["OFFLINE_MAX_KPS"])} kills per second.')
+        f'at most {num(c["OFFLINE_MAX_TPS"])} threat per second (one threat pays what one grunt does).')
     add('- Drops are rolled per kill at the normal drop chance and go through auto-salvage and the bag as usual.')
 
     add('\n## Glossary\n')

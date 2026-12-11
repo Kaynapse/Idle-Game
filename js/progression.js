@@ -18,10 +18,10 @@ function dropItem(i,boss,x,y,n){const kinds=['greatsword','blunt','shield'],it=m
 // ================= OFFLINE =================
 function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
  const i=Math.max(0,S.best),st=stats(),dps=st.dmg*st.aps*(1+st.crit*(st.critMult-1))*OFFLINE_EFF;
- const kills=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_KPS)*sec);if(kills<1)return;
- const g=kills*goldFor(i)*st.goldM,lv0=S.level,wk=S.equip.weapon.kind,m0={...Object.fromEntries(Object.keys(PATHS).map(p=>[p,S.mastery[p].lvl]))};
- R.quiet=true;S.gold+=g;addXp(kills*xpFor(i)*st.xpM);addMastery(wk,kills*4);if(!twoHanded())addMastery('shield',kills*0.5);
- const kept=RAR.map(()=>0);let salv=0,salvG=0;const n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
+ const threat=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_TPS)*sec);if(threat<1)return;// each threat pays what one grunt does
+ const g=threat*goldFor(i)*st.goldM,lv0=S.level,wk=S.equip.weapon.kind,m0={...Object.fromEntries(Object.keys(PATHS).map(p=>[p,S.mastery[p].lvl]))};
+ R.quiet=true;S.gold+=g;addXp(threat*xpFor(i)*st.xpM);addMastery(wk,threat*4);if(!twoHanded())addMastery('shield',threat*0.5);
+ const kept=RAR.map(()=>0);let salv=0,salvG=0;const n=Math.min(Math.round(threat*DROP_CHANCE*st.dropM),60);
  for(let k=0;k<n;k++){const it=makeItem(['greatsword','blunt','shield'][Math.random()*3|0],i,rollRarity(false));if(giveItem(it))kept[it.rar]++;else{salv++;salvG+=salvageVal(it);}}
  R.quiet=false;const h=Math.floor(sec/3600),mn=Math.floor(sec%3600/60),mg=p=>S.mastery[p].lvl-m0[p];
  const tile=(v,l,c='')=>`<div class="stile plain${c}"><span class="sv">${v}</span><span class="sl">${l}</span></div>`;
@@ -29,7 +29,7 @@ function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
   +(salv?`<span class="rchip">${salv} salvaged · +${fmt(salvG)} g</span>`:'');
  showModal(`<div class="offh"><p class="sgrp">While you were away</p><h2 class="offt">${h}h ${mn}m</h2>
    <p class="small">Farming ${stageLabel(i)} at ${OFFLINE_EFF*100}%${sec>=OFFLINE_CAP_S?` · ${OFFLINE_CAP_S/3600}h cap reached`:''}</p></div>
-  <div class="sgrid">${tile('+'+fmt(g),'Gold',' gold')}${tile('+'+(S.level-lv0),`Levels (now ${S.level})`)}${tile(fmt(kills),'Enemies defeated')}
+  <div class="sgrid">${tile('+'+fmt(g),'Gold',' gold')}${tile('+'+(S.level-lv0),`Levels (now ${S.level})`)}${tile(fmt(threat),'Enemies defeated')}
    ${tile('+'+mg(wk),`${PATHS[wk].n} mastery (now ${S.mastery[wk].lvl})${wk!=='shield'&&mg('shield')?` · Shield +${mg('shield')}`:''}`)}</div>
   <div class="offitems"><p class="sgrp">Items found · ${n}</p>${n?`<div class="rchips">${chips}</div>`:''}</div>
   <button class="btn gold collect" data-a="closeModal">Collect</button>`,'scard offline','var(--gold)');

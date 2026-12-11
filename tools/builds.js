@@ -71,7 +71,7 @@ function capCheckpoints(cps,n){const l=cps.map(c=>({...c}));
  return l;}
 // Changes when the numbers behind the checkpoints change: then they have to be calibrated again
 function progressionHash(){const at=[0,1,9,10,25,50,99],v=[[enemyHp,enemyDmg,goldFor,xpNeed,mNeed].map(f=>at.map(i=>f(i+1).toPrecision(6))),Object.entries(TRAIN).map(([k,t])=>[k,t.p,t.c0,t.g,t.max]),
-  BOSS,WORLDS.map(w=>[w.name,w.places.length]),CHAPTERS_PER_WORLD,STAGES_PER_CHAPTER,KILLS_PER_STAGE,Object.keys(PATHS).map(p=>[p,msFor(p)]),UNLOCKS];
+  BOSS,WORLDS.map(w=>[w.name,w.places.length]),CHAPTERS_PER_WORLD,STAGES_PER_CHAPTER,STAGE_THREAT,Object.keys(PATHS).map(p=>[p,msFor(p)]),UNLOCKS];
  let h=0x811c9dc5;for(const c of JSON.stringify(v))h=Math.imul(h^c.charCodeAt(0),0x01000193)>>>0;return h.toString(16).padStart(8,'0');}
 
 // ================= ONE TEST FIGHT =================
@@ -81,10 +81,10 @@ function setBuild(b,cp){S=newState();S.sound=false;S.level=cp.level;S.training=s
  for(const p in b.picks){S.mastery[p].lvl=cp.mastery[p];for(const ms in b.picks[p])if(+ms<=cp.mastery[p])S.picks[p][ms]=b.picks[p][ms];}
  S.best=cp.idx-1;S.autoPush=true;R.swCd=0;Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,swing:0});R.newCh=0;R.fx=[];R.loot=[];R.dying=[];R.fails=0;R.dmgBy={};R.dmgBase=0;setIdx(cp.idx);}
 // Plays it for some minutes of game time by the bot's rules (push, and farm 120 s after a defeat), without buying, equipping or picking anything.
-// progress = stages gained: the furthest point reached, with the part of that stage that was done (kills, or the boss's HP).
+// progress = stages gained: the furthest point reached, with the part of that stage that was done (threat meter, or the boss's HP).
 function playBuild(b,cp,minutes){return withRandom(buildRnd(b.seed*31+cp.idx),()=>{setBuild(b,cp);
  const st=stats(),p=powerBuckets(),boss=chap(cp.idx)*STAGES_PER_CHAPTER+STAGES_PER_CHAPTER-1;let far=cp.idx,farm=0;
- const look=()=>{const i=stageIdx();far=Math.max(far,S.best+1);if(i>S.best){const e=R.enemies.find(e=>e.boss);far=Math.max(far,i+Math.min(0.99,isBoss()?(e?1-e.hp/e.max:0):R.kills/KILLS_PER_STAGE));}};
+ const look=()=>{const i=stageIdx();far=Math.max(far,S.best+1);if(i>S.best){const e=R.enemies.find(e=>e.boss);far=Math.max(far,i+Math.min(0.99,isBoss()?(e?1-e.hp/e.max:0):R.threat/STAGE_THREAT));}};
  for(let t=1;t<=minutes*1200;t++){update(0.05);if(t%20)continue;// 0.05 s steps; the rules run once a second
   look();S.gold=0;S.inv.length=0;R.fx.length=0;R.loot.length=0;R.dying.length=0;if(!S.autoPush&&++farm>=120){S.autoPush=true;farm=0;}}
  const cm=combatMult(),par=parRatio(st,boss,combatMult(true)),mult=p.buckets.map(x=>x.id==='mastery'?x.mult*cm:x.mult),power=mult.reduce((a,m)=>a*m,1);
