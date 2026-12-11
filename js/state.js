@@ -62,6 +62,10 @@ const dpsOf=st=>st.dmg*st.aps*(1+st.crit*(st.critMult-1)), toughOf=st=>st.hp/(1-
 function powerBuckets(){const live=BUCKETS.filter(b=>!b.later),off=Object.fromEntries(live.map(b=>[b.id,true]));let p=stats(S.equip,off);
  const anchor=powerOf(p),buckets=live.map(({id})=>{off[id]=false;const q=stats(S.equip,off),o=dpsOf(q)/dpsOf(p),d=toughOf(q)/toughOf(p);p=q;return{id,off:o,def:d,mult:o*Math.sqrt(d)};});
  return{power:powerOf(p),anchor,buckets};}
+// A hero (a stats() result) against the boss fight of stage index i: 1 = exactly what it is tuned for (PAR). boost = damage from combat picks
+// (combatMult). regen = it heals more than the boss deals. Only the balance tools use this.
+const parRatio=(st,i,boost=1)=>{const off=dpsOf(st)*boost/parOff(i),def=toughOf(st)/parDef(i);
+ return{off,def,power:off*Math.sqrt(def),regen:st.hp*st.regen>=enemyDmg(i)*BOSS.dmg/BOSS.atk*(1-st.block)};};
 function compare(it){const slot=it.kind==='shield'?'shield':'weapon',s0=stats(),s1=stats({...S.equip,[slot]:it});
  const d=dpsOf(s1)/dpsOf(s0),t=toughOf(s1)/toughOf(s0);return{d,t,score:d*Math.sqrt(t)};}
 

@@ -8,7 +8,8 @@ For each chapter boss it prints: player level, hero HP and DPS, boss HP and hit,
 kill the boss alone), ttd (seconds the hero survives the boss alone), then each attempt
 (k=kill, d=death, t=timeout, with seconds) and which attempt won.
 Under it, the power buckets (BUCKETS in config.js) at the first attempt: the hero's power against a new
-hero and against par (the enemies' growth), and how much each bucket multiplies it. share = its part of
+hero and against par (PAR in config.js: 1.0 = kills the boss alone in 35 s and survives it alone 35 s
+without regen; picks that hit an area don't count here), and how much each bucket multiplies it. share = its part of
 the growth (log scale); LOW / HIGH = far from its planned share. Mastery counts stat picks and combat
 picks (measured in the fights since the last boss), so ttk and ttd, which leave combat picks out, differ.
 Each full hour: stage, best, level, DPS, gold income per minute (last 10 min) and the next training costs.
@@ -32,13 +33,13 @@ const _toast=toast;toast=m=>{lastMsg=m;};
 S.autoSalv=1;
 // --weapon: start with that weapon, then use only that type (and shields, if it leaves a hand free)
 const ONLY=window.__weapon||null;
-if(ONLY&&S.equip.weapon.kind!==ONLY){const i=S.inv.findIndex(x=>x.kind===ONLY),it=S.inv[i];S.inv[i]=S.equip.weapon;S.equip.weapon=it;}
+if(ONLY&&S.equip.weapon.kind!==ONLY){const i=S.inv.findIndex(x=>x.kind===ONLY),it=i<0?makeItem(ONLY,0,0):S.inv[i];if(i>=0)S.inv[i]=S.equip.weapon;S.equip.weapon=it;}
 const usable=it=>!ONLY||it.kind===ONLY||(it.kind==='shield'&&!WEP[ONLY].twoHand);
 window.__seen={weapons:{},crit:0,block:0,aspd:0};// what the hero used, and the highest value of each capped stat
 // The bucket report (see the top of this file). Reading it starts the next combat-pick measurement.
-function bucketReport(i){const p=powerBuckets(),cm=combatMult(),by=R.dmgBy;R.dmgBy={};R.dmgBase=0;
- const off=p.buckets.reduce((a,b)=>a*b.off,cm),def=p.buckets.reduce((a,b)=>a*b.def,1),power=p.power/p.anchor*cm;
- return {power,par:parPower(i),ratio:power/parPower(i),off:off/parOff(i),def:def/parDef(i),by,buckets:p.buckets.map(b=>{const c=BUCKETS.find(x=>x.id===b.id),m=b.id==='mastery',mult=m?b.mult*cm:b.mult,
+function bucketReport(i){const p=powerBuckets(),cm=combatMult(),par=parRatio(stats(),i,combatMult(true)),by=R.dmgBy;R.dmgBy={};R.dmgBase=0;
+ const power=p.power/p.anchor*cm;
+ return {power,ratio:par.power,off:par.off,def:par.def,regen:par.regen,by,buckets:p.buckets.map(b=>{const c=BUCKETS.find(x=>x.id===b.id),m=b.id==='mastery',mult=m?b.mult*cm:b.mult,
   share=power>1?Math.log(mult)/Math.log(power):0;
   return {id:b.id,n:c.n,plan:c.plan,mult,share,flag:share<BUCKET_LOW*c.plan?'LOW':share>BUCKET_HIGH*c.plan?'HIGH':'',...(m?{stat:b.mult,combat:cm}:{})};})};}
 const reported=new Set();
@@ -74,7 +75,6 @@ async def main():
         if name not in argv:return None
         i=argv.index(name);v=argv[i+1];del argv[i:i+2];return v
     weapon,out=option('--weapon'),option('--json')
-    if weapon not in (None,'greatsword','blunt'):sys.exit('--weapon is greatsword or blunt')
     for a in argv:
         args+= [l for l in open(a[1:]).read().splitlines() if l.strip()] if a.startswith('@') else [a]
     tmp=Path(tempfile.mkdtemp());shutil.copytree(REPO,tmp/'g',ignore=shutil.ignore_patterns('.git','tests','tools'))
@@ -93,6 +93,7 @@ async def main():
         b=await p.chromium.launch();pg=await b.new_page()
         await pg.add_init_script("window.requestAnimationFrame=()=>0;")
         await pg.goto((tmp/'g/index.html').as_uri());await pg.wait_for_timeout(300)
+        if weapon and not await pg.evaluate("k=>k in WEP",weapon):sys.exit(f'--weapon {weapon}: no such weapon in config.js')
         await pg.evaluate(f"window.__weapon={json.dumps(weapon)};"+BOT)
         earned=[0];snaps=[]
         for k in range(int(hours*60)):
@@ -100,14 +101,14 @@ async def main():
             if k%30==29:print(f"{k+1:4d}min stage {st['stage']} best {st['best']} lvl {st['lvl']}",flush=True)
             sn=await pg.evaluate("__snap()");earned.append(sn['earned'])
             if (k+1)%60==0:sn['h']=(k+1)//60;sn['gpm']=(earned[-1]-earned[-11])/10;sn['gpm60']=(earned[-1]-earned[-61])/60;snaps.append(sn)
-        log=await pg.evaluate("__log");seen=await pg.evaluate("__seen");caps=await pg.evaluate("CAPS");await b.close()
+        log=await pg.evaluate("__log");seen=await pg.evaluate("__seen");caps=await pg.evaluate("CAPS");gap=await pg.evaluate("GAP_STAGES");await b.close()
     shutil.rmtree(tmp,ignore_errors=True)
     summary(log);hourly(snaps);shares(log)
     for k in ('crit','block','aspd'):
         if seen[k]>=caps[k]-1e-9:print(f"CAP reached: {k} at {seen[k]:.0%}")
     if out:
         span=min(60,len(earned)-1)
-        Path(out).write_text(json.dumps({'hours':hours,'weapon':weapon,'best':sn['best'],'gpm':(earned[-1]-earned[-1-span])/span,'seen':seen,'bosses':log,'hourly':snaps}),encoding='utf-8')
+        Path(out).write_text(json.dumps({'hours':hours,'weapon':weapon,'best':sn['best'],'gpm':(earned[-1]-earned[-1-span])/span,'seen':seen,'gapStages':gap,'bosses':log,'hourly':snaps}),encoding='utf-8')
 def hourly(snaps):
     # Where the bot stands each hour, and gold income (last 10 min, counting what it spent) against the next training costs
     for s in snaps:
@@ -124,7 +125,7 @@ def summary(log):
 def mult(x):
     return '×'+(f'{x:,.0f}' if x>=100 else f'{x:.1f}' if x>=10 else f'{x:.2f}')
 def bucket_lines(r):
-    L=[f"      power {mult(r['power'])} vs par {mult(r['par'])} → {r['ratio']:.2f} of par (off {r['off']:.2f}, def {r['def']:.2f})"]
+    L=[f"      power {mult(r['power'])} since a new hero · {r['ratio']:.2f} of par (off {r['off']:.2f}, def {r['def']:.2f})"+(' · regen outheals boss' if r['regen'] else '')]
     for b in r['buckets']:
         L.append(f"      {b['n']:<11}{mult(b['mult']):<10} share {b['share']:4.0%}  plan {b['plan']:4.0%}  {b['flag']:<4}"
                  +(f"  (stat {mult(b['stat'])} · combat {mult(b['combat'])})" if 'stat' in b else ''))

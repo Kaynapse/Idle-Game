@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.993';
+const GAME_NAME='Space IDLE', VERSION='0.4.994';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -223,9 +223,16 @@ const BUCKETS=[
  {id:'artifacts',n:'Artifacts',plan:0,later:true},
  {id:'rebirth',n:'Rebirth',plan:0,later:true}];
 const BUCKET_LOW=0.5, BUCKET_HIGH=1.3;// the bot flags a bucket whose share is below half its plan, or above 1.3 times it
-// Par: how strong a hero should be at stage index i, relative to a new hero at stage 0.
-// Offence par follows enemy HP, defence par follows enemy damage. Power = dps × √toughness (same as compare()).
-const parOff=i=>enemyHp(i)/enemyHp(0), parDef=i=>enemyDmg(i)/enemyDmg(0), parPower=i=>parOff(i)*Math.sqrt(parDef(i));
+const GAP_STAGES=5;// the best stage of any two weapons should be at most this far apart (tools/build_compare.py)
+// Build sweep (tools/build_sweep.py): a build is DOMINANT above 1.3 times and DEAD below 0.7 times the median progress, if it's also SWEEP_MIN stages away from it
+const SWEEP_HIGH=1.3, SWEEP_LOW=0.7, SWEEP_MIN=0.5;
+// Systems that open later list their unlock here, so the sweep tests builds at that point: {n:'Forge',stage:30} (stage index) or {n:'Skills',level:20} (player level)
+const UNLOCKS=[];
+// Par: the hero a boss fight at stage index i is tuned for. 1.0 = kills the boss alone in PAR.killS
+// and survives it alone (without regen) for PAR.surviveS. Target since v0.4.3: 25-45 s each.
+const PAR={killS:35,surviveS:35};
+const parOff=i=>enemyHp(i)*BOSS.hp/PAR.killS;// dps needed
+const parDef=i=>enemyDmg(i)*BOSS.dmg/BOSS.atk*PAR.surviveS;// toughness (toughOf) needed
 // Caps on percentage stats so stacking never breaks the game. Armour, lifesteal, cdr and range are data only until those stats exist.
 const CAPS={crit:0.75,block:0.75,aspd:3.0,armour:0.60,lifesteal:0.20,cdr:0.50,range:0.50};
 

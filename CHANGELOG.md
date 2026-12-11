@@ -4,6 +4,10 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.994 (2026-12-11)
+
+- **Code:** Build sweep: many gear, mastery and training builds tested from checkpoints that follow the game's progression; par measured against the target boss fight; build gap target 5 stages; two test fixes. No gameplay change.
+
 ## v0.4.993 (2026-12-11)
 
 - **Code:** Balance tooling: power buckets, par curve, stat caps, bucket report and build comparison in the balance bot. No gameplay change.

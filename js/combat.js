@@ -79,7 +79,9 @@ function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
  R.loot.push({x:x+n*L.offset,y,c,t:-n*L.stagger,hold:kept&&it.rar>=2?L.hold:0,end});}
 // Damage counter, for the balance bot only: damage dealt per source (R.dmgBy) and what the main attacks alone would have dealt
 // without mastery picks (R.dmgBase). Not measured yet: defensive combat picks (Iron Will, Second Wind, Fortress, Bash, Concussion).
-const combatMult=()=>R.dmgBase?Object.values(R.dmgBy).reduce((a,b)=>a+b,0)/R.dmgBase:1;
+// one = against a single enemy (a boss): without the area picks.
+const AREA_SRC=['cleave','whirl','quake','bulwark'];
+const combatMult=one=>R.dmgBase?Object.entries(R.dmgBy).reduce((a,[k,d])=>a+(one&&AREA_SRC.includes(k)?0:d),0)/R.dmgBase:1;
 const shieldHit=o=>o.src==='thorns'||o.src==='bulwark';
 function hit(e,dmg,o={}){if(e.dead)return;const src=o.src||'main';
  if(e.sunder>0)dmg*=1.15;

@@ -1,0 +1,257 @@
+"""Build sweep: plays many different builds and shows which ones dominate, which are dead, and why.
+
+    python tools/build_sweep.py [--minutes 10] [--checkpoints all|"Earth 2,Mars 2"] [--quick] [--only ID]
+                                [--json FILE] [--csv FILE] [--calibrate] [--no-calibrate]
+
+tools/builds.js makes the builds from config.js: every weapon with every combination of mastery picks (64 at most),
+each with all three ways to spend training gold (even, offence, defence), each time with other bonus lines. Every item's
+main stat counts as Rare, so rarity only changes the lines.
+Each build starts at several checkpoints and plays 10 minutes of game time there by the bot's rules (push, and farm 120 s
+after a defeat). It buys, equips and picks nothing, so this measures the build. Progress = stages gained, up to the
+furthest point reached. DOMINANT and DEAD: SWEEP_HIGH, SWEEP_LOW and SWEEP_MIN in config.js, against the median build.
+
+Checkpoints come from config.js too: the second chapter of each world the bot reaches, every mastery milestone, every entry
+in UNLOCKS. At most 6 (--checkpoints all for every one). Their heroes (level, item level, mastery, training gold) come from
+calibration: the bot plays each weapon for 3 hours, 9 times, and the median when it first gets to the stage counts. Saved in
+tools/checkpoints.json; when the progression numbers in config.js change it is done again by itself (--no-calibrate: not).
+
+Reading the report: picks, lines and training show progress with it ÷ without it. ~ = too small to tell from chance. Picks
+are compared among builds of the same weapon; lines among builds with the same weapon and rarities that could have rolled
+them. Gold and drop lines do nothing here (builds buy and equip nothing).
+--quick: 16 builds, 2 checkpoints, 5 minutes. --only ID: shows one build and plays it. Needs Python 3 and Playwright.
+"""
+import argparse, asyncio, csv, json, os, statistics as stat, sys, time
+from datetime import date
+from pathlib import Path
+from playwright.async_api import async_playwright
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+from boss_bot import BOT, REPO
+CACHE = TOOLS / 'checkpoints.json'
+CAL_HOURS, CAL_RUNS = 3, 9  # calibration: game hours per run, runs per weapon (seeded, so the same numbers give the same checkpoints)
+MAX_POINTS = 6
+NOT_MEASURED = ('gold', 'drop')  # lines that do nothing for a build that buys and equips nothing
+WORKERS = max(2, (getattr(os, 'process_cpu_count', os.cpu_count)() or 2) - 1)
+
+# Notes the hero the first time the bot gets to a stage. ilvl: the item level at which Rare gear (builds.js: MAIN_RAR) is as strong as the bot's
+TRACK = r"""window.__at={};let __far=-1;const __ilvl=it=>Math.max(0,Math.log(it.val/((it.kind==='shield'?30:10)*RAR[MAIN_RAR].m))/Math.log(itemGrowth(1)));
+function trackStage(){const i=stageIdx();if(i<=__far)return;__far=i;const g=[S.equip.weapon,...(twoHanded()?[]:[S.equip.shield])].map(__ilvl);
+ __at[i]={level:S.level,ilvl:g.reduce((a,x)=>a+x,0)/g.length,gold:__spent,mastery:Object.fromEntries(Object.keys(S.mastery).map(p=>[p,S.mastery[p].lvl]))};}
+"""
+
+
+async def game_page(p):
+    """A browser of its own (so they run side by side), with the game and builds.js loaded and nothing moving."""
+    page = await (await p.chromium.launch()).new_page()
+    await page.add_init_script('window.requestAnimationFrame=()=>0;')
+    await page.goto((REPO / 'index.html').as_uri())
+    await page.wait_for_timeout(200)
+    await page.add_script_tag(path=str(TOOLS / 'builds.js'))
+    return page
+
+
+async def spread(p, jobs, work):
+    """Runs work(page, job) for every job on WORKERS pages; results in the order of the jobs."""
+    out, todo = [None] * len(jobs), list(enumerate(jobs))[::-1]
+
+    async def worker():
+        page = await game_page(p)
+        while todo:
+            k, job = todo.pop()
+            out[k] = await work(page, job)
+        await page.context.browser.close()
+    await asyncio.gather(*[worker() for _ in range(min(WORKERS, len(jobs)))])
+    return out
+
+
+def stale(cache, digest):
+    return not cache or cache.get('hash') != digest
+
+
+async def calibrate(p, page, digest):
+    t0 = time.time()
+    weapons = await page.evaluate('Object.keys(WEP)')
+
+    async def run(pg, job):
+        weapon, seed = job
+        await pg.reload()  # a new bot needs a page without the last one's code
+        await pg.add_script_tag(path=str(TOOLS / 'builds.js'))
+        await pg.evaluate('s=>{Math.random=buildRnd(s);S=newState();setIdx(0)}', seed)
+        await pg.evaluate(f'window.__weapon={json.dumps(weapon)};' + BOT.replace('function botTick(){', TRACK + 'function botTick(){trackStage();', 1) + ';0')
+        await pg.evaluate(f'(()=>{{trackStage();__run({CAL_HOURS * 3600})}})()')
+        return {'weapon': weapon, 'at': await pg.evaluate('__at')}
+    runs = await spread(p, [(w, k + 1) for w in weapons for k in range(CAL_RUNS)], run)
+    points = await page.evaluate('r=>makeCheckpoints(r)', runs)
+    cache = {'version': await page.evaluate('VERSION'), 'hash': digest, 'date': date.today().isoformat(),
+             'from': f'{CAL_RUNS} bots per weapon, {CAL_HOURS} h each (build_sweep.py --calibrate)', 'checkpoints': points}
+    CACHE.write_text(json.dumps(cache, indent=1, ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
+    print(f'Calibrated in {time.time() - t0:.0f} s → tools/checkpoints.json')
+    return cache
+
+
+def title(cp):
+    return f"{cp['place']} ({', '.join(cp['why'])})"
+
+
+def hero_line(cp):
+    return f"stage index {cp['idx']}, level {cp['level']}, item level {cp['ilvl']}, training gold {cp['gold']:,}, mastery " + ' · '.join(f'{p} {v}' for p, v in cp['mastery'].items())
+
+
+def open_picks(b, cp):
+    """(path, milestone, pick) of the picks this build has at this checkpoint."""
+    return [(p, ms, o) for p, d in b['picks'].items() for ms, o in d.items() if int(ms) <= cp['mastery'][p]]
+
+
+def short(b, cp, cfg):
+    return f"{cfg['weapons'][b['weapon']]} " + '·'.join(o for _, _, o in open_picks(b, cp)) + f" · {b['train']} · " + '/'.join(cfg['rar'][g['rar']] for g in b['gear']) + f"  [{b['id']}]"
+
+
+def lines_of(b):
+    return {k for g in b['gear'] for k in g['aff']}
+
+
+def ratio(a, b):
+    """×with ÷ without, with ~ in front when the difference is no bigger than chance (2 standard errors)."""
+    if len(a) < 2 or len(b) < 2 or not stat.mean(b):
+        return '–'
+    noise = 2 * (stat.variance(a) / len(a) + stat.variance(b) / len(b)) ** .5
+    return ('~' if abs(stat.mean(a) - stat.mean(b)) < noise else '') + f'×{stat.mean(a) / stat.mean(b):.2f}'
+
+
+def flag_of(v, med, cfg):
+    far = abs(v - med) >= cfg['min']
+    return 'DOMINANT' if far and v > cfg['high'] * med else 'DEAD' if far and v < cfg['low'] * med else ''
+
+
+def report(cp, rows, cfg, minutes):
+    """rows = [(build, result)]. Prints one checkpoint and returns (number of DEAD builds, {weapon: best progress})."""
+    val = [r['progress'] for _, r in rows]
+    med = stat.median(val)
+    cut = stat.quantiles(val, n=10) if len(val) > 1 else val * 9
+    print(f"\n{title(cp)}\n  {hero_line(cp)}")
+    print(f"  {len(rows)} builds · median {med:.1f} stages in {minutes:g} min (p10 {cut[0]:.1f}, p90 {cut[8]:.1f})")
+    ranked = sorted(rows, key=lambda x: -x[1]['progress'])
+    group = {f: [b for b, r in rows if flag_of(r['progress'], med, cfg) == f] for f in ('DOMINANT', 'DEAD')}
+    for f, sign, lim, word, (b, r) in (('DOMINANT', '>', cfg['high'], 'best', ranked[0]), ('DEAD', '<', cfg['low'], 'worst', ranked[-1])):
+        print(f"  {f:<9} ({sign} {lim}× median): {len(group[f])} builds   {word}: {r['progress']:.1f}  {short(b, cp, cfg)}")
+    by = {w: [r for b, r in rows if b['weapon'] == w] for w in cfg['weapons']}
+    by = {w: v for w, v in by.items() if v}
+    best = {w: max(r['progress'] for r in v) for w, v in by.items()}
+    print('  By weapon:   ' + ' · '.join(f"{cfg['weapons'][w]} {stat.mean(r['progress'] for r in v):.1f} (best {best[w]:.1f}, par {stat.median(r['power'] for r in v):.2f})" for w, v in by.items()))
+    # What a group of builds has more often than builds in general
+    traits = lambda b: ({cfg['weapons'][b['weapon']], b['train'] + ' training'} | {o for _, _, o in open_picks(b, cp)}
+                        | {cfg['rar'][g['rar']] + ' ' + g['kind'] for g in b['gear']})
+    have = lambda bs, x: sum(x in traits(b) for b in bs) / len(bs)
+    every, names = [b for b, _ in rows], sorted(set().union(*[traits(b) for b, _ in rows]))
+    for f in group:
+        if group[f]:
+            top = sorted(names, key=lambda x: have(every, x) - have(group[f], x))[:4]
+            print(f"  More often in {f} builds: " + ' · '.join(f'{x} {have(group[f], x):.0%} (all {have(every, x):.0%})' for x in top))
+    print('  Picks:')
+    for p in dict.fromkeys(p for b in every for p in b['picks']):
+        parts = []
+        for ms in sorted({m for b in every for m in b['picks'].get(p, {}) if int(m) <= cp['mastery'][p]}, key=int):
+            own = [(b['picks'][p][ms], r['progress']) for b, r in rows if p in b['picks']]
+            opts = list(dict.fromkeys(o for o, _ in own))
+            parts.append(f'{ms}: ' + ' '.join(f'{o} {ratio([v for x, v in own if x == o], [v for x, v in own if x != o])}' for o in sorted(opts)))
+        if parts:
+            print(f"    {cfg['paths'][p]:<11}" + '   '.join(parts))
+    # Each build against the average of its own weapon and rarities, so a line isn't judged by the item it comes on
+    kin = lambda b: (b['weapon'], tuple(g['rar'] for g in b['gear']))
+    mean = {k: stat.mean(r['progress'] for b, r in rows if kin(b) == k) for k in {kin(b) for b in every}}
+    rel = [(b, r['progress'] / mean[kin(b)]) for b, r in rows if mean[kin(b)] > 0]
+    lines = [x for x in cfg['lines'] if x not in NOT_MEASURED]
+    can = lambda b, x: any(x in cfg['pool']['shield' if g['kind'] == 'shield' else 'weapon'] for g in b['gear'])
+    print('  Lines:       ' + '  '.join(f'{x} ' + ratio([v for b, v in rel if x in lines_of(b)], [v for b, v in rel if can(b, x) and x not in lines_of(b)]) for x in lines)
+          + '   (not measured: ' + ', '.join(NOT_MEASURED) + ')')
+    wm = {w: stat.mean(r['progress'] for r in v) for w, v in by.items()}
+    rel = [(b, r['progress'] / wm[b['weapon']]) for b, r in rows if wm[b['weapon']] > 0]
+    print('  Training:    ' + '  '.join(f'{t} ' + ratio([v for b, v in rel if b['train'] == t], [v for b, v in rel if b['train'] != t]) for t in cfg['training']))
+    return len(group['DEAD']), best
+
+
+CONFIG = """({version:VERSION,high:SWEEP_HIGH,low:SWEEP_LOW,min:SWEEP_MIN,rar:RAR.map(r=>r.n),pool:AFF_POOL,lines:Object.keys(AFF),training:Object.keys(TRAIN_PROFILES),
+ paths:Object.fromEntries(Object.keys(PATHS).map(p=>[p,pathName(p)])),weapons:Object.fromEntries(Object.keys(WEP).map(w=>[w,WEP[w].n+(WEP[w].twoHand?'':' + shield')]))})"""
+
+
+async def main():
+    a = argparse.ArgumentParser(prog='build_sweep.py', description='Plays many builds and reports which ones dominate and which are dead.')
+    a.add_argument('--minutes', type=float)
+    a.add_argument('--checkpoints', default='', metavar='all|NAMES')
+    for f in ('--quick', '--calibrate', '--no-calibrate'):
+        a.add_argument(f, action='store_true')
+    for f in ('--only', '--json', '--csv'):
+        a.add_argument(f)
+    a = a.parse_args()
+    t0 = time.time()
+    async with async_playwright() as p:
+        page = await game_page(p)
+        digest = await page.evaluate('progressionHash()')
+        cache = json.loads(CACHE.read_text(encoding='utf-8')) if CACHE.exists() else None
+        old = stale(cache, digest)
+        if a.calibrate or (old and not a.no_calibrate) or not cache:
+            if not a.calibrate:
+                print('checkpoints out of date, re-calibrating')
+            cache, old = await calibrate(p, page, digest), False
+        cps = cache['checkpoints']
+        if a.calibrate:
+            for cp in cps:
+                print(f'  {title(cp)}: {hero_line(cp)}')
+            return
+        if a.checkpoints and a.checkpoints != 'all':
+            names = [x.strip() for x in a.checkpoints.split(',')]
+            unknown = [x for x in names if x not in [c['place'] for c in cps]]
+            if unknown:
+                sys.exit(f"no checkpoint {', '.join(unknown)}; there are: " + ', '.join(c['place'] for c in cps))
+            cps = [c for c in cps if c['place'] in names]
+        elif not a.checkpoints:
+            cps = await page.evaluate('([c,n])=>capCheckpoints(c,n)', [cps, MAX_POINTS])
+            if a.quick:
+                cps = [cps[0], cps[len(cps) // 2]] if len(cps) > 1 else cps
+        minutes = a.minutes or (5 if a.quick else 10)
+        cfg = await page.evaluate(CONFIG)
+        builds = await page.evaluate('n=>makeBuilds(n)', round(16 / len(cfg['weapons'])) if a.quick else None)
+        if a.only:
+            builds = [b for b in await page.evaluate('makeBuilds()') if b['id'] == a.only]
+            if not builds:
+                sys.exit(f'no build {a.only}')
+            print(json.dumps(builds[0], indent=1, ensure_ascii=False))
+        await page.context.browser.close()
+        jobs = [(cp, b) for cp in cps for b in builds]
+        res = await spread(p, jobs, lambda pg, j: pg.evaluate('([b,c,m])=>playBuild(b,c,m)', [j[1], j[0], minutes]))
+    rows = [{'checkpoint': cp, 'build': b, 'result': r} for (cp, b), r in zip(jobs, res)]
+    if a.only:
+        for x in rows:
+            r = x['result']
+            print(f"{title(x['checkpoint'])}: {r['progress']:.2f} stages in {minutes:g} min, {r['deaths']} defeats, {r['power']:.2f} of par (off {r['off']:.2f}, def {r['def']:.2f}), "
+                  f"ttk {r['ttk']:.0f} s, ttd {'never' if r['ttd'] is None else str(round(r['ttd'])) + ' s'}, shares " + ' · '.join(f'{k} {v:.0%}' for k, v in r['shares'].items()))
+    else:
+        dead, apart = {}, {}
+        for cp in cps:
+            n, best = report(cp, [(x['build'], x['result']) for x in rows if x['checkpoint'] is cp], cfg, minutes)
+            if n:
+                dead[cp['place']] = n
+            top, low = max(best.values()), min(best.values())
+            if top > cfg['high'] * low:
+                apart[cp['place']] = f"{cfg['weapons'][min(best, key=best.get)]} {1 - low / top:.0%} behind"
+        print(f"\ntarget: no DEAD builds · the best build of each weapon within ×{cfg['high']} of the top one")
+        print('DEAD builds: ' + (', '.join(f'{k} {v}' for k, v in dead.items()) or 'none') + ' · best builds too far apart: ' + (', '.join(f'{k} ({v})' for k, v in apart.items()) or 'none'))
+    if old:
+        print('WARNING: the checkpoints are out of date (the progression numbers in config.js changed); run --calibrate')
+    print(f'{len(rows)} test fights in {time.time() - t0:.0f} s')
+    if a.json:
+        Path(a.json).write_text(json.dumps({'version': cfg['version'], 'minutes': minutes, 'rows': rows}, ensure_ascii=False), encoding='utf-8')
+    if a.csv:
+        shares = list(rows[0]['result']['shares'])
+        with open(a.csv, 'w', encoding='utf-8-sig', newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['id', 'checkpoint', 'weapon', 'picks', 'rarities', 'lines', 'training', 'stages gained', 'defeats', 'power/par', 'off', 'def', 'ttk', 'ttd'] + [f'share {s}' for s in shares])
+            for x in rows:
+                cp, b, r = x['checkpoint'], x['build'], x['result']
+                w.writerow([b['id'], cp['place'], cfg['weapons'][b['weapon']], ' '.join(o for _, _, o in open_picks(b, cp)), ' '.join(cfg['rar'][g['rar']] for g in b['gear']),
+                            ' '.join(f'{k}:{v}' for g in b['gear'] for k, v in g['aff'].items()), b['train'], round(r['progress'], 3), r['deaths']]
+                           + [round(r[k], 3) for k in ('power', 'off', 'def', 'ttk')] + ['' if r['ttd'] is None else round(r['ttd'], 1)] + [round(r['shares'][s], 4) for s in shares])
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')  # Windows pipes can't write × and → otherwise
+    asyncio.run(main())

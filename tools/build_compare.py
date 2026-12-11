@@ -6,9 +6,9 @@ Plays RUNS bots per build (default 5), side by side, each HOURS of game time (bo
 averages them: gold varies by 30% and more from run to run. Prints one table. gap = Hammer + shield against
 Greatsword; shares are compared in points. The boss rows are taken at the last boss every run of both builds
 reached, at its first attempt: the slower build gets there later, so with more power; read "minutes to
-reach it" first. ttk and ttd (the middle run) leave combat picks out, power and the shares include them.
+reach it" first. ttk and ttd (the middle run) leave combat picks out, the shares include them, power ÷ par only those that work on a boss.
 Then each build's power buckets at that boss (its first run), any stat cap that was reached, and the gap.
-Keep in mind: one stage is worth about 10% gold, so 10% gold is one stage.
+The target is GAP_STAGES (config.js) stages. Gold is for information: one stage is worth about 10%.
 Needs Python 3 and Playwright (same as tests/run_tests.py).
 """
 import asyncio, json, math, os, statistics, sys, tempfile
@@ -60,7 +60,8 @@ async def main():
     print()
     top={k:max(r['seen'][k] for r in flat) for k in ('crit','block','aspd')}
     print('highest values: '+', '.join(f'{n} {top[k]:.0%}' for k,n in (('crit','crit'),('block','block'),('aspd','attack speed bonus'))))
-    print(f"gap: stage {gaps['stages cleared']:+.0f}% · gold {gaps['gold/min, last hour']:+.0f}% (target: within 10%)")
+    gap=mean([r['best'] for r in A])-mean([r['best'] for r in B])
+    print(f"gap: {abs(gap):.0f} stages (target: within {A[0]['gapStages']}) · gold {gaps['gold/min, last hour']:+.0f}%")
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf-8')  # Windows pipes can't write × and → otherwise
     asyncio.run(main())

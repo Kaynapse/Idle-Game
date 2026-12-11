@@ -14,7 +14,7 @@ from playwright.async_api import async_playwright
 
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
-NOW = int(time.time() * 1000)
+now = lambda: int(time.time() * 1000)  # for a save's lastSave: one from over a minute ago opens the offline summary, which covers the buttons
 SAVE_V = 12  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
@@ -99,7 +99,7 @@ async def test_old_save_migrates(browser):
            'mastery': {'greatsword': {'lvl': 3, 'xp': 0}, 'shield': {'lvl': 1, 'xp': 0}, 'blunt': {'lvl': 0, 'xp': 0}},
            'picks': {'greatsword': {}, 'shield': {}, 'blunt': {}},
            'equip': {'weapon': it('w', 'greatsword', 3, 0), 'shield': it('s', 'shield', 3, 1)},
-           'inv': [it('i1', 'blunt', 8, 2), it('i2', 'greatsword', 9, 1)], 'lastSave': NOW}
+           'inv': [it('i1', 'blunt', 8, 2), it('i2', 'greatsword', 9, 1)], 'lastSave': now()}
     page, errors = await open_game(browser, seed(old))
     st = await page.evaluate('({v:S.v,level:S.level,best:S.best,gold:S.gold,haste:S.training.haste,'
                              'gsHp:S.equip.weapon.hp,affs:S.inv.every(i=>i.aff&&Object.keys(i.aff).length===i.rar)})')
@@ -115,7 +115,7 @@ async def test_old_save_migrates(browser):
 
 
 async def test_offline(browser):
-    page, errors = await open_game(browser, seed(save_v5(4, 3, NOW - 3 * 3600 * 1000)))
+    page, errors = await open_game(browser, seed(save_v5(4, 3, now() - 3 * 3600 * 1000)))
     modal = await page.inner_text('#mcard') if await page.is_visible('#modal.show') else ''
     gold = await page.evaluate('S.gold')
     check('offline progress after 3h away', 'while you were away' in modal.lower() and gold > 0 and not errors,
@@ -125,7 +125,7 @@ async def test_offline(browser):
 
 async def test_offline_cap(browser):
     # 30h away: only 24h counts. The hero easily out-kills stage 1-5, so kills sit at the kill-rate cap: 0.15/s * 24h.
-    page, errors = await open_game(browser, seed(save_v5(4, 3, NOW - 30 * 3600 * 1000)))
+    page, errors = await open_game(browser, seed(save_v5(4, 3, now() - 30 * 3600 * 1000)))
     modal = await page.inner_text('#mcard') if await page.is_visible('#modal.show') else ''
     kills24, kills30, cap = await page.evaluate(
         '[fmt(Math.floor(OFFLINE_MAX_KPS*24*3600)),fmt(Math.floor(OFFLINE_MAX_KPS*30*3600)),OFFLINE_CAP_S]')
@@ -144,7 +144,7 @@ STEP = '(s)=>{for(let k=0;k<s*20;k++)update(0.05);}'
 
 
 async def boss_case(browser, best):
-    save = save_v5(best, 3, NOW)
+    save = save_v5(best, 3, now())
     save.update(stage=10, autoPush=True)
     page, errors = await open_game(browser, seed(save))
     r = await page.evaluate(f'''()=>{{const step={STEP};{BOSS_SETUP}resetStage();R.hero.immune=1e9;
@@ -168,7 +168,7 @@ async def test_boss_timer(browser):
 
 
 async def test_boss_banner(browser):
-    save = save_v5(68, 30, NOW)
+    save = save_v5(68, 30, now())
     save.update(chapter=7, stage=10, autoPush=False)
     page, errors = await open_game(browser, seed(save))
     # Freeze the fight with the boss on the field, so the weak hero can't fall back to 7-9.
@@ -495,7 +495,7 @@ async def test_layout(browser):
 
 
 async def test_settings(browser):
-    page, errors = await open_game(browser, seed(save_v5(12, 6, NOW)))
+    page, errors = await open_game(browser, seed(save_v5(12, 6, now())))
     await page.click('[data-a=settings]')
     shown = await page.is_visible('#settings.show')
     text = await page.inner_text('#settings')
@@ -518,7 +518,7 @@ async def test_settings(browser):
 
 
 async def test_v5_migrates_to_v6(browser):
-    save = save_v5(15, 7, NOW, gold=1234)
+    save = save_v5(15, 7, now(), gold=1234)
     it = lambda i, kind, rar: {'id': i, 'kind': kind, 'ilvl': 5, 'rar': rar, 'aff': {}, 'val': 20,
                                **({'block': 0.1} if kind == 'shield' else {})}
     save['inv'] = [it('c', 'blunt', 0), it('r', 'shield', 2), it('e', 'blunt', 3), it('e2', 'shield', 3)]
@@ -902,7 +902,7 @@ async def test_new_ring(browser):
 
 
 async def test_v6_migrates_to_v7(browser):
-    save = save_v5(15, 7, NOW, gold=1234)
+    save = save_v5(15, 7, now(), gold=1234)
     save['v'] = 6
     it = lambda i, kind, rar: {'id': i, 'kind': kind, 'ilvl': 5, 'rar': rar, 'aff': {}, 'val': 20, 'locked': rar == 3,
                                **({'block': 0.1} if kind == 'shield' else {})}
@@ -956,7 +956,7 @@ async def test_whats_new(browser):
 
 
 async def test_v7_migrates_to_v8(browser):
-    save = save_v5(15, 7, NOW, gold=1234)
+    save = save_v5(15, 7, now(), gold=1234)
     save['v'] = 7
     save['equip'] = {k: {**v, 'locked': False} for k, v in save['equip'].items()}
     save['inv'] = [{'id': 'n', 'kind': 'blunt', 'ilvl': 5, 'rar': 1, 'aff': {}, 'val': 20, 'locked': False, 'fresh': True}]
@@ -1017,7 +1017,7 @@ async def test_bag_expand(browser):
 
 
 async def test_v8_migrates_to_v9(browser):
-    save = save_v5(15, 7, NOW, gold=1234)
+    save = save_v5(15, 7, now(), gold=1234)
     save.update(v=8, seenNotes='0.4.9.1')
     save['equip'] = {k: {**v, 'locked': False} for k, v in save['equip'].items()}
     save['inv'] = [{'id': 'n', 'kind': 'blunt', 'ilvl': 5, 'rar': 1, 'aff': {}, 'val': 20, 'locked': False}]
@@ -1166,11 +1166,11 @@ async def cloud_case(browser, local, cloud, click):
 
 
 async def test_cloud_save(browser):
-    shown, up, err = await cloud_case(browser, save_v5(25, 18, NOW - 3600e3), save_v5(-1, 1, NOW - 60e3), 'local')
+    shown, up, err = await cloud_case(browser, save_v5(25, 18, now() - 3600e3), save_v5(-1, 1, now() - 60e3), 'local')
     check('cloud: newer but empty cloud save asks, and keeping this device uploads it', shown and up == '25' and not err, (shown, up, err))
-    shown, up, err = await cloud_case(browser, None, save_v5(25, 18, NOW - 60e3), None)
+    shown, up, err = await cloud_case(browser, None, save_v5(25, 18, now() - 60e3), None)
     check('cloud: fresh device loads the cloud save without asking', not shown and up == '25' and not err, (shown, up, err))
-    shown, up, err = await cloud_case(browser, save_v5(-1, 1, NOW - 30e3), save_v5(25, 18, NOW - 600e3), None)
+    shown, up, err = await cloud_case(browser, save_v5(-1, 1, now() - 30e3), save_v5(25, 18, now() - 600e3), None)
     check('cloud: newer fresh-device save never overwrites cloud progress', not shown and up == '25' and not err, (shown, up, err))
 
 REFUSE_MOCK = ("window.__sets=[];window.claude={use:async n=>n==='user'?{id:async()=>'u1'}:n==='db'?"
@@ -1232,7 +1232,7 @@ async def load_code(page, code):
 
 
 async def test_save_code(browser):
-    page, errors = await open_game(browser, seed(save_v5(12, 6, NOW, gold=777)))
+    page, errors = await open_game(browser, seed(save_v5(12, 6, now(), gold=777)))
     await page.evaluate(FREEZE)
     await page.wait_for_timeout(200)
     before = await page.evaluate(SNAP)
@@ -1259,7 +1259,7 @@ async def test_save_code(browser):
 
     b = lambda t: __import__('base64').b64encode(t.encode()).decode()
     bad = ['', 'hello', 'IR1:@@@@', 'IR1:' + code[4:40], code[:-12], 'IR0:' + b('not json'), 'IR0:' + b('{"v":9}'),
-           'IR0:' + b('[1,2]'), 'IR0:' + b(json.dumps({**save_v5(5, 3, NOW), 'v': 99})), 'IR2:' + code[4:]]
+           'IR0:' + b('[1,2]'), 'IR0:' + b(json.dumps({**save_v5(5, 3, now()), 'v': 99})), 'IR2:' + code[4:]]
     held = await page.evaluate(SNAP)
     res = await page.evaluate(f"Promise.all({json.dumps(bad)}.map(c=>readCode(c))).then(a=>a.map(x=>x===null))")
     await load_code(page, 'IR1:garbage==')
@@ -1267,7 +1267,7 @@ async def test_save_code(browser):
     check('save code: broken codes are rejected and nothing changes', all(res) and "isn't valid" in ui['toast'] and ui['box']
           and ui['codeSave'] is None and await page.evaluate(SNAP) == held, (res, ui))
 
-    old = save_v5(25, 18, NOW - 86400e3, gold=4321)
+    old = save_v5(25, 18, now() - 86400e3, gold=4321)
     old['inv'] = [{'id': 'c', 'kind': 'blunt', 'ilvl': 3, 'rar': 3, 'aff': {}, 'val': 20}]
     await page.click('#mcard [data-a=closeModal]')
     await load_code(page, 'IR0:' + b(json.dumps(old)))
@@ -1474,7 +1474,7 @@ async def test_cleanup3_layout(browser):
 
 
 async def test_v9_migrates_to_v10(browser):
-    save = save_v5(15, 7, NOW, gold=50)
+    save = save_v5(15, 7, now(), gold=50)
     save.update({'v': 9, 'seenNotes': '0.4.9.9', 'bagRows': 2})
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate("({v:S.v,sound:S.sound,rows:S.bagRows,best:S.best,level:S.level})")
@@ -1597,7 +1597,7 @@ async def test_volume_setting(browser):
 
 
 async def test_v10_migrates_to_v11(browser):
-    save = save_v5(15, 7, NOW, gold=50)
+    save = save_v5(15, 7, now(), gold=50)
     save.update({'v': 10, 'seenNotes': '0.4.91', 'bagRows': 1, 'sound': False})
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate("({v:S.v,sound:S.sound,volume:S.volume,rows:S.bagRows,best:S.best})")
@@ -2047,7 +2047,7 @@ async def test_feel_boss_intro(browser):
 
 
 async def test_feel_setting(browser):
-    save = save_v5(15, 7, NOW, gold=50)
+    save = save_v5(15, 7, now(), gold=50)
     save.update({'v': 11, 'seenNotes': '0.4.98', 'bagRows': 1, 'sound': False, 'volume': 0.3})
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate("({v:S.v,fx:S.fx,sound:S.sound,volume:S.volume,rows:S.bagRows,best:S.best})")
@@ -2228,6 +2228,7 @@ async def test_worker_update(browser):
         await page.evaluate("S.gold=777777;saveGame()")
         cfg = folder / 'js/config.js'
         cfg.write_text(re.sub(r"VERSION='[\d.]+'", "VERSION='9.9.9'", cfg.read_text(encoding='utf-8')), encoding='utf-8')
+        await page.wait_for_function('swReg')  # the registration comes a moment after the reload
         await page.evaluate("R.intro={t:0,len:1e9,calm:true};stepIntro=()=>{};swReg.update().then(()=>1)")
         await page.wait_for_function('R.update&&swReg.waiting', timeout=10000)
         await page.wait_for_timeout(200)
@@ -2458,9 +2459,9 @@ MID_GAME = """S=newState();S.level=30;S.training={str:10,vit:10,haste:10,prec:10
 async def test_buckets(browser):
     page, errors = await open_game(browser, STILL)
     r = await page.evaluate("""()=>{const live=BUCKETS.filter(b=>!b.later);return {sum:live.reduce((a,b)=>a+b.plan,0),ok:BUCKETS.every(b=>b.id&&b.n&&b.plan>=0),live:live.map(b=>b.id),
-      later:BUCKETS.filter(b=>b.later).every(b=>b.plan===0),par:[parOff(0),parDef(0),parPower(0),parPower(37)/(parOff(37)*Math.sqrt(parDef(37)))]}}""")
-    check('buckets: every one has an id, a name and a plan; the plans of the live ones add up to 1; par is 1 on the first stage',
-          abs(r['sum'] - 1) < 1e-9 and r['ok'] and r['later'] and r['live'] == ['base', 'train', 'gear', 'mastery'] and r['par'] == [1, 1, 1, 1] and not errors, (r, errors))
+      later:BUCKETS.filter(b=>b.later).every(b=>b.plan===0)}}""")
+    check('buckets: every one has an id, a name and a plan; the plans of the live ones add up to 1',
+          abs(r['sum'] - 1) < 1e-9 and r['ok'] and r['later'] and r['live'] == ['base', 'train', 'gear', 'mastery'] and not errors, (r, errors))
     # Expected damage per second and toughness: v0.4.992
     r = await page.evaluate("()=>{" + MID_GAME + """const o={};for(const k in GEAR){S.equip=GEAR[k];const p=powerBuckets(),st=stats(),q=f=>p.buckets.reduce((a,b)=>a*b[f],1);
         const s=JSON.stringify(S),rnd=Math.random;let rolls=0;Math.random=()=>{rolls++;return rnd()};powerBuckets();Math.random=rnd;
@@ -2503,18 +2504,18 @@ async def test_damage_counter(browser):
           return {by:R.dmgBy,base:R.dmgBase,mult:combatMult(),gold:S.gold,kills,hp:R.hero.hp}}""", [sword_picks, secs])
         await page.context.close()
         return r, errors
-    (a, e1), (b, e2), (none, e3) = [await fight(p) for p in ({5: 'cleave', 15: 'bleed'}, {5: 'cleave', 15: 'bleed'}, {})]
+    (a, e1), (b, e2), (none, e3) = [await fight(p) for p in ({'5': 'cleave', '15': 'bleed'}, {'5': 'cleave', '15': 'bleed'}, {})]
     check('damage counter: main hits, Cleave and Bleed are counted apart, combat picks come out above ×1, and the same seed gives the same fight',
           all(a['by'].get(k, 0) > 0 for k in ('main', 'cleave', 'bleed')) and a['mult'] > 1 and a['kills'] > 0 and a == b and not e1 + e2, (a, b, e1, e2))
     check('damage counter: without picks it is exactly ×1', list(none['by']) == ['main'] and abs(none['mult'] - 1) < 1e-9 and not e3, (none, e3))
     page, errors = await open_game(browser, STILL)
     r = await page.evaluate("()=>{" + MID_GAME + """const foe=()=>({x:R.hero.x,y:R.hero.y,r:9,hp:1e9,max:1e9,dmg:1,role:'grunt',stun:0,sunder:0,vx:0,vy:0,flash:0}),by=f=>{R.dmgBy={};R.dmgBase=0;f();return {...R.dmgBy}};
-      Math.random=()=>.5;S.equip=GEAR.gs;S.picks.greatsword={10:'momentum',30:'whirl'};R.mom=5;R.hero.attacks=0;by(()=>attack(foe(),stats()));const mom=combatMult();R.mom=0;
+      Math.random=()=>.5;S.equip=GEAR.gs;S.picks.greatsword={10:'momentum',30:'whirl'};R.mom=5;R.hero.attacks=0;by(()=>attack(foe(),stats()));const mom=combatMult();R.mom=0;R.dmgBy={main:150,bleed:30,cleave:90,whirl:30};R.dmgBase=100;const one=[combatMult(),combatMult(true)];
       R.hero.attacks=9;const e=foe();R.enemies=[e];const whirl=by(()=>attack(e,stats()));
       S.equip=GEAR.blunt;S.picks.shield={5:'shBlock',15:'thorns',30:'bulwark'};S.picks.blunt={30:'quake'};R.hero.blocks=4;const m0=S.mastery.blunt.xp;Math.random=()=>0;const s=foe();R.enemies=[s];const shield=by(()=>damageHero(s)),xp=S.mastery.blunt.xp-m0;
-      const dying={...foe(),hp:1};R.enemies=[dying,foe()];const quake=by(()=>attack(dying,stats()));return {mom,whirl:Object.keys(whirl),shield:Object.keys(shield),xp,quake:Object.keys(quake)}}""")
-    check('damage counter: Momentum counts as extra attacks; Whirlwind, Thorns, Bulwark and Earthquake have their own source, and shield hits still give no weapon mastery',
-          abs(r['mom'] - 1.15) < 1e-9 and r['whirl'] == ['main', 'whirl'] and r['shield'] == ['thorns', 'bulwark'] and r['xp'] == 0 and r['quake'] == ['main', 'quake'] and not errors, (r, errors))
+      const dying={...foe(),hp:1};R.enemies=[dying,foe()];const quake=by(()=>attack(dying,stats()));return {mom,one,whirl:Object.keys(whirl),shield:Object.keys(shield),xp,quake:Object.keys(quake)}}""")
+    check('damage counter: Momentum counts as extra attacks; Whirlwind, Thorns, Bulwark and Earthquake have their own source, shield hits still give no weapon mastery, and area picks can be left out',
+          abs(r['mom'] - 1.15) < 1e-9 and r['one'] == [3, 1.8] and r['whirl'] == ['main', 'whirl'] and r['shield'] == ['thorns', 'bulwark'] and r['xp'] == 0 and r['quake'] == ['main', 'quake'] and not errors, (r, errors))
     await page.context.close()
 
 
@@ -2530,7 +2531,81 @@ async def test_balance_bot(browser):
     rep = next((b['report'] for b in r.get('bosses', []) if b.get('report')), None)
     check('balance bot: --weapon blunt fights with hammers only, and the bucket report is printed and written to the JSON file',
           p.returncode == 0 and list(r['seen']['weapons']) == ['blunt'] and r['weapon'] == 'blunt' and rep and [b['id'] for b in rep['buckets']] == ['base', 'train', 'gear', 'mastery']
-          and abs(sum(b['share'] for b in rep['buckets']) - 1) < 1e-9 and 'vs par ×' in text and 'share' in text, (p.returncode, text[-800:]))
+          and abs(sum(b['share'] for b in rep['buckets']) - 1) < 1e-9 and 'of par (off' in text and 'share' in text, (p.returncode, text[-800:]))
+
+
+async def test_par(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate("""()=>{const hero=(i,o={})=>({dmg:parOff(i),aps:1,crit:0,critMult:2,hp:parDef(i),block:0,regen:0,...o});
+      return {off:parOff(0)/(enemyHp(0)*BOSS.hp/PAR.killS),def:parDef(0)/(enemyDmg(0)*BOSS.dmg/BOSS.atk*PAR.surviveS),s:[PAR.killS,PAR.surviveS],
+       one:[0,9,59].map(i=>parRatio(hero(i),i)),two:parRatio(hero(59,{block:.75}),59,2),regen:[.02,.04].map(x=>parRatio(hero(59,{regen:x}),59).regen)}}""")
+    ones = all(abs(x[k] - 1) < 1e-9 for x in r['one'] for k in ('off', 'def', 'power')) and not any(x['regen'] for x in r['one'])
+    check('par: a hero who kills the boss alone in 35 s and survives it alone for 35 s reads 1.0; combat picks, block and regen count as they should',
+          abs(r['off'] - 1) < 1e-9 and abs(r['def'] - 1) < 1e-9 and r['s'] == [35, 35] and ones and abs(r['two']['off'] - 2) < 1e-9 and abs(r['two']['def'] - 4) < 1e-9
+          and abs(r['two']['power'] - 4) < 1e-9 and r['regen'] == [False, True] and not errors, (r, errors))
+    await page.context.close()
+
+
+async def sweep_page(browser):
+    page, errors = await open_game(browser, STILL)
+    await page.add_script_tag(path=str(ROOT / 'tools/builds.js'))
+    return page, errors
+
+
+async def test_sweep_builds(browser):
+    page, errors = await sweep_page(browser)
+    r = await page.evaluate("""()=>{const all=makeBuilds(),miss=[];for(const w in WEP){const own=all.filter(b=>b.weapon===w);if(!own.length)miss.push(w);
+       for(const p of pathsOf(w))for(const ms of msFor(p))for(const o of MUT[p][ms])if(!own.some(b=>b.picks[p][ms]===o[0]))miss.push(o[0]);}
+      const few=makeBuilds(4),ok=b=>b.gear.length===pathsOf(b.weapon).length&&b.gear.every(g=>g.rar>0&&Object.keys(g.aff).length===g.rar)&&b.gear[0].kind===b.weapon;
+      const o={n:all.length,ids:new Set(all.map(b=>b.id)).size,miss,same:JSON.stringify(all)===JSON.stringify(makeBuilds()),ok:all.every(ok),few:[few.length,new Set(few.map(b=>b.train)).size],
+       spent:Object.keys(TRAIN_PROFILES).map(p=>{const T=spendTraining(p,20000);let g=0;for(const k in T)for(let l=0;l<T[k];l++)g+=trainCost(k,l);return [g<=20000&&g>10000,T.vit]})};
+      WEP.spear={n:'Spear',aps:1,mult:1.3,range:40};PATHS.spear={n:'Spear'};KIND_NAME.spear='Spear';MUT.spear=Object.fromEntries(MILESTONES.map(m=>[m,[1,2,3,4].map(k=>['sp'+m+k])]));
+      const spear=makeBuilds().filter(b=>b.weapon==='spear');o.spear=[spear.length,new Set(spear.map(b=>JSON.stringify(b.picks))).size,spear[0].gear.map(g=>g.kind)];return o}""")
+    vit = [v for _, v in r['spent']]
+    check('build sweep: builds cover every weapon and every pick, the same ones every time, with fitting gear; a new weapon joins on its own (64 of its pick combinations)',
+          r['n'] == r['ids'] == 384 and not r['miss'] and r['same'] and r['ok'] and r['few'] == [8, 3] and all(g for g, _ in r['spent']) and vit[2] > vit[0] > vit[1]
+          and r['spear'] == [192, 64, ['spear', 'shield']] and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_sweep_checkpoints(browser):
+    page, errors = await sweep_page(browser)
+    # Made-up bots: greatswords get to stage 75 (mastery 25), hammers to 65 (mastery 20)
+    r = await page.evaluate("""()=>{const bots=['greatsword','greatsword','greatsword','blunt','blunt','blunt'].map((w,k)=>({weapon:w,at:Object.fromEntries([...Array(w==='blunt'?66:76).keys()].map(i=>[i,
+       {level:i+k%3,ilvl:i,gold:i*100,mastery:{greatsword:w==='blunt'?0:i/3,blunt:w==='blunt'?i/3.25:0,shield:w==='blunt'?i/3.25:0}}]))}));
+      bots[0].at[90]=bots[0].at[75];UNLOCKS.push({n:'Forge',stage:44},{n:'Skills',level:30},{n:'Far',stage:500});
+      const c=makeCheckpoints(bots),h=progressionHash(),o={c,cap:[3,6].map(n=>capCheckpoints(c,n)),world:CHAPTERS_PER_WORLD*STAGES_PER_CHAPTER,h,hashes:[]};UNLOCKS.length=0;
+      o.hashes.push(progressionHash());for(const [T,k] of [[TRAIN.str,'c0'],[TRAIN.vit,'g'],[BOSS,'hp'],[WORLDS[0],'name'],[MILESTONES,1]]){const was=T[k];T[k]=typeof was==='number'?was*1.1:'x';o.hashes.push(progressionHash());T[k]=was;}
+      o.back=progressionHash()===o.hashes[0];return o}""")
+    cps, why = r['c'], ' | '.join(w for c in r['c'] for w in c['why'])
+    want = [f'Greatsword milestone {m}' for m in (5, 10, 15, 20, 25, 30)] + [f'{p} milestone {m}' for p in ('Hammer', 'Shield') for m in (5, 15, 30)] + ['Forge unlock', 'Skills unlock']
+    starts = [c for c in cps if 'world start' in c['why']]
+    last = cps[-1]
+    check('build sweep: a checkpoint for every world start, mastery milestone and unlock in reach, named by place and reason; milestones out of reach are tested at the last one',
+          all(w in why for w in want) and 'Far' not in why and len(starts) == 2 and all(0 <= c['idx'] - s <= 10 for c, s in zip(starts, (10, r['world'] + 10)))
+          and starts[1]['place'].startswith('Mars') and all(b['idx'] > a['idx'] for a, b in zip(cps[:-1], cps[1:-1]))
+          and last['extra'] and last['why'] == ['not reached by the bot yet: Greatsword milestone 30, Hammer milestone 30, Shield milestone 30']
+          and last['mastery'] == {'greatsword': 30, 'blunt': 30, 'shield': 30} and all(c['level'] == c['idx'] + 1 and c['gold'] == c['idx'] * 100 for c in cps)
+          and [len(x) for x in r['cap']] == [3, min(6, len(cps))] and all(x[-1]['extra'] for x in r['cap']) and all(w in str(r['cap'][0]) for w in want) and not errors, (cps, r['cap'], errors))
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import build_sweep
+    base, changed = r['hashes'][0], r['hashes'][1:]
+    check('build sweep: changing a progression number or an unlock marks the saved checkpoints as out of date',
+          r['back'] and r['h'] != base and base not in changed and not build_sweep.stale({'hash': base}, base) and all(build_sweep.stale({'hash': base}, h) for h in changed + [r['h']])
+          and build_sweep.stale(None, base), r['hashes'])
+    await page.context.close()
+
+
+async def test_sweep_smoke(browser):
+    page, errors = await sweep_page(browser)
+    cps = json.loads(read('tools/checkpoints.json'))['checkpoints']
+    r = await page.evaluate("""cp=>makeBuilds(4).map(b=>{const fine=o=>Object.values(o).every(v=>typeof v!=='number'||Number.isFinite(v));setBuild(b,cp);const st=stats(),p=powerBuckets(),w=WEP[S.equip.weapon.kind];
+      const start={ok:S.level===cp.level&&stageIdx()===cp.idx&&S.equip.weapon.kind===b.weapon,caps:st.crit<=CAPS.crit&&st.block<=CAPS.block&&st.aps<=w.aps*(1+CAPS.aspd)+1e-9,err:Math.abs(p.buckets.reduce((a,x)=>a*x.mult,1)/(p.power/p.anchor)-1)};
+      const a=playBuild(b,cp,1),end=stats(),again=JSON.stringify(playBuild(b,cp,1))===JSON.stringify(a);return {id:b.id,...start,fine:fine(st)&&fine(end)&&fine(a)&&fine(a.shares),progress:a.progress,share:Object.values(a.shares).reduce((x,y)=>x+y,0),again}})""", cps[len(cps) // 2])
+    bad = [x for x in r if not (x['ok'] and x['caps'] and x['err'] < 1e-9 and x['fine'] and x['progress'] > 0 and abs(x['share'] - 1) < 1e-9 and x['again'])]
+    check('build sweep: eight random builds fight for a minute without errors or broken numbers, stay under the caps and get somewhere, the same way every time',
+          len(r) == 8 and not bad and not errors, (bad, errors))
+    await page.context.close()
 
 
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
@@ -2543,7 +2618,8 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_feel_same_fight, test_feel_freeze, test_feel_shake, test_feel_particles, test_feel_numbers, test_feel_edges, test_feel_boss_intro, test_feel_setting, test_fonts,
          test_name, test_hosting_files, test_relative_paths, test_precache_list, test_web_app, test_worker_update, test_no_worker_on_file, test_install, test_safe_areas,
          test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
-         test_buckets, test_caps, test_damage_counter, test_balance_bot)
+         test_buckets, test_caps, test_damage_counter, test_balance_bot,
+         test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

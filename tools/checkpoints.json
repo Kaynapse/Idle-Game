@@ -1,0 +1,106 @@
+{
+ "version": "0.4.994",
+ "hash": "5d2bf4cb",
+ "date": "2026-12-11",
+ "from": "9 bots per weapon, 3 h each (build_sweep.py --calibrate)",
+ "checkpoints": [
+  {
+   "idx": 18,
+   "place": "Earth 2",
+   "why": [
+    "Greatsword milestone 5",
+    "Hammer milestone 5",
+    "world start",
+    "Shield milestone 5",
+    "Greatsword milestone 10"
+   ],
+   "level": 12,
+   "ilvl": 9,
+   "gold": 1619,
+   "mastery": {
+    "greatsword": 10,
+    "blunt": 11,
+    "shield": 7
+   }
+  },
+  {
+   "idx": 34,
+   "place": "Earth 4",
+   "why": [
+    "Hammer milestone 15",
+    "Greatsword milestone 15",
+    "Shield milestone 15"
+   ],
+   "level": 21,
+   "ilvl": 28,
+   "gold": 13165,
+   "mastery": {
+    "greatsword": 15,
+    "blunt": 18,
+    "shield": 15
+   }
+  },
+  {
+   "idx": 50,
+   "place": "Mars 1",
+   "why": [
+    "Greatsword milestone 20"
+   ],
+   "level": 31,
+   "ilvl": 44,
+   "gold": 110233,
+   "mastery": {
+    "greatsword": 20,
+    "blunt": 23,
+    "shield": 20
+   }
+  },
+  {
+   "idx": 67,
+   "place": "Mars 2",
+   "why": [
+    "world start",
+    "Greatsword milestone 25"
+   ],
+   "level": 39,
+   "ilvl": 64,
+   "gold": 704397,
+   "mastery": {
+    "greatsword": 25,
+    "blunt": 25,
+    "shield": 24
+   }
+  },
+  {
+   "idx": 81,
+   "place": "Mars 4",
+   "why": [
+    "Greatsword milestone 30"
+   ],
+   "level": 49,
+   "ilvl": 79,
+   "gold": 6646287,
+   "mastery": {
+    "greatsword": 30,
+    "blunt": 25,
+    "shield": 24
+   }
+  },
+  {
+   "idx": 81,
+   "place": "Mars 4 +",
+   "why": [
+    "not reached by the bot yet: Hammer milestone 30, Shield milestone 30"
+   ],
+   "level": 49,
+   "ilvl": 79,
+   "gold": 6646287,
+   "mastery": {
+    "greatsword": 30,
+    "blunt": 30,
+    "shield": 30
+   },
+   "extra": true
+  }
+ ]
+}

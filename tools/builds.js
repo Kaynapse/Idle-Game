@@ -1,0 +1,93 @@
+// Build generator for tools/build_sweep.py (and the tests), run inside the game's page: which builds to test, at which points, and one test fight.
+'use strict';
+
+// Everything is read from config.js, so new weapons, mastery picks, lines and training stats join on their own.
+const buildRnd=s=>()=>{s=(s+0x6D2B79F5)>>>0;let t=Math.imul(s^s>>>15,1|s);t=(t+Math.imul(t^t>>>7,61|t))^t;return((t^t>>>14)>>>0)/4294967296;};
+function withRandom(rnd,f){const real=Math.random;Math.random=rnd;try{return f();}finally{Math.random=real;}}
+const pathsOf=w=>WEP[w].twoHand?[w]:[w,'shield'], slotsFor=pathsOf;// a one-handed weapon also uses the shield path and the shield slot
+
+// ================= BUILDS =================
+const PICK_COMBOS=64;// per weapon: every combination of picks up to this many, otherwise this many different random ones
+const MAIN_RAR=2;// every item's main stat counts as Rare, so a build's rarity only changes its lines
+const BUILD_RAR=[[1,0.4],[2,0.4],[3,0.2]];// Commons have no lines, so they would test nothing
+const ALL_TRAINING=Object.keys(TRAIN);
+// Each profile spends the training gold on the cheapest stat of its first group, then (when nothing there fits any more) of the next
+const TRAIN_PROFILES={even:[ALL_TRAINING],offence:[['str','prec','fer','haste'],ALL_TRAINING],defence:[['vit'],ALL_TRAINING]};
+function pickCombos(w){const slots=pathsOf(w).flatMap(p=>msFor(p).map(ms=>({p,ms,opts:MUT[p][ms].map(o=>o[0])})));
+ const total=slots.reduce((a,s)=>a*s.opts.length,1),rnd=buildRnd(1+Object.keys(WEP).indexOf(w)),seen=new Set(),out=[];
+ const add=choose=>{const picks={},ids=slots.map(s=>(picks[s.p]??={},picks[s.p][s.ms]=choose(s.opts)));const key=ids.join();if(!seen.has(key)){seen.add(key);out.push(picks);}};
+ if(total<=PICK_COMBOS)for(let n=0;n<total;n++){let k=n;add(o=>{const id=o[k%o.length];k=Math.floor(k/o.length);return id;});}
+ else while(out.length<PICK_COMBOS)add(o=>o[Math.floor(rnd()*o.length)]);
+ return out;}
+// All builds: {id, seed, weapon, picks:{path:{milestone:id}}, gear:[{kind,rar,aff}], train}. Every pick combination plays with every training
+// profile, each time with its own gear. per = only this many builds per weapon, spread evenly over the combinations.
+function makeBuilds(per){const out=[],profiles=Object.keys(TRAIN_PROFILES);
+ Object.keys(WEP).forEach((w,wi)=>{const combos=pickCombos(w),list=per?Array.from({length:per},(_,k)=>[Math.round(k*(combos.length-1)/Math.max(1,per-1)),profiles[k%profiles.length]])
+   :combos.flatMap((_,c)=>profiles.map(t=>[c,t]));
+  for(const [c,train] of list){const seed=(wi+1)*10000+c*10+profiles.indexOf(train),rnd=buildRnd(seed);
+   const gear=withRandom(rnd,()=>slotsFor(w).map(kind=>{let r=Math.random(),rar=BUILD_RAR[0][0];for(const [x,p] of BUILD_RAR){rar=x;if((r-=p)<0)break;}return{kind,rar,aff:rollAffixes(kind,rar)};}));
+   out.push({id:`${w}-${c}-${train}`,seed,weapon:w,picks:combos[c],gear,train});}});
+ return out;}
+function spendTraining(profile,gold){const T=Object.fromEntries(ALL_TRAINING.map(k=>[k,0]));
+ for(const group of TRAIN_PROFILES[profile])for(;;){const open=group.filter(k=>!(TRAIN[k].max&&T[k]>=TRAIN[k].max)).sort((a,b)=>trainCost(a,T[a])-trainCost(b,T[b]));
+  const k=open[0];if(!k||trainCost(k,T[k])>gold)break;gold-=trainCost(k,T[k]);T[k]++;}
+ return T;}
+
+// ================= CHECKPOINTS =================
+// Where builds are tested, worked out from the config and from calibration runs: runs = [{weapon, at:{stage index: {level, ilvl, gold, mastery:{path:level}}}}]
+// (the hero when the bot first got there, playing that weapon only). One point at the second chapter of each world, one where each mastery
+// milestone opens, one per entry in UNLOCKS; points within a chapter of each other merge into the last of them.
+const median=v=>{const s=[...v].sort((a,b)=>a-b),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+const pathName=p=>KIND_NAME[p]||PATHS[p].n;
+const placeName=i=>chapterLabel(chap(i)+1);
+function makeCheckpoints(runs){
+ const got=(list,i)=>{const at=list.filter(r=>r.at[i]).map(r=>r.at[i]);return at.length*2>=list.length?at:null;};// at least half of these runs got there
+ const reach=list=>{let i=0;while(got(list,i+1))i++;return i;};
+ const end=Math.max(...Object.keys(WEP).map(w=>reach(runs.filter(r=>r.weapon===w)))),users=p=>runs.filter(r=>pathsOf(r.weapon).includes(p));
+ const masteryAt=(p,i)=>median(got(users(p),Math.min(i,reach(users(p)))).map(a=>a.mastery[p]));
+ const pooled=(i,k)=>median(runs.filter(r=>r.at[i]).map(r=>r.at[i][k]));
+ const first=f=>{for(let i=0;i<=end;i++)if(f(i))return i;return null;};
+ const pts=[],late={},paths=[...new Set(Object.keys(WEP).flatMap(pathsOf))];
+ const add=(i,why)=>{if(i!==null&&i<=end)pts.push({i,why:[why]});};
+ WORLDS.forEach((w,k)=>add((k*CHAPTERS_PER_WORLD+1)*STAGES_PER_CHAPTER,'world start'));
+ for(const p of paths)for(const ms of msFor(p)){const i=first(i=>masteryAt(p,i)>=ms),why=`${pathName(p)} milestone ${ms}`;if(i===null)(late[p]??=[]).push(ms);else add(i,why);}
+ for(const u of UNLOCKS)add(u.stage??first(i=>pooled(i,'level')>=u.level),`${u.n} unlock`);
+ pts.sort((a,b)=>a.i-b.i);
+ const out=pts.map(p=>({...p,from:p.i}));// merge the closest two, then the next closest, as long as everything merged fits in one chapter
+ for(;;){let k=0,gap=Infinity;for(let j=1;j<out.length;j++)if(out[j].i-out[j-1].from<=STAGES_PER_CHAPTER&&out[j].i-out[j-1].i<gap){k=j;gap=out[j].i-out[j-1].i;}
+  if(!k)break;out[k].from=out[k-1].from;out[k].why=[...out[k-1].why,...out[k].why];out.splice(k-1,1);}
+ const hero=(i,why)=>({idx:i,place:placeName(i),why:[...new Set(why)],level:Math.round(pooled(i,'level')),ilvl:Math.round(pooled(i,'ilvl')),gold:Math.round(pooled(i,'gold')),
+  mastery:Object.fromEntries(paths.map(p=>[p,Math.floor(masteryAt(p,i))]))});
+ const cps=out.map(c=>hero(c.i,c.why));
+ for(const c of cps)if(cps.filter(o=>o.place===placeName(c.idx)||o.place===c.place).length>1)c.place=stageLabel(c.idx);// two in one chapter: say which stage
+ // Milestones the runs never reached still get tested: at the last point, as if they had been
+ if(Object.keys(late).length){const c=hero(cps.length?cps[cps.length-1].idx:end,[]);c.place+=' +';
+  for(const p in late){c.mastery[p]=Math.max(...late[p]);}c.why=['not reached by the bot yet: '+Object.keys(late).flatMap(p=>late[p].map(ms=>`${pathName(p)} milestone ${ms}`)).join(', ')];cps.push({...c,extra:true});}
+ return cps;}
+// At most n of them: the closest two in a row become one (the later), until they fit. The extra one at the end always stays.
+function capCheckpoints(cps,n){const l=cps.map(c=>({...c}));
+ while(l.length>n){const own=l.filter(c=>!c.extra);let k=1;for(let j=2;j<own.length;j++)if(own[j].idx-own[j-1].idx<own[k].idx-own[k-1].idx)k=j;
+  if(own.length<2)break;own[k].why=[...own[k-1].why,...own[k].why];l.splice(l.indexOf(own[k-1]),1);}
+ return l;}
+// Changes when the numbers behind the checkpoints change: then they have to be calibrated again
+function progressionHash(){const at=[0,1,9,10,25,50,99],v=[[enemyHp,enemyDmg,goldFor,xpNeed,mNeed].map(f=>at.map(i=>f(i+1).toPrecision(6))),Object.entries(TRAIN).map(([k,t])=>[k,t.p,t.c0,t.g,t.max]),
+  BOSS,WORLDS.map(w=>[w.name,w.places.length]),CHAPTERS_PER_WORLD,STAGES_PER_CHAPTER,KILLS_PER_STAGE,Object.keys(PATHS).map(p=>[p,msFor(p)]),UNLOCKS];
+ let h=0x811c9dc5;for(const c of JSON.stringify(v))h=Math.imul(h^c.charCodeAt(0),0x01000193)>>>0;return h.toString(16).padStart(8,'0');}
+
+// ================= ONE TEST FIGHT =================
+// Puts the build at a checkpoint: a fresh save with the checkpoint's hero, the build's gear, training and the picks that are open there.
+function setBuild(b,cp){S=newState();S.sound=false;S.level=cp.level;S.training=spendTraining(b.train,cp.gold);S.autoSalv=RAR.length-1;S.inv=[];
+ for(const g of b.gear){const it=withRandom(()=>0.5,()=>makeItem(g.kind,cp.ilvl,MAIN_RAR));it.rar=g.rar;it.aff={...g.aff};S.equip[g.kind==='shield'?'shield':'weapon']=it;}
+ for(const p in b.picks){S.mastery[p].lvl=cp.mastery[p];for(const ms in b.picks[p])if(+ms<=cp.mastery[p])S.picks[p][ms]=b.picks[p][ms];}
+ S.best=cp.idx-1;S.autoPush=true;R.swCd=0;Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,swing:0});R.newCh=0;R.fx=[];R.loot=[];R.dying=[];R.fails=0;R.dmgBy={};R.dmgBase=0;setIdx(cp.idx);}
+// Plays it for some minutes of game time by the bot's rules (push, and farm 120 s after a defeat), without buying, equipping or picking anything.
+// progress = stages gained: the furthest point reached, with the part of that stage that was done (kills, or the boss's HP).
+function playBuild(b,cp,minutes){return withRandom(buildRnd(b.seed*31+cp.idx),()=>{setBuild(b,cp);
+ const st=stats(),p=powerBuckets(),boss=chap(cp.idx)*STAGES_PER_CHAPTER+STAGES_PER_CHAPTER-1;let far=cp.idx,farm=0;
+ const look=()=>{const i=stageIdx();far=Math.max(far,S.best+1);if(i>S.best){const e=R.enemies.find(e=>e.boss);far=Math.max(far,i+Math.min(0.99,isBoss()?(e?1-e.hp/e.max:0):R.kills/KILLS_PER_STAGE));}};
+ for(let t=1;t<=minutes*1200;t++){update(0.05);if(t%20)continue;// 0.05 s steps; the rules run once a second
+  look();S.gold=0;S.inv.length=0;R.fx.length=0;R.loot.length=0;R.dying.length=0;if(!S.autoPush&&++farm>=120){S.autoPush=true;farm=0;}}
+ const cm=combatMult(),par=parRatio(st,boss,combatMult(true)),mult=p.buckets.map(x=>x.id==='mastery'?x.mult*cm:x.mult),power=mult.reduce((a,m)=>a*m,1);
+ const hit=enemyDmg(boss)*BOSS.dmg/BOSS.atk*(1-st.block),net=hit-st.hp*st.regen;
+ return{id:b.id,progress:far-cp.idx,deaths:R.fails,power:par.power,off:par.off,def:par.def,ttk:enemyHp(boss)*BOSS.hp/dpsOf(st),ttd:net>0?st.hp/net:null,
+  shares:Object.fromEntries(p.buckets.map((x,k)=>[x.id,power>1?Math.log(mult[k])/Math.log(power):0]))};});}

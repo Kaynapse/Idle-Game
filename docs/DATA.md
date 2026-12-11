@@ -246,19 +246,18 @@ Each system is one bucket. Bonuses in the same bucket add up; buckets multiply. 
 
 ## Par curve
 
-How strong a hero should be at a stage (i = idx), relative to a new hero on the first stage. Power = damage per second × √toughness.
+The hero a boss fight at a stage (i = idx) is tuned for: kills the boss alone in 35s and survives it alone, without regen, for 35s. Offence = damage per second needed, defence = toughness needed (HP ÷ (1 − block)).
 
-- Offence: `i=>enemyHp(i)/enemyHp(0)`
-- Defence: `i=>enemyDmg(i)/enemyDmg(0)`
-- Power: `i=>parOff(i)*Math.sqrt(parDef(i))`
+- Offence: `i=>enemyHp(i)*BOSS.hp/PAR.killS`
+- Defence: `i=>enemyDmg(i)*BOSS.dmg/BOSS.atk*PAR.surviveS`
 
-| Stage | idx | Offence | Defence | Power |
-|---|---|---|---|---|
-| 1-1 | 0 | 1 | 1 | 1 |
-| 2-1 | 10 | 3.98 | 2.91 | 6.79 |
-| 3-1 | 20 | 15.8 | 8.49 | 46.06 |
-| 6-1 | 50 | 993 | 210 | 14,395 |
-| 11-1 | 100 | 985,322 | 44,230 | 207,221,519 |
+| Stage | idx | Offence | Defence |
+|---|---|---|---|
+| 1-1 | 0 | 13.03 | 28 |
+| 2-1 | 10 | 51.79 | 81.61 |
+| 3-1 | 20 | 206 | 238 |
+| 6-1 | 50 | 12,933 | 5,889 |
+| 11-1 | 100 | 12,837,340 | 1,238,429 |
 
 ## Caps
 
