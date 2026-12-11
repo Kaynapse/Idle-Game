@@ -28,7 +28,7 @@ let stripSeen='';
 function updateStrip(st,bs){const h=R.hero,key=stageIdx()+'/'+(R.fails||0);
  if(key!==stripSeen){if(stripSeen&&panelOpen){const c=$('cstrip');c.classList.remove('flash');void c.offsetWidth;c.classList.add('flash');}stripSeen=key;}
  if(!panelOpen)return;$('cstrip').classList.toggle('boss',bs);
- $('cst').textContent=`${S.chapter}-${S.stage}`;$('chpbar').style.width=R.hpShow*100+'%';$('chp').classList.toggle('low',h.hp/st.hp<0.3);
+ $('cst').textContent=stageLabel(stageIdx());$('chpbar').style.width=R.hpShow*100+'%';$('chp').classList.toggle('low',h.hp/st.hp<0.3);
  $('chptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)}`;$('cprog').hidden=bs;$('cboss').hidden=!bs;$('ctime').hidden=!bs;
  if(bs){$('cbossbar').style.width=$('bossbar').style.width;$('ctime').textContent=$('bosstime').textContent;$('ctime').classList.toggle('urgent',R.bossT<10);}
  else $('cprog').textContent=$('sttxt').textContent;}
@@ -192,7 +192,7 @@ function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textConten
 function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidden=!R.update||!!R.intro;if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar
- const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs||!!R.intro;$('stwrap').hidden=bs;
+ const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=chapterLong(S.chapter);$('stnum').textContent=`${bs?'Boss':'Stage'} ${S.stage}/${STAGES_PER_CHAPTER}`;$('bossui').hidden=!bs||!!R.intro;$('stwrap').hidden=bs;
  if(bs){const boss=R.enemies.find(e=>e.boss),hp=boss?Math.max(0,boss.hp):0,t=Math.ceil(R.bossT);
   $('sttxt').textContent=i>S.best?'First kill: full loot':`Full loot left: ${Math.max(0,BOSS_DAILY-bossUsed(i))}`;
   $('bossname').textContent=SPRITES.bosses[bossSlug(S.chapter)].name;

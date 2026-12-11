@@ -73,9 +73,9 @@ function draw(){const c=cx,h=R.hero,V=VIEW,now=performance.now(),ch=S.chapter;
  if(ny){const y=ay>0?0:bh-ny;c.drawImage(bg,0,y,bw,ny,0,y*s,bw*s,ny*s);}
  const dim=introDim();if(dim>0){c.fillStyle='#000';c.globalAlpha=dim;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;}
  worldView();
- // Warning markers for a ring/burst about to appear: red on the ground, under the enemies; on Mars with a thin white edge
+ // Warning markers for a ring/burst about to appear: red on the ground, under the enemies; with a thin white edge where the ground is red or sandy
  if(R.pending){const P=R.pending,sp=P.spots,k=1-P.t/SPAWN_PATTERNS[P.key].warn,mark=(x,y,r)=>{c.strokeStyle='#e0574c';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.stroke();
-   if(arenaKind(ch)==='mars'){c.strokeStyle='#fff';c.lineWidth=V.s/V.k;c.beginPath();c.arc(x,y,r+1+V.s/V.k/2,0,7);c.stroke();}};
+   if(ARENA_SCENES[worldOf(ch).scene].outline){c.strokeStyle='#fff';c.lineWidth=V.s/V.k;c.beginPath();c.arc(x,y,r+1+V.s/V.k/2,0,7);c.stroke();}};
   c.globalAlpha=0.25+0.35*k;c.fillStyle='#e0574c22';
   if(P.key==='burst')mark(sp.reduce((a,s)=>a+s.x,0)/sp.length,sp.reduce((a,s)=>a+s.y,0)/sp.length,38);
   else for(const s of sp)mark(s.x,s.y,ENEMY_ROLES[s.role].r+3);

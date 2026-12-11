@@ -159,7 +159,7 @@ async def boss_case(browser, best):
 async def test_boss_timer(browser):
     r, err = await boss_case(browser, 8)  # boss 1-10 never cleared
     ok = (r['at59']['stage'] == 10 and r['stage'] == '1-9' and r['push'] is False
-          and "Time's up! The chapter 1 boss survived." in r['toast'])
+          and "Time's up! The Earth 1 boss survived." in r['toast'])
     check('boss timer: never-cleared boss sends you back one stage in Farming', ok and not err, err or r)
     r, err = await boss_case(browser, 9)  # boss 1-10 already cleared
     ok = (r['at59']['stage'] == 10 and r['stage'] == '1-10' and r['push'] is True and r['t'] > 55
@@ -177,12 +177,12 @@ async def test_boss_banner(browser):
     vis = lambda s: page.is_visible(s)
     shown = await vis('#bossui') and not await vis('#stwrap')
     name, t, hp = [await page.inner_text(s) for s in ('#bossname', '#bosstime', '#bosshp')]
-    label, loot = await page.inner_text('#stagelbl'), await page.inner_text('#sttxt')
+    label, loot = await page.inner_text('#stagelbl') + ' ' + await page.inner_text('#stnum'), await page.inner_text('#sttxt')
     purple = await page.evaluate("getComputedStyle(document.getElementById('bossbar')).backgroundImage")
     urgent = await page.evaluate("R.bossT=8;updateHud();document.getElementById('bosstime').classList.contains('urgent')")
     B = (await tok(page, 'boss'))['boss']
-    ok = (shown and name == 'The Overseer' and re.fullmatch(r'\d:\d\d', t) and ' / ' in hp
-          and label == 'Stage 7-10 · Boss' and 'loot' in loot and B in purple and urgent)
+    ok = (shown and name == 'Olympus Wyrm' and re.fullmatch(r'\d:\d\d', t) and ' / ' in hp
+          and label == 'MARS 2 · VALLES MARINERIS Boss 10/10' and 'loot' in loot and B in purple and urgent)
     check('boss banner: name, purple HP bar and timer (red under 10s) on a boss stage; loot left, no stage bar',
           ok and not errors, errors or dict(shown=shown, name=name, t=t, hp=hp, label=label, loot=loot, purple=purple, urgent=urgent))
     await page.evaluate('setIdx(0)')
@@ -382,7 +382,7 @@ async def test_ground(browser):
     phone = await ctx.new_page()
     await phone.goto(GAME)
     await booted(phone)
-    heads = await phone.evaluate('''()=>{const V=VIEW,sky=ARENA.horizon*V.k+V.oy,out=[],look=(n,d,size,r)=>{const q=spriteRect(120,GROUND_TOP+r*2,size[0],size[1],d.anchor[0],d.anchor[1],false);if(q.y<sky-1)out.push([n,Math.round(sky-q.y)]);};
+    heads = await phone.evaluate('''()=>{const V=VIEW,sky=ARENA_GROUND.horizon*V.k+V.oy,out=[],look=(n,d,size,r)=>{const q=spriteRect(120,GROUND_TOP+r*2,size[0],size[1],d.anchor[0],d.anchor[1],false);if(q.y<sky-1)out.push([n,Math.round(sky-q.y)]);};
         for(const r in ENEMY_SPRITES)for(const s of ENEMY_SPRITES[r])look(s,SPRITES.enemies[s],SPRITES.enemies[s].size,ENEMY_ROLES[r].r);
         for(const s in SPRITES.hero)look(s,SPRITES.hero[s],SPRITES.hero[s].cell,HERO_R);return out;}''')
     check('arena: at the top edge of the ground, no enemy or hero sprite reaches into the skyline', not heads, heads)
@@ -1243,7 +1243,7 @@ async def test_save_code(browser):
     await page.click('[data-a=codeDo]')
     after = await page.evaluate(SNAP)
     check('save code: export then import gives back the same save, after a confirm that names what it replaces',
-          code.startswith('IR1:') and before == after and 'replaces your current progress' in confirm and 'Best stage 2-3' in confirm,
+          code.startswith('IR1:') and before == after and 'replaces your current progress' in confirm and 'Best stage Earth 2-3' in confirm,
           (code[:12], confirm[:120], before[:200], after[:200]))
 
     cancelled = await page.evaluate("(async()=>{const s=JSON.stringify(S);await new Promise(r=>setTimeout(r,0));return s})()")
@@ -1430,7 +1430,7 @@ async def test_offline_summary(browser):
     page, errors = await open_game(browser)
     r = await page.evaluate(OFFLINE_RUN, [2, False])
     e = r['exp']
-    ok = (r['head'] == '5h 0m' and r['line'] == 'Farming stage 2-5 at 65%' and e['n'] > 0
+    ok = (r['head'] == '5h 0m' and r['line'] == 'Farming Earth 2-5 at 65%' and e['n'] > 0
           and r['tiles'] == [[e['gold'], 'Gold'], [e['lv'], f"Levels (now {e['now']})"], [e['kills'], 'Enemies defeated'],
                              [e['m'], f"Greatsword mastery (now {e['ml']})"]]
           and r['items'] == f"Items found · {e['n']}" and r['chips'] == [f"{e['n']} Rare"])
@@ -1739,11 +1739,11 @@ async def test_sprite_choice(browser):
       .concat(BOSS_SPRITES.filter(s=>!SPRITES.bosses[s]))""")
     two = await page.evaluate("Object.values(ENEMY_SPRITES).concat([BOSS_SPRITES]).every(l=>l.length===2)")
     check('sprites: every enemy role and boss maps to sprites with all 3 palettes', not bad and two, bad)
-    r = await page.evaluate("""({pal:[1,4,5,7,8,20].map(paletteFor),boss:[1,2,3,10].map(bossSlug),grunt:[1,2,3].map(c=>enemySlug('grunt',c)),
+    r = await page.evaluate("""({pal:[1,10,11,25,26,40].map(paletteFor),boss:[1,5,6,10,11,12].map(bossSlug),grunt:[2,7,11,12].map(c=>enemySlug('grunt',c)),
       sheet:['greatsword','blunt'].map(heroSheet)})""")
-    check('sprites: palette by chapter (normal, glow from 5, void from 8), boss by odd/even chapter, sheet by weapon',
-          r == {'pal': ['normal', 'normal', 'glow', 'glow', 'void', 'void'], 'boss': ['overseer', 'olympus_wyrm', 'overseer', 'olympus_wyrm'],
-                'grunt': ['zapper', 'crag_crab', 'zapper'], 'sheet': ['leo_greatsword', 'leo_hammer']} and not errors, (r, errors))
+    check('sprites: palette by world (normal, glow from chapter 11, void from 26), Earth aliens on Earth and Mars aliens on Mars, then in turn; sheet by weapon',
+          r == {'pal': ['normal', 'normal', 'glow', 'glow', 'void', 'void'], 'boss': ['overseer', 'overseer', 'olympus_wyrm', 'olympus_wyrm', 'overseer', 'olympus_wyrm'],
+                'grunt': ['zapper', 'crag_crab', 'zapper', 'crag_crab'], 'sheet': ['leo_greatsword', 'leo_hammer']} and not errors, (r, errors))
     await page.context.close()
 
 
@@ -1850,7 +1850,7 @@ async def test_mars_contrast(browser):
     # Mars enemies must stand out: the ground is at least 15% darker than the two that are close to its colour
     root = Path(__file__).resolve().parent.parent
     page, errors = await open_game(browser)
-    ground = await page.evaluate("""(()=>{const k=document.createElement('canvas');k.width=372;k.height=600;const g=k.getContext('2d');paintArena(g,372,600,64,2);
+    ground = await page.evaluate("""(()=>{const k=document.createElement('canvas');k.width=372;k.height=600;const g=k.getContext('2d');paintArena(g,372,600,64,6);
       const d=g.getImageData(0,72,372,528).data;let s=0,n=0;for(let i=0;i<d.length;i+=4){n++;s+=(Math.max(d[i],d[i+1],d[i+2])+Math.min(d[i],d[i+1],d[i+2]))/510*100;}return s/n})()""")
     light = {n: png_lightness(root / f'assets/sprites/{n}.png') for n in ('dune_skitter_normal', 'crag_crab_normal')}
     check('arenas: the Mars ground is at least 15% darker than the Dune Skitter and the Crag Crab',
@@ -1863,9 +1863,9 @@ async def test_arenas(browser):
     r = await page.evaluate("""()=>{const ten=c=>{const f=arenaRng(c);return Array.from({length:10},f);},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
       const pic=c=>{const k=document.createElement('canvas');k.width=372;k.height=600;paintArena(k.getContext('2d'),372,600,64,c);return k.toDataURL();};
       const P=[1,2,3,4].map(pic);return {rng:same(ten(3),ten(3)),range:ten(3).every(v=>v>=0&&v<1),diff:!same(ten(3),ten(4)),pic:P[0]===pic(1)&&P[1]===pic(2),uniq:new Set(P).size,
-       kind:[1,2,3,8].map(arenaKind),night:[7,8].map(isNight)};}""")
-    check('arenas: the same chapter always gives the same picture; Earth on odd chapters, Mars on even, night from chapter 8',
-          r == {'rng': True, 'range': True, 'diff': True, 'pic': True, 'uniq': 4, 'kind': ['earth', 'mars', 'earth', 'mars'], 'night': [False, True]}, r)
+       kind:[1,6,11,12,26].map(c=>worldOf(c).scene),day:pic(11)!==pic(26)&&pic(11)!==pic(13)};}""")
+    check('arenas: the same chapter always gives the same picture; chapters without a scene use the Earth and Mars ones in turn, recoloured',
+          r == {'rng': True, 'range': True, 'diff': True, 'pic': True, 'uniq': 4, 'kind': ['earth_city', 'mars_dunes', 'earth_city', 'mars_dunes', 'mars_dunes'], 'day': True}, r)
     cover = {}
     for w, h in ((360, 640), (390, 844), (1280, 800)):
         await page.set_viewport_size({'width': w, 'height': h})
@@ -2013,7 +2013,7 @@ async def test_feel_boss_intro(browser):
     await page.evaluate(STEP_MS, 30)
     end = await page.evaluate("(()=>{draw();updateHud();return {..." + LOOK + ",hud:!document.getElementById('bossui').hidden}})()")
     check('boss entrance: 1.2 s with the fight and its timer paused; banner, dimming and drop; it lands with a thud, a shake and shards; then the fight starts',
-          start['on'] and start['banner'] and not start['calm'] and start['bossT'] == 60 and start['lift'] == 1 and hud == [True, 'Olympus Wyrm'] and mid['on'] and 0 < mid['lift'] < 1
+          start['on'] and start['banner'] and not start['calm'] and start['bossT'] == 60 and start['lift'] == 1 and hud == [True, 'The Overseer'] and mid['on'] and 0 < mid['lift'] < 1
           and abs(mid['dim'] - .3) < 1e-9 and land['lift'] == 0 and land['trauma'] > .35 and land['snd'] and land['shards'] == 16 and late['on'] and late['bossT'] == 60
           and not end['on'] and not end['banner'] and 59.9 < end['bossT'] <= 60 and end['dim'] == 0 and end['hud'] and not errors, (start, hud, mid, land, late, end, errors))
     await page.evaluate(ARRIVE)
@@ -2136,6 +2136,10 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class GameServer(http.server.ThreadingHTTPServer):
+    request_queue_size = 128  # the service worker asks for all files at once; with the default of 5 some can be refused
+
+
 async def served(browser, **kw):
     """The game's files served from http://127.0.0.1/spaceIDLE/, as on GitHub Pages. Returns page, context, folder, url, errors, bad, stop."""
     tmp = Path(tempfile.mkdtemp())
@@ -2143,7 +2147,7 @@ async def served(browser, **kw):
         src, dst = ROOT / f, tmp / 'spaceIDLE' / f
         dst.parent.mkdir(exist_ok=True)
         shutil.copytree(src, dst) if src.is_dir() else shutil.copy(src, dst)
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHandler, directory=str(tmp)))
+    server = GameServer(('127.0.0.1', 0), functools.partial(QuietHandler, directory=str(tmp)))
     server.handle_error = lambda *a: None  # a browser closing mid-download is fine
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{server.server_port}/'
@@ -2168,7 +2172,7 @@ async def served(browser, **kw):
     return page, ctx, tmp / 'spaceIDLE', base + 'spaceIDLE/', errors, bad, stop
 
 
-CONTROLLED = "navigator.serviceWorker.ready.then(()=>true)"
+CONTROLLED = "Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(new Error('the service worker did not install')),15000))]).then(()=>true)"
 
 
 async def test_web_app(browser):
@@ -2327,6 +2331,122 @@ async def test_safe_areas(browser):
     await ctx.close()
 
 
+async def test_worlds(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate("""()=>({n:WORLDS.length,places:WORLDS.map(w=>w.places.length),of:[1,5,6,11,40,45].map(chapterLabel),own:[10,11].map(c=>worldOf(c).own),
+      label:chapterLabel(3),long:chapterLong(7),stage:stageLabel(63),scenes:WORLDS.flatMap(w=>w.scenes||[]).every(s=>ARENA_SCENES[s])&&ARENA_FALLBACK.scenes.every(s=>ARENA_SCENES[s])})""")
+    check('worlds: 8 worlds of 5 places; chapters map to the right one and stay on Pluto 5 past 40; labels read "Earth 3", "Mars 2 · Valles Marineris", "Mars 2-4"',
+          r == {'n': 8, 'places': [5] * 8, 'of': ['Earth 1', 'Earth 5', 'Mars 1', 'Ceres 1', 'Pluto 5', 'Pluto 5'], 'own': [True, False], 'label': 'Earth 3',
+                'long': 'Mars 2 · Valles Marineris', 'stage': 'Mars 2-4', 'scenes': True} and not errors, (r, errors))
+    cut = {}
+    for w in (360, 390, 1280):
+        await page.set_viewport_size({'width': w, 'height': 800})
+        cut[w] = await page.evaluate("""()=>{const bad=[],h=document.getElementById('stagelbl'),old=S.chapter;for(let c=1;c<=40;c++)for(const s of [7,10]){S.chapter=c;S.stage=s;updateHud();
+          if(h.scrollWidth>h.clientWidth||document.getElementById('stnum').getBoundingClientRect().right>document.getElementById('stagerow').getBoundingClientRect().right)bad.push(c);}S.chapter=old;S.stage=1;return bad}""")
+    check('worlds: every place name fits the stage bar, also on a 360 px phone', not any(cut.values()) and not errors, (cut, errors))
+    await page.context.close()
+
+
+PIXELS = """(w,h,ch)=>{const k=document.createElement('canvas');k.width=w;k.height=h;const g=k.getContext('2d');paintArena(g,w,h,Math.round(h*.1),ch);return g.getImageData(0,0,w,h).data}"""
+
+
+async def test_scene_snapshots(browser):
+    # Hashes of the Earth and Mars pictures of v0.4.991, before they became scenes (their chapters 1 and 2)
+    page, errors = await open_game(browser)
+    r = await page.evaluate("()=>{const px=" + PIXELS + """,o=[];for(const [w,h] of [[240,380],[390,560]])for(const ch of [1,6]){let a=0x811c9dc5;for(const v of px(w,h,ch))a=Math.imul(a^v,0x01000193)>>>0;o.push(a.toString(16));}return o}""")
+    check('scenes: the City at dusk and the Red dunes are pixel for pixel the Earth and Mars of v0.4.991', r == ['3812a823', '93814740', '6b04876b', '810696a6'] and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_scenes(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate("()=>{const px=" + PIXELS + """,out={};for(let ch=1;ch<=10;ch++){const same=[[240,380],[390,560],[520,700]].every(([w,h])=>{const a=px(w,h,ch),b=px(w,h,ch);return a.every((v,i)=>v===b[i])});
+        const d=px(372,600,ch),from=60*372*4;let s=0,n=0,hole=0;for(let i=0;i<d.length;i+=4){if(d[i+3]<255)hole++;if(i>=from){n++;s+=(Math.max(d[i],d[i+1],d[i+2])+Math.min(d[i],d[i+1],d[i+2]))/5.1;}}
+        out[worldOf(ch).scene]={same,hole,light:s/n};}
+      return {out,kinds:Object.values(ARENA_SCENES).flatMap(s=>[...s.horizon.filter(h=>!HORIZON[h.type]),...s.features.filter(f=>!FEATURE[f.type])]).length}}""")
+    out = r['out']
+    check('scenes: all ten draw without errors, leave no holes, and give the same picture every time at 3 sizes',
+          len(out) == 10 and r['kinds'] == 0 and all(x['same'] and not x['hole'] for x in out.values()) and not errors, (out, r['kinds'], errors))
+    sprites = await page.evaluate("Object.values(ENEMY_SPRITES)")
+    darkest = {w: min(png_lightness(ROOT / f'assets/sprites/{pair[k]}_normal.png') for pair in sprites) for k, w in enumerate(('earth', 'mars'))}
+    bad = {n: (round(x['light'], 1), round(darkest[n.split('_')[0]], 1)) for n, x in out.items()
+           if n not in ('earth_city', 'mars_dunes') and x['light'] > darkest[n.split('_')[0]] * .85}
+    check('scenes: every new ground is at least 15% darker than each enemy of its world', not bad, bad)
+    await page.evaluate("S.best=99;setIdx(24);R.pending={key:'ring',t:.3,spots:[{x:120,y:200,role:'grunt'}]};draw()")
+    look = await page.evaluate("[1,2,3,4,5,6,7,8,9,10,12].map(c=>!!ARENA_SCENES[worldOf(c).scene].outline)")
+    check('scenes: warning circles get their white edge in the Desert and on all of Mars', look == [False, False, True, False, False] + [True] * 6 and not errors, (look, errors))
+    await page.context.close()
+
+
+async def test_chapter_banner(browser):
+    page, errors = await open_game(browser, STILL)
+    LOOK = "({on:!document.getElementById('chin').hidden,world:!document.getElementById('chnew').hidden,text:document.getElementById('chname').textContent+'|'+document.getElementById('chplace').textContent})"
+    BEAT = "i=>{S.autoPush=true;S.best=i-1;setIdx(i);R.newCh=0;R.clear=true;endStage();advance(.01);}"  # beat stage i for the first time
+    await page.evaluate("()=>{for(let k=0;k<20;k++)advance(.05)}")
+    fresh = await page.evaluate(LOOK)
+    await page.evaluate(BEAT, 19)
+    first = await page.evaluate(LOOK)
+    t0 = await page.evaluate("()=>{const a=R.spawnT;advance(.3);return a-R.spawnT}")  # the fight goes on
+    await page.evaluate("()=>{R.hero.immune=99;advance(1.2)}")
+    still = await page.evaluate(LOOK)
+    await page.evaluate("()=>{advance(.15)}")
+    gone = await page.evaluate(LOOK)
+    await page.evaluate("()=>{R.death=true;endStage();advance(.01);S.autoPush=true;R.clear=true;endStage();advance(.01);}")  # fall back a stage, then return
+    back = await page.evaluate("({..." + LOOK + ",idx:stageIdx()})")
+    await page.evaluate("()=>{S.best=35;setIdx(20);advance(.01)}")
+    farm = await page.evaluate(LOOK)
+    await page.evaluate(BEAT, 18)
+    plain = await page.evaluate(LOOK)
+    check('chapter banner: shows once when a chapter is first reached, 1.6 s with the fight running; not for a new player, farming, or after falling back',
+          not fresh['on'] and first == {'on': True, 'world': False, 'text': 'Earth 3|Desert'} and t0 > .29 and still['on'] and not gone['on'] and not back['on'] and back['idx'] == 20
+          and not farm['on'] and not plain['on'] and not errors, (fresh, first, t0, still, gone, back, farm, plain, errors))
+    worlds = {}
+    for ch in (2, 5, 6, 7, 11, 16, 36, 41):
+        await page.evaluate(BEAT, (ch - 1) * 10 - 1)
+        worlds[ch] = (await page.evaluate(LOOK))['world']
+        await page.evaluate("endBanner()")
+    await page.evaluate(BEAT, 49)
+    await page.evaluate("()=>{R.hero.immune=99;advance(2.1)}")
+    long = await page.evaluate(LOOK)
+    await page.mouse.click(200, 400)
+    tapped = await page.evaluate(LOOK)
+    check('chapter banner: NEW WORLD on chapters 6, 11, 16 ... for 2.2 s; a tap hides it',
+          worlds == {2: False, 5: False, 6: True, 7: False, 11: True, 16: True, 36: True, 41: False} and long['on'] and not tapped['on'] and not errors, (worlds, long, tapped, errors))
+    await page.evaluate("()=>{panelOpen=true;(" + BEAT + ")(29)}")
+    menu = await page.evaluate(LOOK)
+    await page.evaluate("()=>{panelOpen=false;advance(.01)}")
+    after = await page.evaluate(LOOK)
+    await page.evaluate("()=>{endBanner();S.fx=false;(" + BEAT + ")(39)}")
+    calm = await page.evaluate("(()=>{const b=document.getElementById('chin');return [b.classList.contains('calm'),getComputedStyle(b).animationName,getComputedStyle(b,'::after').animationName]})()")
+    await page.evaluate("()=>{endBanner();S.fx=true;S.best=58;setIdx(59);advance(.01);R.intro=null;for(const e of R.enemies)if(e.boss){e.hp=1;e.x=R.hero.x;e.y=R.hero.y+20;}for(let k=0;k<200&&!R.hold;k++)advance(.01);}")
+    held = await page.evaluate("({..." + LOOK + ",hold:R.hold})")
+    await page.evaluate("()=>{advance(.7)}")
+    won = await page.evaluate(LOOK)
+    check('chapter banner: waits while a menu is open and until a boss kill has been seen; with effects off it only fades',
+          not menu['on'] and after['on'] and after['text'] == 'Earth 4|Frozen tundra' and calm == [True, 'chfade', 'none'] and held['hold'] and not held['on'] and won['on'] and won['text'].startswith('Mars 2')
+          and not errors, (menu, after, calm, held, won, errors))
+    await page.context.close()
+    ctx = await browser.new_context(viewport={'width': 400, 'height': 900}, reduced_motion='reduce')
+    page = await ctx.new_page()
+    await page.add_init_script(STILL)
+    await page.goto(GAME)
+    await booted(page)
+    await page.evaluate(BEAT, 49)
+    r = await page.evaluate("(()=>{const b=document.getElementById('chin');return [b.hidden,getComputedStyle(b).animationName,getComputedStyle(b,'::after').animationName]})()")
+    check('chapter banner: with reduced motion it only fades', r == [False, 'chfade', 'none'], r)
+    await ctx.close()
+
+
+async def test_world_boss(browser):
+    page, errors = await open_game(browser, STILL)
+    r = {}
+    for ch in (4, 5, 6, 10):
+        r[ch] = await page.evaluate("i=>{S.best=i-1;setIdx(i);R.enemies=[];advance(.01);const t=[!document.getElementById('bossin').hidden,document.getElementById('bossinkind').textContent];endIntro();return t}", ch * 10 - 1)
+    check('world boss: the boss of every fifth chapter is announced as a World boss',
+          r == {4: [True, 'Boss'], 5: [True, 'World boss'], 6: [True, 'Boss'], 10: [True, 'World boss']} and not errors, (r, errors))
+    await page.context.close()
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
@@ -2335,7 +2455,8 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts,
          test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas, test_mars_contrast, test_ground,
          test_feel_same_fight, test_feel_freeze, test_feel_shake, test_feel_particles, test_feel_numbers, test_feel_edges, test_feel_boss_intro, test_feel_setting, test_fonts,
-         test_name, test_hosting_files, test_relative_paths, test_precache_list, test_web_app, test_worker_update, test_no_worker_on_file, test_install, test_safe_areas)
+         test_name, test_hosting_files, test_relative_paths, test_precache_list, test_web_app, test_worker_update, test_no_worker_on_file, test_install, test_safe_areas,
+         test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 
@@ -2366,7 +2487,7 @@ async def main():
             _out.set(buf)  # each task has its own context, so its check() lines land in its own list
             async with gate:
                 try:
-                    await test(browser)
+                    await asyncio.wait_for(test(browser), 90)  # a page that never answers fails its test instead of hanging the run
                 except Exception as e:
                     check(test.__name__, False, repr(e))
             return buf

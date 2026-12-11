@@ -30,7 +30,7 @@ async function cloudCheck(){syncHold=true;
  syncHold=false;saveGame();cloudSave(true);}
 // Progress used to spot a conflict between this device and the cloud: best stage first, then player level.
 const progress=x=>((x.best??-1)+1)*1000+(x.level||1);
-function saveSummary(x,ts){const b=x.best??-1;return `${b<0?'No stage cleared':`Best stage ${Math.floor(b/10)+1}-${b%10+1}`} · Level ${x.level||1}<br><span class="small">Saved ${new Date(ts).toLocaleString()}</span>`;}
+function saveSummary(x,ts){const b=x.best??-1;return `${b<0?'No stage cleared':`Best stage ${stageLabel(b)}`} · Level ${x.level||1}<br><span class="small">Saved ${new Date(ts).toLocaleString()}</span>`;}
 function askSave(c,cts){return new Promise(res=>{R.pickRes=res;
  showModal(`<h2>Two different saves</h2><p class="small">This device and your cloud save don't match. Pick the one to keep; the other will be replaced.</p>
   <div class="row"><span><b>This device</b><br>${saveSummary(S,S.lastSave)}</span><button class="btn gold" data-a="pickSave" data-k="local">Keep</button></div>

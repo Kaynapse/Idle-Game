@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.991';
+const GAME_NAME='Space IDLE', VERSION='0.4.992';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -91,12 +91,12 @@ const SPAWN_PATTERNS={
  pincer:{w:20,from:4, wait:2},// two packs from opposite edges at once
  ring:  {w:12,from:10,wait:2.5,warn:0.6,count:[6,8],roles:['grunt','rusher'],radius:95},// evenly around the hero
  burst: {w:8, from:20,wait:2,  warn:0.6,count:[10,14],role:'swarmer',alt:{role:'rusher',count:[4,5]}}};// big swarm from a corner (alt until swarmers unlock)
-// Sprites (files and animation data in js/sprites.js). Each role and the boss: [odd-chapter sprite, even-chapter sprite].
+// Sprites (files and animation data in js/sprites.js). Each role and the boss: [Earth sprite, Mars sprite] (later worlds: odd, even chapters).
 // A new role must map to an existing sprite here until it has its own art.
 const ENEMY_SPRITES={grunt:['zapper','crag_crab'],rusher:['saucerling','dune_skitter'],brute:['bruiser','basalt_titan'],swarmer:['goo_pup','spore_puff']};
 const BOSS_SPRITES=['overseer','olympus_wyrm'];
 // Alien colours by act: [from this chapter, palette]
-const ENEMY_PALETTE_ACTS=[[1,'normal'],[5,'glow'],[8,'void']];
+const ENEMY_PALETTE_ACTS=[[1,'normal'],[11,'glow'],[26,'void']];
 // Hero swing length (s); the attack animation fits inside it
 const SWING_S=0.18;
 // Sprite movement (visual only): bob = [min,max] ms per cycle, fade = death fade (s), hitGap = least time between two flinches (s),
@@ -122,14 +122,78 @@ const GAME_FEEL={
  // Red edges: a heavy hit flashes them; below on (part of max HP) they pulse between low[0] and low[1] every lowS until above off; still = no motion
  edge:{flash:0.1,flashA:0.35,on:0.3,off:0.35,low:[0.25,0.45],lowS:0.9,still:0.3},
  // Boss entrance: its length (calm = with effects off), when the drop starts and lands, how much the arena dims, shards on landing
- intro:{len:1.2,calm:0.8,drop:[0.3,0.8],dim:0.3,shards:16}};
-// Arenas: odd chapters Earth, even chapters Mars; from chapter 3 each has a small colour shift (hue, degrees, in a repeating cycle).
-// Chapters in the void act are night (night = saturation and lightness multipliers). horizon = where the sky ends, in arena units;
-// gap = ground kept free below it, so that sprites don't stick up into the sky.
-const ARENA={horizon:38,gap:20,hue:[8,-8,-14,5],night:[0.75,0.5],
- earth:{sky:['#2a2546','#5b4a6e','#a3656b','#d89a6e'],city:'#1f1b33',light:'#e8c170',moon:['#d9d4c7','#b5afa0'],
-  ground:['#2f4a35','#3e6143','#557d4f','#7aa05e'],path:['#6b5038','#85664a','#a3825e'],pod:['#3a3f4f','#5a6275','#8a93a6'],glow:'#5fd3c9'},
- mars:{sky:['#3b2433','#6b3a35','#9a5a3e'],moon:'#8a7a6e',ground:['#3e2c27','#52382d','#664534','#7d5740'],rock:['#29262e','#433c48','#5f5665']}};
+ intro:{len:1.2,calm:0.8,drop:[0.3,0.8],dim:0.3,shards:16},
+ // Chapter banner: seconds on screen when a new chapter is reached, and for the first chapter of a new world
+ chapter:{len:1.6,world:2.2}};
+// Where the fight happens, in arena units: horizon = where the sky ends; gap = ground kept free below it, so sprites don't stick up into the sky.
+const ARENA_GROUND={horizon:38,gap:20};
+// Chapters whose place has no scene yet use these two in turn (odd, even chapters), each with a small colour shift (hue, degrees, in a
+// repeating cycle); in the void act it is night (saturation and lightness multipliers).
+const ARENA_FALLBACK={scenes:['earth_city','mars_dunes'],hue:[8,-8,-14,5],night:[0.75,0.5]};
+// Arena scenes: one entry per place, built from the layers in js/arena.js (what each field means is explained there).
+// ground = 4 tones, dark to light: at least 15% darker than every enemy of that world, or the enemies get lost (a test checks).
+// n = how many of a thing, per = one per so many pixels of ground. outline = white edge on warning circles (they are hard to see on red or sandy ground).
+// seed = fixed random numbers (else the chapter's own).
+const SOFT=[{per:1500,rx:[9,26],ry:[2,6],tone:0,rough:3},{per:5200,rx:[5,12],ry:[1,2],tone:2,rough:3}], SPECKS={per:260,w:[1,2]};
+const MARS_PATCHES=[{per:2600,rx:[10,30],ry:[1,4],tone:[0,2,0.65],rough:4}], MARS_RIPPLES={per:300,w:[2,6]};
+const MARS_GROUND=['#3e2c27','#52382d','#664534','#7d5740'], BASALT=['#29262e','#433c48','#5f5665'];
+const ARENA_SCENES={
+ earth_city:{sky:{c:['#2a2546','#5b4a6e','#a3656b','#d89a6e'],stars:{per:16,h:0.35,c:'#b5afa0'}},
+  disc:[{x:-30,y:0.3,min:9,r:7,c:'#d9d4c7',c2:'#b5afa0',craters:[[-2,-2,2,1],[3,3,1,1]]}],
+  horizon:[{type:'city',c:'#1f1b33',light:'#e8c170'}],hedge:true,ground:['#2f4a35','#3e6143','#557d4f','#7aa05e'],patches:SOFT,noise:SPECKS,
+  path:{c:['#6b5038','#85664a','#a3825e'],w:[6,20]},
+  features:[{type:'tufts',per:900},{type:'pod',c:['#3a3f4f','#5a6275','#8a93a6'],dark:'#1f1b33',glow:'#5fd3c9'}]},
+ earth_forest:{sky:{c:['#0d1326','#141c34','#1b2540','#25304f'],stars:{per:5,h:0.75,c:'#8f9ab5'}},
+  disc:[{x:0.2,y:0.3,min:8,r:5,c:'#d9d4c7',c2:'#b5afa0',craters:[[-1,-1,1,1],[2,2,1,0]]}],
+  horizon:[{type:'treeline',c:['#101d1c','#0a1414'],h:[[0.3,0.45],[0.2,0.32]]}],hedge:true,ground:['#1c2e22','#243a2b','#2f4a35','#3e6143'],patches:SOFT,noise:SPECKS,
+  path:{c:['#3d3024','#4e3d2d','#614c38'],w:[5,16],bend:2.2},
+  features:[{type:'tufts',per:700},{type:'logs',n:4,c:['#3a2a1e','#4e3a2a']},{type:'mushrooms',n:6,c:['#a3656b','#d9d4c7']},{type:'fireflies',n:14,c:['#d8f07a','#6f7f3a']}]},
+ earth_desert:{outline:true,sky:{c:['#3b5b86','#5677a0','#8aa3bd','#d9b98a']},disc:[{x:0.2,y:0.62,r:9,c:'#f2d79a'}],
+  horizon:[{type:'buttes',n:4,c:'#7a4e33',h:[0.28,0.5]},{type:'ridge',c:['#a8724a','#b8825a'],h:[0.06,0.22]}],ground:['#4d3923','#5a432a','#6b5135','#7c623f'],
+  patches:[{per:2400,rx:[14,34],ry:[2,5],tone:[0,2,0.5],rough:4}],noise:{per:120,w:[3,8]},
+  features:[{type:'rocks',n:6,c:['#4a3c30','#6e5a48','#8a745e']},{type:'cacti',n:4,c:['#3f5a3a','#55784c']}]},
+ earth_tundra:{sky:{c:['#1c2b44','#2c3f5e','#4a6488','#8fb0cf']},horizon:[{type:'ridge',c:['#6f86a3','#9fb6cc'],h:[0.12,0.42],jag:4}],
+  ground:['#2d3744','#364251','#445161','#546272'],patches:[{per:2000,rx:[12,30],ry:[2,5],tone:[0,2,0.5],rough:4}],noise:{per:330,w:[1,4]},
+  features:[{type:'drifts',n:9,c:['#4d5b6b','#8a9db2']},{type:'pond',n:1,c:['#41607d','#7fa0c0']},{type:'cracks',n:8,c:['#1f2936']},{type:'stumps',n:4,c:['#1d2530']}]},
+ earth_launch:{sky:{c:['#0b1020','#121a30','#1a2236','#262f47'],stars:{per:9,h:0.7,c:'#8f9ab5'}},
+  horizon:[{type:'tower',c:'#141a26',light:'#e8c170',rocket:['#c8ccd4','#8a93a6'],beam:'#1e2840'}],ground:['#2f323a','#3a3d45','#4a4e58','#5c616c'],
+  patches:[{per:3600,rx:[12,30],ry:[2,6],tone:0,rough:4}],noise:SPECKS,
+  features:[{type:'seams',every:24,c:['#2a2c33']},{type:'scorch',n:3,c:['#25262b']},{type:'stripes',c:['#c8a24a','#25262b']}]},
+ mars_dunes:{seed:2,outline:true,sky:{c:['#3b2433','#6b3a35','#9a5a3e']},
+  disc:[{x:0.74,y:0.28,min:7,r:4,c:'#8a7a6e',bits:[[3,-3,2,2,'#3b2433'],[-2,0,2,1,'#5f5665']]},{x:0.2,y:0.28,min:7,dy:6,r:2,c:'#8a7a6e'}],
+  horizon:[{type:'mesas',c:'#3e2c27'}],ground:MARS_GROUND,patches:MARS_PATCHES,noise:MARS_RIPPLES,
+  features:[{type:'ridges',at:[0.16,0.44,0.74]},{type:'craters',n:5,c:['#29262e']},{type:'rocks',n:9,c:BASALT}]},
+ mars_canyon:{outline:true,sky:{c:['#2a1a22','#3a2228','#4a2a2e','#6b3a35']},horizon:[{type:'cliffs',c:'#4d2f27',line:'#3f2721'}],
+  ground:MARS_GROUND,patches:MARS_PATCHES,noise:MARS_RIPPLES,path:{c:['#33241f','#44302a','#57402f'],w:[9,30],bend:2.6},
+  features:[{type:'walls',c:['#3a2420','#4d2f27','#633b2f'],line:'#2e1c19'},{type:'rocks',n:8,size:[6,12],c:BASALT}]},
+ mars_polar:{outline:true,sky:{c:['#2b2433','#3d3040','#5a4a58','#7a6a72']},horizon:[{type:'ridge',c:['#5c6273','#787f92'],h:[0.12,0.4],stripes:true}],
+  ground:['#2e303c','#373a46','#454957','#555a6a'],patches:[{per:2200,rx:[12,32],ry:[1,4],tone:[0,2,0.5],rough:4}],noise:{per:320,w:[1,4]},
+  features:[{type:'troughs',n:3,c:['#262833']},{type:'streaks',n:10,c:['#523729','#634633']},{type:'spots',n:26,c:['#878ea2']}]},
+ mars_olympus:{outline:true,sky:{c:['#120e1c','#1d1628','#2e2033','#46303a'],stars:{per:10,h:0.6,c:'#8f86a0'}},horizon:[{type:'volcano',c:['#4a2c26','#5e382f']}],
+  ground:['#26232b','#2e2a33','#3d3742','#4a4350'],patches:[{per:2000,rx:[10,28],ry:[2,5],tone:[0,2,0.6],rough:4}],noise:{per:300,w:[1,3]},
+  features:[{type:'flows',n:4,c:['#1f1c24']},{type:'cracks',n:7,c:['#1a171f','#6b3a2a']},{type:'rocks',n:9,c:BASALT}]},
+ mars_phobos:{outline:true,sky:{c:['#05070d'],stars:{per:3,h:0.95,c:'#a9aebb'}},
+  disc:[{planet:true,x:0.88,y:0.82,r:0.45,c:['#6b3a35','#8c5535','#a86d44'],band:'#52382d',dark:'#2b1917'}],horizon:[],ground:['#2f2d2d','#3a3838','#4a4746','#5b5755'],
+  patches:[{per:2200,rx:[8,24],ry:[2,5],tone:[0,2,0.6],rough:4}],noise:SPECKS,
+  features:[{type:'grooves',n:6,c:['#2a2828']},{type:'craters',n:8,c:['#252323']},{type:'motes',n:24,c:['#6d6966']}]}};
+// Worlds: five chapters each, every one a place. The single list of world and place names. name = what players see in labels; long = the full name;
+// scenes = the place's entry in ARENA_SCENES (worlds without them use ARENA_FALLBACK until their art is drawn).
+const CHAPTERS_PER_WORLD=5;
+const WORLDS=[
+ {key:'earth',name:'Earth',places:['City at dusk','Night forest','Desert','Frozen tundra','Launch site'],scenes:['earth_city','earth_forest','earth_desert','earth_tundra','earth_launch']},
+ {key:'mars',name:'Mars',places:['Red dunes','Valles Marineris','Polar ice cap','Olympus Mons','Phobos'],scenes:['mars_dunes','mars_canyon','mars_polar','mars_olympus','mars_phobos']},
+ {key:'belt',name:'Ceres',long:'Ceres and the Belt',places:['Crater plains',"Occator's bright salt",'Drifting asteroids','Mining station','Vesta']},
+ {key:'jupiter',name:'Jupiter',places:["Io's volcanoes","Europa's ice",'Ganymede','Cloud station','The Great Red Spot']},
+ {key:'saturn',name:'Saturn',places:['The rings','Enceladus geysers',"Titan's methane lakes",'Mimas','The polar hexagon']},
+ {key:'uranus',name:'Uranus',places:['Aurora skies',"Miranda's cliffs","Ariel's canyons",'Diamond-rain station','Titania']},
+ {key:'neptune',name:'Neptune',places:["Triton's geysers",'Wind station','The Great Dark Spot','The deep','Nereid']},
+ {key:'pluto',name:'Pluto',long:'Pluto and the Kuiper Belt',places:['The heart plain','Charon','Ice mountains','Kuiper drift','The edge of sunlight']}];
+// Chapter 1 = Earth 1, 6 = Mars 1, 40 = Pluto 5; later chapters stay on Pluto 5 for now. own = the place has its own scene.
+function worldOf(ch){const i=Math.min(ch,WORLDS.length*CHAPTERS_PER_WORLD)-1,world=WORLDS[Math.floor(i/CHAPTERS_PER_WORLD)],n=i%CHAPTERS_PER_WORLD+1,scene=world.scenes?.[n-1];
+ return{world,n,place:world.places[n-1],own:!!scene,scene:scene||ARENA_FALLBACK.scenes[(ch+1)%2]};}
+const chapterLabel=ch=>{const w=worldOf(ch);return w.world.name+' '+w.n;}, chapterLong=ch=>chapterLabel(ch)+' · '+worldOf(ch).place;// "Earth 3", "Earth 3 · Desert"
+const stageLabel=i=>chapterLabel(chap(i)+1)+'-'+(i%STAGES_PER_CHAPTER+1);// stage index → "Earth 3-7"
+const newWorldAt=ch=>ch>1&&ch<=WORLDS.length*CHAPTERS_PER_WORLD&&ch%CHAPTERS_PER_WORLD===1, worldBossAt=ch=>ch%CHAPTERS_PER_WORLD===0;
 const EMPTY_WAVE_S=0.8, WAVE_LOW_N=2;// with WAVE_LOW_N or fewer enemies left, the next wave comes after EMPTY_WAVE_S × the last pattern's wait
 // Chapter boss, relative to a normal enemy of the stage. atk = seconds between hits, spd px/s, r size, gold/xp loot multipliers,
 // adds = most other enemies on screen during a boss fight.
@@ -177,7 +241,8 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
- ['0.4.991',["New name: Space IDLE!","Install it: add the game to your home screen and play offline","New home: kaynapse.github.io/spaceIDLE","Moving to the new address? Bring your progress with ⚙ Settings › Copy code","Leo holds his greatsword in both hands"]],
+ ['0.4.992',["Each world now spans 5 chapters, every one a new place","Earth goes from the city to a night forest, desert, frozen tundra and a launch site","Mars goes from red dunes to Valles Marineris, the polar cap, Olympus Mons and Phobos","Stages have new names: chapter 7 is now Mars 2","A banner greets you in each new chapter, and every fifth boss is a World Boss"]],
+ ['0.4.991',["New name: Space IDLE!","Install it: add the game to your home screen and play offline","New home: kaynapse.github.io/SpaceIDLE","Moving to the new address? Bring your progress with ⚙ Settings › Copy code","Leo holds his greatsword in both hands"]],
  ['0.4.99',["Hits feel heavier: impact sparks, screen shake and freeze frames on big hits","Bosses you haven't beaten get an entrance (tap to skip)","Enemies burst into pixels; the arena's edges glow red when Leo is low on HP","New Screen effects switch in ⚙ Settings"]],
  ['0.4.98',["Enemies appear and walk on the ground, not on the skyline"]],
  ['0.4.97',["New holo look: sci-fi panels, condensed fonts, cleaner icons","Mars ground is darker, so its enemies stand out","Gameplay is unchanged"]],

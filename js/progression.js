@@ -28,7 +28,7 @@ function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
  const chips=kept.map((c,r)=>c?`<span class="rchip" style="--rc:${RAR[r].c};color:${RAR[r].t}">${c} ${RAR[r].n}</span>`:'').reverse().join('')
   +(salv?`<span class="rchip">${salv} salvaged · +${fmt(salvG)} g</span>`:'');
  showModal(`<div class="offh"><p class="sgrp">While you were away</p><h2 class="offt">${h}h ${mn}m</h2>
-   <p class="small">Farming stage ${Math.floor(i/10)+1}-${i%10+1} at ${OFFLINE_EFF*100}%${sec>=OFFLINE_CAP_S?` · ${OFFLINE_CAP_S/3600}h cap reached`:''}</p></div>
+   <p class="small">Farming ${stageLabel(i)} at ${OFFLINE_EFF*100}%${sec>=OFFLINE_CAP_S?` · ${OFFLINE_CAP_S/3600}h cap reached`:''}</p></div>
   <div class="sgrid">${tile('+'+fmt(g),'Gold',' gold')}${tile('+'+(S.level-lv0),`Levels (now ${S.level})`)}${tile(fmt(kills),'Enemies defeated')}
    ${tile('+'+mg(wk),`${PATHS[wk].n} mastery (now ${S.mastery[wk].lvl})${wk!=='shield'&&mg('shield')?` · Shield +${mg('shield')}`:''}`)}</div>
   <div class="offitems"><p class="sgrp">Items found · ${n}</p>${n?`<div class="rchips">${chips}</div>`:''}</div>

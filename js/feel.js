@@ -1,4 +1,4 @@
-// Game feel: freeze frames, screen shake, particles, red arena edges and the boss's entrance. Looks and timing only.
+// Game feel: freeze frames, screen shake, particles, red arena edges, the boss's entrance and the chapter banner. Looks and timing only.
 'use strict';
 
 // ================= GAME FEEL (numbers in GAME_FEEL, config.js) =================
@@ -16,7 +16,7 @@ function advance(dt){R.live=true;
   if(R.intro)stepIntro(s);
   else if(R.stopT>0){s=Math.min(s,R.stopT);R.stopT=R.stopT-s<1e-9?0:R.stopT-s;R.debt+=s;stepFx(s*R.stopSpd);}
   else{const more=Math.min(R.debt,s*GF.stop.catchUp);R.debt-=more;update(s+more);}
-  dt-=s;R.realT+=s;}
+  dt-=s;R.realT+=s;stepBanner(s);}
  R.live=false;}
 
 // ---- freeze frames ----
@@ -92,12 +92,21 @@ function drawEdges(){const P=GF.edge;if(R.hpShow<P.on)R.lowHp=true;else if(R.hpS
 // Only for a boss not beaten yet, so farming one stays fast. A tap anywhere skips it.
 function bossArrives(e){if(!R.live||stageIdx()<=S.best||!arenaSeen())return;const calm=calmFx(),len=calm?GF.intro.calm:GF.intro.len,b=$('bossin');
  R.intro={e,t:0,calm,len,landed:false};
- $('bossinname').textContent=SPRITES.bosses[bossSlug(S.chapter)].name;b.style.animationDuration=len+'s';b.classList.toggle('calm',calm);b.hidden=false;}
+ $('bossinkind').textContent=worldBossAt(S.chapter)?'World boss':'Boss';$('bossinname').textContent=SPRITES.bosses[bossSlug(S.chapter)].name;b.style.animationDuration=len+'s';b.classList.toggle('calm',calm);b.hidden=false;}
 function stepIntro(dt){const I=R.intro;I.t+=dt;stepFx(dt);
  if(!I.landed&&(I.calm||I.t>=GF.intro.drop[1])){I.landed=true;play('bossLand');if(!I.calm){shake('land');shards(I.e,GF.intro.shards);}}
  if(I.t>=I.len)endIntro();}
 function endIntro(){R.intro=null;$('bossin').hidden=true;}
-addEventListener('pointerdown',()=>{if(R.intro)endIntro();},true);
+addEventListener('pointerdown',()=>{if(R.intro)endIntro();endBanner();},true);
+
+// ---- the chapter banner: names a chapter the first time it is reached (R.newCh, set in combat.js). The fight goes on; a tap hides it. ----
+let banner=null;
+function stepBanner(dt){
+ if(R.newCh&&S.chapter===R.newCh&&!isBoss()&&arenaSeen()){const world=newWorldAt(S.chapter),calm=calmFx(),len=world?GF.chapter.world:GF.chapter.len,b=$('chin');
+  banner={ch:S.chapter,t:len};R.newCh=0;$('chnew').hidden=!world;$('chname').textContent=chapterLabel(S.chapter);$('chplace').textContent=worldOf(S.chapter).place;
+  b.style.animationDuration=len+'s';b.classList.toggle('calm',calm);b.hidden=false;}
+ else if(banner&&((banner.t-=dt)<=0||S.chapter!==banner.ch))endBanner();}
+function endBanner(){if(!banner)return;banner=null;$('chin').hidden=true;}
 // How far the boss still is above its spot (0 = landed, 1 = above the arena), and how much of its aura and of the dimming shows
 const introLift=e=>{const I=R.intro,[a,b]=GF.intro.drop;return!I||I.calm||I.e!==e?0:1-Math.max(0,Math.min(1,(I.t-a)/(b-a)))**2;};
 const introAura=()=>{const I=R.intro;return!I||I.calm?1:Math.max(0,Math.min(1,(I.t-GF.intro.drop[1])/(I.len-GF.intro.drop[1])));};

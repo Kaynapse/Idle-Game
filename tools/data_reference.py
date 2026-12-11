@@ -23,6 +23,7 @@ READ = r"""(()=>{
   consts:{STAGES_PER_CHAPTER,KILLS_PER_STAGE,BOSS_TIME_S,DROP_CHANCE,PACK_EVERY,CLEAVE_R,BOSS_DAILY,EMPTY_WAVE_S,WAVE_LOW_N,
    OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_KPS,TWO_HAND_HP,HERO_HP_PER_LVL},
   stages:[...Array(10)].map((_,c)=>[c*10,c*10+9].map(i=>({i,hp:enemyHp(i),dmg:enemyDmg(i),gold:goldFor(i),xp:xpFor(i)}))),
+  worlds:WORLDS.map((w,i)=>({n:w.long||w.name,label:w.name,from:i*CHAPTERS_PER_WORLD+1,places:w.places,scenes:!!w.scenes})),acts:ENEMY_PALETTE_ACTS,
   roles:ENEMY_ROLES,patterns:SPAWN_PATTERNS,boss:BOSS,rar:RAR,aff:AFF,pool:AFF_POOL,wep:WEP,bag:BAG,milestones:MILESTONES,
   items:[0,10,20,30,40,50,60,70,80,90].map(il=>({il,growth:itemGrowth(il),wep:item('greatsword',il,0).val,twoHp:item('greatsword',il,0).hp,
    shield:item('shield',il,0).val,salv:salvageVal({ilvl:il,rar:0})})),
@@ -88,6 +89,13 @@ def render(d):
         for s in (a, b):
             rows.append([stage_name(s['i'], per), s['i'], num(s['hp']), num(s['dmg']), num(s['gold']), num(s['xp'])])
     add(table(['Stage', 'idx', 'HP', 'Hit', 'Gold', 'XP'], rows))
+
+    add('\n## Worlds and places\n')
+    add('Five chapters per world. Players see world names ("Mars 2-4" = chapter 7, stage 4); the numbers here and in saves are the plain chapter numbers. '
+        'Chapters past 40 stay on the last place. Own art = the places have their own scenes; the rest borrow the Earth and Mars ones in turn.\n')
+    add(table(['Chapters', 'World', 'Label', 'Places', 'Own art'],
+              [[f'{w["from"]}–{w["from"] + len(w["places"]) - 1}', w['n'], w['label'], ', '.join(w['places']), 'yes' if w['scenes'] else '–'] for w in d['worlds']]))
+    add('\nEnemy colours: ' + ', '.join(f'{n} from chapter {c}' for c, n in d['acts']) + '. The boss of every fifth chapter is the World boss (a name only, no extra strength).')
 
     add('\n## Enemy roles\n')
     add('hp, dmg, loot (gold and XP) and drop are multipliers on the base enemy. Speed in units/s, attack = seconds between hits, '

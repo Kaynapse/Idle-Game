@@ -14,9 +14,10 @@ function loadSprite(file){const o=SPR[file]={img:new Image(),white:null,bad:fals
 SPRITE_FILES.forEach(loadSprite);
 
 // ---- which sprite ----
-const oddEven=(pair,ch)=>pair[(ch+1)%2];// [odd chapters, even chapters]
+// [Earth sprite, Mars sprite]: each in its own world; from world 3 on they take turns (odd, even chapters) until those worlds have their own
+const bySet=(pair,ch)=>pair[ch<=2*CHAPTERS_PER_WORLD?+(ch>CHAPTERS_PER_WORLD):(ch+1)%2];
 const paletteFor=ch=>ENEMY_PALETTE_ACTS.reduce((p,[from,n])=>ch>=from?n:p,ENEMY_PALETTE_ACTS[0][1]);
-const enemySlug=(role,ch)=>oddEven(ENEMY_SPRITES[role]||ENEMY_SPRITES.grunt,ch),bossSlug=ch=>oddEven(BOSS_SPRITES,ch);
+const enemySlug=(role,ch)=>bySet(ENEMY_SPRITES[role]||ENEMY_SPRITES.grunt,ch),bossSlug=ch=>bySet(BOSS_SPRITES,ch);
 const enemyArt=(e,ch)=>e.boss?SPRITES.bosses[bossSlug(ch)]:SPRITES.enemies[enemySlug(e.role,ch)];
 const heroSheet=kind=>WEP[kind].twoHand?'leo_greatsword':'leo_hammer';
 const ICON_SPRITE={greatsword:'greatsword',blunt:'hammer',shield:'shield'};// item kind → SPRITES.icons name

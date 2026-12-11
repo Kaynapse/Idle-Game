@@ -4,6 +4,17 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.992 (2026-12-11)
+
+- **Build:** Eight worlds of five chapters, every chapter a place (`WORLDS`). Earth and Mars have all ten scenes; chapters 11-40 show their real names over recoloured Earth and Mars until their art is drawn.
+- **Build:** Arenas are built from reusable layers (js/arena.js) and one `ARENA_SCENES` entry per place. City at dusk and Red dunes are pixel for pixel as before.
+- **Build:** A banner names each chapter when it is first reached, with NEW WORLD on the first of a world. The boss of every fifth chapter is announced as World boss (no stat change).
+- **Design:** Players see "Mars 2-4" instead of "7-4". The stage bar is two lines: place and stage number, then the kill bar.
+- **Design:** Earth's aliens and boss stay on Earth (chapters 1-5), Mars's on Mars (6-10). Glow colours start at chapter 11, void colours and night at 26.
+- **Fix:** The game's address in the README and What's new has the right capitals.
+- **Code:** A test that gets no answer now fails after 90 s instead of hanging the run.
+- **Code:** Enemy stats, rewards and saves still use the plain chapter number: at the same seeds, the bot and offline progress match v0.4.991 exactly.
+
 ## v0.4.991 (2026-12-11)
 
 - **Build:** The game is now called Space IDLE. The save key and save codes keep their old prefixes, so no progress is lost.

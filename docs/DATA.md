@@ -39,6 +39,23 @@ Base enemy (grunt) at the first stage of each chapter and at its boss stage (bef
 | 10-1 | 90 | 2,974,416 | 24,281 | 5,313 | 5,313 |
 | 10-10 | 99 | 7,608,665 | 48,537 | 12,528 | 12,528 |
 
+## Worlds and places
+
+Five chapters per world. Players see world names ("Mars 2-4" = chapter 7, stage 4); the numbers here and in saves are the plain chapter numbers. Chapters past 40 stay on the last place. Own art = the places have their own scenes; the rest borrow the Earth and Mars ones in turn.
+
+| Chapters | World | Label | Places | Own art |
+|---|---|---|---|---|
+| 1–5 | Earth | Earth | City at dusk, Night forest, Desert, Frozen tundra, Launch site | yes |
+| 6–10 | Mars | Mars | Red dunes, Valles Marineris, Polar ice cap, Olympus Mons, Phobos | yes |
+| 11–15 | Ceres and the Belt | Ceres | Crater plains, Occator's bright salt, Drifting asteroids, Mining station, Vesta | – |
+| 16–20 | Jupiter | Jupiter | Io's volcanoes, Europa's ice, Ganymede, Cloud station, The Great Red Spot | – |
+| 21–25 | Saturn | Saturn | The rings, Enceladus geysers, Titan's methane lakes, Mimas, The polar hexagon | – |
+| 26–30 | Uranus | Uranus | Aurora skies, Miranda's cliffs, Ariel's canyons, Diamond-rain station, Titania | – |
+| 31–35 | Neptune | Neptune | Triton's geysers, Wind station, The Great Dark Spot, The deep, Nereid | – |
+| 36–40 | Pluto and the Kuiper Belt | Pluto | The heart plain, Charon, Ice mountains, Kuiper drift, The edge of sunlight | – |
+
+Enemy colours: normal from chapter 1, glow from chapter 11, void from chapter 26. The boss of every fifth chapter is the World boss (a name only, no extra strength).
+
 ## Enemy roles
 
 hp, dmg, loot (gold and XP) and drop are multipliers on the base enemy. Speed in units/s, attack = seconds between hits, progress = stage progress per kill, first stage = where the role starts to appear.
