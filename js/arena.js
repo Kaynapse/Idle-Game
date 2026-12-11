@@ -10,14 +10,16 @@ function arenaTint(ch){const F=ARENA_FALLBACK,n=Math.floor((ch-1)/2),dh=n?F.hue[
    s=c?c/(1-Math.abs(2*l-1)):0,h=!c?0:M===r?((g-b)/c+6)%6:M===g?(b-r)/c+2:(r-g)/c+4;
   return `hsl(${(h*60+dh+360)%360},${s*ks*100}%,${l*kl*100}%)`;};}
 
-let arenaImg=null,arenaKey='';
-// The current chapter's background at art resolution; redrawn only when the chapter or the arena's size changes
+let arenaImg=null,arenaKey='',arenaFill='#000';// arenaFill = the place's ground colour, which draw() clears each frame with
+// The current chapter's background at art resolution; redrawn when the chapter or the arena's size changes, and when the browser has
+// thrown the picture away (phones do that to off-screen canvases while the app is in the background; see repaintCaches() in render.js)
 function arenaImage(){const V=VIEW,W=Math.ceil(cv.width/V.s),H=Math.ceil(cv.height/V.s),key=S.chapter+'|'+W+'x'+H;
- if(key!==arenaKey){arenaKey=key;arenaImg=document.createElement('canvas');arenaImg.width=W;arenaImg.height=H;
-  paintArena(arenaImg.getContext('2d'),W,H,Math.round((ARENA_GROUND.horizon*V.k+V.oy)/V.s),S.chapter);}
+ if(key!==arenaKey||arenaImg.getContext('2d').isContextLost?.()){arenaKey=key;arenaImg=document.createElement('canvas');arenaImg.width=W;arenaImg.height=H;
+  for(const ev of['contextlost','contextrestored'])arenaImg.addEventListener(ev,()=>{arenaKey='';});
+  arenaFill=paintArena(arenaImg.getContext('2d'),W,H,Math.round((ARENA_GROUND.horizon*V.k+V.oy)/V.s),S.chapter);}
  return arenaImg;}
 
-// W×H art pixels; hz = the horizon's row. Layers go back to front.
+// W×H art pixels; hz = the horizon's row. Layers go back to front. Returns the main ground colour.
 function paintArena(g,W,H,hz,ch){const w=worldOf(ch),sc=ARENA_SCENES[w.scene],A=arenaKit(g,W,H,hz,arenaRng(w.own&&sc.seed||ch),w.own?h=>h:arenaTint(ch));
  A.G=A.C(sc.ground);A.P=sc.path?A.C(sc.path.c):[];
  skyLayer(A,sc.sky);
@@ -25,7 +27,8 @@ function paintArena(g,W,H,hz,ch){const w=worldOf(ch),sc=ARENA_SCENES[w.scene],A=
  for(const h of sc.horizon)HORIZON[h.type](A,h);
  groundLayer(A,sc);
  if(sc.path)pathLayer(A,sc.path);
- for(const f of sc.features)FEATURE[f.type](A,f,A.c(f.c||[]));}
+ for(const f of sc.features)FEATURE[f.type](A,f,A.c(f.c||[]));
+ return A.G[1];}
 
 // What every layer draws with: sizes, the scene's random numbers, colours, and hard-pixel shapes
 function arenaKit(g,W,H,hz,rnd,tint){const gh=H-hz,ri=(a,b)=>a+Math.floor(rnd()*(b-a+1)),C=list=>list.map(tint);// ri = whole number from a to b

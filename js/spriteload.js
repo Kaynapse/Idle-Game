@@ -2,15 +2,20 @@
 'use strict';
 
 // ================= SPRITES =================
-// file → {img, white (the hit-flash copy, made once on load), bad (failed to load: that thing is drawn as a circle instead)}
+// file → {img, white (the hit-flash copy, made on load and again whenever its canvas is lost), bad (failed to load: that thing is drawn as a circle instead)}
 const SPRITE_DIR='assets/sprites/',SPR={};
 const SPRITE_FILES=[...Object.values(SPRITES.hero),...Object.values(SPRITES.icons)].map(d=>d.file)
  .concat([...Object.values(SPRITES.enemies),...Object.values(SPRITES.bosses)].flatMap(d=>Object.values(d.files)));
 function loadSprite(file){const o=SPR[file]={img:new Image(),white:null,bad:false},im=o.img;
- im.onload=()=>{const w=document.createElement('canvas'),g=w.getContext('2d');w.width=im.width;w.height=im.height;g.drawImage(im,0,0);
-  g.globalCompositeOperation='source-atop';g.fillStyle='rgba(255,255,255,0.85)';g.fillRect(0,0,w.width,w.height);o.white=w;};
+ im.onload=()=>flashCopy(o);
  im.onerror=()=>{o.bad=true;console.warn('Sprite failed to load: '+file);if(typeof dirty==='function')dirty();};
  im.src=SPRITE_DIR+file;}
+// The white copy is a canvas, which a phone can throw away while the app is in the background: it is made again from the loaded image
+// (on load, when its canvas comes back, from repaintCaches() in render.js, and when drawn while lost; see flashLost)
+function flashCopy(o){const im=o.img,w=document.createElement('canvas'),g=w.getContext('2d');w.width=im.width;w.height=im.height;g.drawImage(im,0,0);
+ g.globalCompositeOperation='source-atop';g.fillStyle='rgba(255,255,255,0.85)';g.fillRect(0,0,w.width,w.height);
+ for(const ev of['contextlost','contextrestored'])w.addEventListener(ev,()=>{if(o.white===w)flashCopy(o);});o.white=w;}
+const flashLost=o=>o.white.getContext('2d').isContextLost?.();
 SPRITE_FILES.forEach(loadSprite);
 
 // ---- which sprite ----

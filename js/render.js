@@ -26,6 +26,7 @@ const feetY=e=>e.y+e.r;// sprites stand on the bottom of the hitbox circle
 function drawEnemy(e,ch,now,a=1){const c=cx,h=R.hero,V=VIEW,d=enemyArt(e,ch),o=SPR[d.files[paletteFor(ch)]];
  if(o.bad){c.globalAlpha=a;worldView();enemyCircle(e);c.globalAlpha=1;return;}
  if(!o.white)return;// still loading
+ if(flashLost(o))flashCopy(o);
  const L=e.look||(e.look={ph:fxRnd()*7,per:fxSpan(SPRITE_FX.bob),left:d.faces==='left',hit:false});
  if(d.faces!=='none'&&Math.abs(h.x-e.x)>SPRITE_FX.turn&&!e.dead)L.left=h.x<e.x;
  const flip=d.faces!=='none'&&L.left!==(d.faces==='left'),[w,hh]=d.size,r=spriteRect(e.x,feetY(e),w,hh,d.anchor[0],d.anchor[1],flip);
@@ -41,6 +42,7 @@ function drawEnemy(e,ch,now,a=1){const c=cx,h=R.hero,V=VIEW,d=enemyArt(e,ch),o=S
 function drawHero(now){const h=R.hero,d=SPRITES.hero[heroSheet(S.equip.weapon.kind)],o=SPR[d.file],t=h.target;
  if(o.bad){worldView();heroCircle();return;}
  if(!o.white)return;
+ if(flashLost(o))flashCopy(o);
  if(t&&Math.abs(t.x-h.x)>SPRITE_FX.turn)h.left=t.x<h.x;
  const near=t&&!t.dead&&dist(t)<=stats().range+t.r+2,[name,f]=heroFrame(d,h,near?h.atkCd:0,now),[w,hh]=d.cell,flip=!!h.left;
  const r=spriteRect(h.x,h.y+HERO_R,w,hh,d.anchor[0],d.anchor[1],flip),fwd=(flip?-1:1)*VIEW.s;
@@ -55,19 +57,28 @@ function heroCircle(){const c=cx,h=R.hero;c.fillStyle='#b8923f';c.strokeStyle='#
 
 // Each damage number is drawn once, onto a small canvas of its own, and then copied (outlined text is slow to draw every frame).
 // There are a few more canvases than numbers on screen, so the one used longest ago is always free.
-const NUM_CV=Array.from({length:FX_TEXT_MAX+3},()=>({cv:document.createElement('canvas'),f:null,k:0,base:0}));let numN=0;
-function numImage(f,V){for(const b of NUM_CV)if(b.f===f&&b.k===V.k)return b;
+// A canvas the browser has thrown away (see repaintCaches) counts as empty, so its number is drawn again.
+const NUM_CV=Array.from({length:FX_TEXT_MAX+3},()=>{const b={cv:document.createElement('canvas'),f:null,k:0,base:0};
+ for(const ev of['contextlost','contextrestored'])b.cv.addEventListener(ev,()=>{b.f=null;});return b;});let numN=0;
+function numImage(f,V){for(const b of NUM_CV)if(b.f===f&&b.k===V.k){if(!b.cv.getContext('2d').isContextLost?.())return b;b.f=null;}
  const b=NUM_CV[numN++%NUM_CV.length],g=b.cv.getContext('2d'),px=(f.big?15:11)*V.k,font=`700 ${px}px 'Rajdhani','Barlow Condensed',sans-serif`,edge=2.5*V.k,crit=f.c===FX_COL.crit,pad=edge+(crit?2*V.s:0);
  g.font=font;b.cv.width=Math.ceil(g.measureText(f.t).width+pad*2);b.cv.height=Math.ceil(px*1.3+pad*2);b.f=f;b.k=V.k;b.base=px+pad;
  const x=b.cv.width/2;g.font=font;g.textAlign='center';g.lineJoin='round';
  if(crit){g.strokeStyle='#000';g.lineWidth=edge+2*V.s;g.strokeText(f.t,x,b.base);}
  g.strokeStyle='#14101e';g.lineWidth=edge;g.strokeText(f.t,x,b.base);g.fillStyle=f.c;g.fillText(f.t,x,b.base);return b;}
 
+// Phones (Android) can throw away the pictures kept in off-screen canvases while the app is in the background; they come back blank.
+// Coming back to the page redraws all of them: the arena, the sprites' flash copies and the damage numbers.
+function repaintCaches(){arenaKey='';for(const o of Object.values(SPR))if(o.white)flashCopy(o);for(const b of NUM_CV)b.f=null;}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)repaintCaches();});
+addEventListener('pageshow',repaintCaches);
+
 // Back to front: ground, warning markers, boss aura, shadows, enemies (nearest last), hero on top, effects, damage numbers, loot
 function draw(){const c=cx,h=R.hero,V=VIEW,now=performance.now(),ch=S.chapter;
  c.imageSmoothingEnabled=false;screenView();
  // Screen shake: the whole world moves by whole art pixels; strips of the unshifted background fill the edges it leaves open
  const bg=arenaImage(),s=V.s,bw=bg.width,bh=bg.height,ox0=V.ox,oy0=V.oy,q=shakeOffset(),ax=q[0],ay=q[1],nx=Math.abs(ax),ny=Math.abs(ay);
+ c.fillStyle=arenaFill;c.fillRect(0,0,cv.width,cv.height);// wipes the last frame even if the background picture was lost
  c.drawImage(bg,ax*s,ay*s,bw*s,bh*s);V.ox+=ax*s;V.oy+=ay*s;
  if(nx){const x=ax>0?0:bw-nx;c.drawImage(bg,x,0,nx,bh,x*s,0,nx*s,bh*s);}
  if(ny){const y=ay>0?0:bh-ny;c.drawImage(bg,0,y,bw,ny,0,y*s,bw*s,ny*s);}

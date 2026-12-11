@@ -7,7 +7,7 @@ Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m play
 Tests run side by side, each in its own browser context; output is printed in a fixed order.
 Exits with code 1 if any test fails. Takes about 15 seconds.
 """
-import asyncio, collections, contextvars, functools, http.server, json, os, re, shutil, struct, sys, tempfile, threading, time, zlib
+import asyncio, collections, contextvars, functools, http.server, inspect, json, os, re, shutil, struct, sys, tempfile, threading, time, urllib.parse, zlib
 sys.stdout.reconfigure(errors='backslashreplace')  # Windows consoles can't print every symbol
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -38,17 +38,37 @@ async def booted(page):
     await page.wait_for_function("typeof R==='object'&&document.getElementById('hptxt').textContent!=='HP'")
 
 
-async def open_game(browser, init_script=''):
-    """Open the game in a fresh browser context; returns (page, list of page errors)."""
+# A made-up web address the tests serve the game's files on, straight from this folder (no server, nothing leaves the machine).
+# Tests that reload need it: a page opened from disk (file://) can come back from a reload with its storage empty (about 1 in 2 under
+# load), which the game would read as a new player. The game treats this address like a file on disk (SITE is false), not as its own site.
+WEB = 'http://spaceidle.test/'
+
+
+async def serve_file(route):
+    path = ROOT / urllib.parse.unquote(route.request.url[len(WEB):].split('?')[0].split('#')[0])
+    await (route.fulfill(path=path) if path.is_file() else route.fulfill(status=404))
+
+
+async def open_game(browser, init_script='', web=False):
+    """Open the game in a fresh browser context; returns (page, list of page errors). web=True: from WEB, for tests that reload."""
     ctx = await browser.new_context(viewport={'width': 400, 'height': 900})
+    if web:
+        await ctx.route(WEB + '**', serve_file)  # added after the offline block, so it answers first
     page = await ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     if init_script:
         await page.add_init_script(init_script)
-    await page.goto(GAME)
+    await page.goto(WEB + 'index.html' if web else GAME)
     await booted(page)
     return page, errors
+
+
+async def reload(page):
+    """Reload the game and wait until it has booted. Only for a page opened with open_game(..., web=True) or served()."""
+    assert not page.url.startswith('file:'), 'reloading a page opened from disk can lose its storage: open it with web=True'
+    await page.reload()
+    await booted(page)
 
 
 def seed(save):
@@ -608,8 +628,8 @@ GEAR_SETUP = """()=>{update=()=>{};S.gold=0;S.equip.weapon=makeItem('blunt',40,2
 UNLOCKED_NOT_UP = ['C1', 'C2', 'C3', 'R1', 'U1', 'U2']
 
 
-async def gear_page(browser):
-    page, errors = await open_game(browser)
+async def gear_page(browser, web=False):
+    page, errors = await open_game(browser, web=web)
     await page.evaluate(GEAR_SETUP)
     await page.click('[data-tab=gear]')
     await page.wait_for_timeout(100)
@@ -628,7 +648,7 @@ LOCK_SETUP = """()=>{S.inv=[makeItem('blunt',5,1)];const epicDrop=makeItem('shie
 
 
 async def test_item_lock(browser):
-    page, errors = await open_game(browser)
+    page, errors = await open_game(browser, web=True)
     r = await page.evaluate(LOCK_SETUP)
     await page.click('[data-tab=gear]')
     first = await page.evaluate('S.inv[0].id')
@@ -639,8 +659,7 @@ async def test_item_lock(browser):
     padlock = await page.is_visible(f'#panel .tile[data-id="{first}"] .tlk')
     await page.click('#mcard [data-a=closeModal]')
     await page.evaluate('saveGame()')
-    await page.reload()
-    await booted(page)
+    await reload(page)
     after = await page.evaluate(f'(S.inv.find(i=>i.id==="{first}")||{{}}).locked')
     await page.click('[data-tab=gear]')
     await card(page, first)
@@ -910,7 +929,7 @@ async def test_equip_hp(browser):
 
 
 async def test_new_ring(browser):
-    page, errors = await gear_page(browser)
+    page, errors = await gear_page(browser, web=True)
     await page.evaluate("for(const id of ['N1','N2']){const it=makeItem('blunt',3,1);it.id=id;giveItem(it);}dirty();")
     await page.wait_for_timeout(100)
     rings = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id).sort()")
@@ -919,8 +938,7 @@ async def test_new_ring(browser):
     await page.wait_for_timeout(100)
     rings2 = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id)")
     await page.evaluate('saveGame()')
-    await page.reload()
-    await booted(page)
+    await reload(page)
     saved = await page.evaluate("({n1:findItem('N1').fresh,n2:findItem('N2').fresh})")
     await page.click('[data-tab=gear]')
     await page.wait_for_timeout(150)
@@ -952,7 +970,7 @@ async def test_v6_migrates_to_v7(browser):
 
 
 async def test_whats_new(browser):
-    page, errors = await open_game(browser)
+    page, errors = await open_game(browser, web=True)
     first = await page.evaluate('PATCH_NOTES[0][0]')
     fresh_dot = await page.is_visible('#ndot')  # a new player has nothing unread
     await page.evaluate("S.seenNotes='0.4.0'")
@@ -971,8 +989,7 @@ async def test_whats_new(browser):
     await page.click('#mcard [data-a=closeModal]')
     await page.wait_for_timeout(250)
     cleared = not await page.is_visible('#ndot')
-    await page.reload()
-    await booted(page)
+    await reload(page)
     stays = not await page.is_visible('#ndot') and await page.evaluate('S.seenNotes') == first
     # The top entry may be older than the build (a patch with nothing for players adds no note), never newer
     vt = lambda s: tuple(int(x) for x in s.split('.'))
@@ -1211,14 +1228,13 @@ WARN_STATE = ("({warn:!!document.querySelector('#mcard.devwarn')&&document.getEl
 
 
 async def test_device_only_warning(browser):
-    page, errors = await open_game(browser, REFUSE_MOCK)
+    page, errors = await open_game(browser, REFUSE_MOCK, web=True)
     await page.wait_for_function("document.querySelector('#mcard.devwarn')", timeout=5000)
     w = await page.evaluate(WARN_STATE)
     text = await page.inner_text('#mcard')
     await page.click('[data-a=deviceOk]')
     closed = not await page.is_visible('#modal.show')
-    await page.reload()
-    await booted(page)
+    await reload(page)
     await page.wait_for_timeout(1500)
     w2 = await page.evaluate(WARN_STATE)
     check('device only: cloud refused shows the warning once with the chip; dismissed it stays gone after a reload',
@@ -1400,7 +1416,7 @@ async def test_mastery_tree(browser):
 
 
 async def test_settings_and_help(browser):
-    page, errors = await open_game(browser)
+    page, errors = await open_game(browser, web=True)
     await page.evaluate("update=()=>{};")
     await page.click('[data-a=settings]')
     rows = await page.evaluate("[...document.querySelectorAll('#settings .slist .srow')].map(r=>r.querySelector('.sn').textContent+(r.querySelector('.sic svg')?'*':''))")
@@ -1414,8 +1430,7 @@ async def test_settings_and_help(browser):
     auto = await page.evaluate("({v:S.autoSalv,t:document.getElementById('autosalvv').textContent})")
     await page.click('#soundsw')
     snd = await page.evaluate("({s:S.sound,a:document.getElementById('soundsw').getAttribute('aria-checked')})")
-    await page.reload()
-    await booted(page)
+    await reload(page)
     await page.click('[data-a=settings]')
     kept = await page.evaluate("({s:S.sound,a:document.getElementById('soundsw').getAttribute('aria-checked'),t:document.getElementById('autosalvv').textContent})")
     check('settings: Auto-salvage shows and changes its value; the Sound switch is saved across a reload',
@@ -1619,7 +1634,7 @@ async def test_sound_missing(browser):
 
 
 async def test_volume_setting(browser):
-    page, errors = await open_game(browser, FAKE_AUDIO + "window.__played=[];")
+    page, errors = await open_game(browser, FAKE_AUDIO + "window.__played=[];", web=True)
     await page.evaluate("const p0=play;play=n=>{__played.push(n);return p0(n)};update=()=>{};")
     await page.click('[data-a=settings]')
     start = await page.evaluate("({v:document.getElementById('volume').value,t:document.getElementById('volv').textContent,s:S.volume})")
@@ -1629,8 +1644,7 @@ async def test_volume_setting(browser):
     await page.click('#soundsw')
     off = await page.evaluate("({d:document.getElementById('volume').disabled,dim:document.getElementById('volrow').classList.contains('off')})")
     await page.click('#soundsw')
-    await page.reload()
-    await booted(page)
+    await reload(page)
     await page.click('[data-a=settings]')
     kept = await page.evaluate("({s:S.volume,v:document.getElementById('volume').value,t:document.getElementById('volv').textContent})")
     check('volume: starts at 60%, the slider sets it with a preview sound, is greyed out while Sound is off, and is saved',
@@ -2092,7 +2106,7 @@ async def test_feel_boss_intro(browser):
 async def test_feel_setting(browser):
     save = save_v5(15, 7, now(), gold=50)
     save.update({'v': 11, 'seenNotes': '0.4.98', 'bagRows': 1, 'sound': False, 'volume': 0.3})
-    page, errors = await open_game(browser, seed(save))
+    page, errors = await open_game(browser, seed(save), web=True)
     st = await page.evaluate("({v:S.v,fx:S.fx,sound:S.sound,volume:S.volume,rows:S.bagRows,best:S.best})")
     check('v11 save migrates to v12: screen effects on, nothing else changed',
           st == {'v': SAVE_V, 'fx': True, 'sound': False, 'volume': .3, 'rows': 1, 'best': 15} and not errors, (st, errors))
@@ -2101,8 +2115,8 @@ async def test_feel_setting(browser):
     on = await page.evaluate(read)
     await page.click('#fxsw')
     off = await page.evaluate(read)
-    await page.reload()
-    await booted(page)
+    await page.wait_for_function(f"JSON.parse(localStorage.getItem('{KEY}')).fx===false")  # the switch saves at once; reload only after that
+    await reload(page)
     await page.click('[data-a=settings]')
     kept = await page.evaluate(read)
     check('settings: the Screen effects switch turns effects off and is saved across a reload',
@@ -2651,6 +2665,45 @@ async def test_sweep_smoke(browser):
     await page.context.close()
 
 
+async def test_reload_guard(browser):
+    calls = [t.__name__ for t in TESTS if 'page.reload(' in inspect.getsource(t) and 'served(' not in inspect.getsource(t)]
+    check('tests: every reload goes through reload(), on a web address (a page opened from disk can come back with empty storage)', not calls, calls)
+
+
+LOST = """async()=>{const raf=()=>new Promise(r=>requestAnimationFrame(r)),blank=k=>k.getContext('2d').clearRect(0,0,9999,9999);
+  const hash=k=>{const d=k.getContext('2d').getImageData(0,0,k.width,k.height).data;let h=0,a=0;for(let i=0;i<d.length;i++){h=(h*31+d[i])|0;if(i%4===3)a+=d[i];}return a?h:0;};
+  const o={};await raf();const bg=arenaImage(),h0=hash(bg);o.painted=h0!==0;
+  blank(bg);o.blanked=hash(arenaImage())===0;document.dispatchEvent(new Event('visibilitychange'));await raf();o.visible=hash(arenaImage())===h0;
+  blank(arenaImage());dispatchEvent(new Event('pageshow'));await raf();o.pageshow=hash(arenaImage())===h0;
+  const lost=arenaImage();blank(lost);lost.getContext('2d').isContextLost=()=>true;await raf();o.lostCtx=arenaImage()!==lost&&hash(arenaImage())===h0;
+  blank(arenaImage());arenaImage().dispatchEvent(new Event('contextrestored'));await raf();o.restored=hash(arenaImage())===h0;
+  // no trails: the cache stays blank, the canvas holds a magenta 'last frame', one draw() must cover all of it
+  blank(arenaImage());cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#ff00ff';cx.fillRect(0,0,cv.width,cv.height);draw();
+  const d=cx.getImageData(0,0,cv.width,cv.height).data;let m=0;for(let i=0;i<d.length;i+=4)if(d[i]===255&&d[i+1]===0&&d[i+2]===255)m++;o.trail=m;
+  // a sprite's flash copy
+  const sp=SPR[SPRITES.hero[heroSheet(S.equip.weapon.kind)].file],hs=hash(sp.white);o.spritePainted=hs!==0;
+  blank(sp.white);document.dispatchEvent(new Event('visibilitychange'));o.spriteVisible=hash(sp.white)===hs;
+  blank(sp.white);sp.white.dispatchEvent(new Event('contextrestored'));o.spriteRestored=hash(sp.white)===hs;
+  const w=sp.white;blank(w);w.getContext('2d').isContextLost=()=>true;await raf();o.spriteLost=sp.white!==w&&hash(sp.white)===hs;
+  // a damage number
+  fxText(50,50,'123','#fff');const f=R.fx[R.fx.length-1],b=numImage(f,VIEW);o.numPainted=hash(b.cv)!==0;
+  blank(b.cv);document.dispatchEvent(new Event('visibilitychange'));const b2=numImage(f,VIEW);o.numVisible=hash(b2.cv)!==0;
+  blank(b2.cv);b2.cv.getContext('2d').isContextLost=()=>true;const b3=numImage(f,VIEW);o.numLost=b3!==b2&&hash(b3.cv)!==0;
+  return o;}"""
+
+
+async def test_lost_canvas(browser):
+    page, errors = await open_game(browser, web=True)  # from disk the sprites would taint the canvas, and its pixels couldn't be read
+    await page.wait_for_function("Object.values(SPR).every(o=>o.white||o.bad)")
+    r = await page.evaluate(LOST)
+    check('lost canvases: a blanked arena comes back within one frame of returning to the app (visibilitychange, pageshow), '
+          'and when its canvas is lost or restored', all(r[k] for k in ('painted', 'blanked', 'visible', 'pageshow', 'lostCtx', 'restored')) and not errors, (r, errors))
+    check('lost canvases: with the arena picture blank, no pixel of the previous frame survives a draw', r['trail'] == 0, r)
+    check('lost canvases: sprite flash copies and damage numbers are drawn again from their source',
+          all(r[k] for k in ('spritePainted', 'spriteVisible', 'spriteRestored', 'spriteLost', 'numPainted', 'numVisible', 'numLost')), r)
+    await page.context.close()
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_threat, test_director, test_events, test_boss_spawns, test_offline_same, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
@@ -2662,7 +2715,7 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_name, test_hosting_files, test_relative_paths, test_precache_list, test_web_app, test_worker_update, test_no_worker_on_file, test_install, test_safe_areas,
          test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
          test_buckets, test_caps, test_damage_counter, test_balance_bot,
-         test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke)
+         test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 
