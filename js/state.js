@@ -5,11 +5,12 @@
 const uid=()=>Math.random().toString(36).slice(2,10);
 function makeItem(kind,ilvl,rar){const m=RAR[rar].m*(0.9+Math.random()*0.2);const it={id:uid(),kind,ilvl,rar,aff:rollAffixes(kind,rar),locked:rar===3};// Epics drop locked
  if(kind==='shield'){it.val=30*itemGrowth(ilvl)*m;it.block=0.10+0.02*rar;}else{it.val=10*itemGrowth(ilvl)*m;if(WEP[kind].twoHand)it.hp=30*itemGrowth(ilvl)*m*TWO_HAND_HP;}return it;}
-function newState(){return{v:12,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,
+function newState(){return{v:13,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,
  mastery:{greatsword:{lvl:0,xp:0},shield:{lvl:0,xp:0},blunt:{lvl:0,xp:0}},picks:{greatsword:{},shield:{},blunt:{}},
  bossDay:{d:'',c:{}},equip:{weapon:makeItem('greatsword',0,0),shield:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
 // The gear of a new game with average rolls: what "without gear" (Hero > Stats) and powerBuckets() compare against.
 const starterEquip=(k='greatsword')=>({weapon:{kind:k,ilvl:0,rar:0,val:10,...(WEP[k].twoHand?{hp:30*TWO_HAND_HP}:{}),aff:{}},shield:{kind:'shield',ilvl:0,rar:0,val:30,block:0.10,aff:{}}});
+let pickReset=false;// set by the v13 migration when it cleared picks: a toast says so once the game has loaded
 let S=loadGame();
 function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined)x[k]=d[k];
  if((x.v||1)<2){// v0.3.1 rebalance: recompute every item on the new growth curve (keeps item level and rarity)
@@ -31,10 +32,14 @@ function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined
  if(x.v<10){x.v=10;}// v0.4.91 sound setting: filled in above (on; there is no sound yet)
  if(x.v<11){x.sound=true;x.v=11;}// v0.4.92 real sound: everyone starts with it on at the default volume (filled in above)
  if(x.v<12){x.v=12;}// v0.4.99 Screen effects setting: filled in above (on)
+ if(x.v<13){// v0.4.997 mastery rebalance: picks that are gone (Swiftness, Heavy Edge, Knockback) or moved (Earthquake, now at Hammer 5) are
+  // cleared, so that milestone opens for a new choice; the player is told once (see pickReset)
+  for(const p in x.picks)for(const ms in x.picks[p])if(!MUT[p]?.[ms]?.some(o=>o[0]===x.picks[p][ms])){delete x.picks[p][ms];pickReset=true;}x.v=13;}
  for(const k in d.training)if(x.training[k]===undefined)x.training[k]=0;
  return x;}
 S=S?withDefaults(S):newState();
-function adoptState(x){S=withDefaults(x);R.hero.hp=stats().hp;resetStage();applyOffline((Date.now()-S.lastSave)/1000);dirty();}
+function adoptState(x){S=withDefaults(x);R.hero.hp=stats().hp;resetStage();applyOffline((Date.now()-S.lastSave)/1000);dirty();pickResetToast();}
+function pickResetToast(){if(!pickReset)return;pickReset=false;toast('Mastery changed: choose your picks again at the highlighted milestones.');}
 
 // Boss loot limit: first kill always full loot; then BOSS_DAILY boosted repeats per boss per day (resets at local midnight).
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
@@ -52,9 +57,9 @@ function stats(eq=S.equip,off={}){const base=off.base?starterEquip():eq,w=base.w
  const a=(p,id)=>!off.mastery&&picked(p,id)&&(p==='shield'?!two:w.kind===p);
  const A={};if(!off.gear)for(const it of (two?[w]:[w,sh]))for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];const f=k=>A[k]||0;
  return{dmg:w.val*wd.mult*(1+0.05*(lvl-1))*(1+0.1*T.str)*(1+f('dmg')),
-  aps:Math.min(wd.aps*(1+CAPS.aspd),wd.aps*(a('greatsword','gsSpeed')?1.25:1)*(1+0.05*T.haste)*(1+f('aspd'))),range:wd.range,two,
-  hp:(100+(two?w.hp:sh.val))*(1+HERO_HP_PER_LVL*(lvl-1))*(1+0.1*T.vit)*(a('shield','shHp')?1.25:1)*(1+f('hp')),
-  block:two?0:Math.min(CAPS.block,sh.block+(a('shield','shBlock')?0.10:0)+f('block')),crit:Math.min(CAPS.crit,0.05+0.01*T.prec+f('crit')),critMult:2+0.1*T.fer+f('cdmg'),
+  aps:Math.min(wd.aps*(1+CAPS.aspd),wd.aps*(1+0.05*T.haste)*(1+f('aspd'))),range:wd.range,two,
+  hp:(100+(two?w.hp:sh.val))*(1+HERO_HP_PER_LVL*(lvl-1))*(1+0.1*T.vit)*(a('shield','shHp')?1+PICK.shHp.hp:1)*(1+f('hp')),
+  block:two?0:Math.min(CAPS.block,sh.block+(a('shield','shBlock')?PICK.shBlock.block:0)+f('block')),crit:Math.min(CAPS.crit,0.05+0.01*T.prec+f('crit')),critMult:2+0.1*T.fer+f('cdmg'),
   regen:0.02+f('regen'),goldM:1+f('gold'),xpM:1+f('xp'),dropM:1+f('drop')};}
 const dpsOf=st=>st.dmg*st.aps*(1+st.crit*(st.critMult-1)), toughOf=st=>st.hp/(1-st.block), powerOf=st=>dpsOf(st)*Math.sqrt(toughOf(st));
 // How much each power bucket multiplies the hero, switched on one at a time in BUCKETS order, starting from a new hero (anchor).

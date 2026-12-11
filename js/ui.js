@@ -138,6 +138,9 @@ function trainCard(k){const t=TRAIN[k],l=S.training[k],c=trainCost(k,l);
 // and right as icon nodes), then a card for the selected mutation. Node states: chosen / lost (the other option of a
 // chosen pick) / avail (can be picked now) / locked. With no node tapped yet, a waiting pick's first option is selected.
 const mutIcon=(m,sz=30)=>`<svg width="${sz}" height="${sz}" ${SVG_OUT}>${m[3]}</svg>`;
+// Weapon milestones list their Horde pick first and their Hunter pick second (config.js); Shield picks get no tag
+const PICK_TAGS=[['horde','Horde · clears packs'],['hunter','Hunter · bosses']];
+function pickTag(p,ms,id){if(!WEP[p])return '';const [k,t]=PICK_TAGS[MUT[p][ms].findIndex(o=>o[0]===id)];return `<span class="ptag ${k}">${t}</span>`;}
 function mutState(p,ms,id){const pk=S.picks[p][ms];return pk===id?'chosen':pk?'lost':S.mastery[p].lvl>=ms?'avail':'locked';}
 function mutSel(p){if(R.mutSel?.p===p)return R.mutSel;const ms=msFor(p).find(ms=>S.mastery[p].lvl>=ms&&!S.picks[p][ms]);
  return ms?{p,ms,id:MUT[p][ms][0][0]}:null;}
@@ -149,7 +152,7 @@ function masteryHtml(p){const m=S.mastery[p],on=p==='shield'?!twoHanded():S.equi
  let card='<p class="small">Tap a mutation to see what it does.</p>';
  if(sel){const mu=MUT[p][sel.ms].find(x=>x[0]===sel.id),st=mutState(p,sel.ms,sel.id);
   card=`<div class="mct">${mutIcon(mu)}<b>${mu[1]}</b><span class="small">Mastery ${sel.ms} · ${{avail:'pick 1 of 2',chosen:'chosen',lost:'not chosen',locked:'locked'}[st]}</span></div>
-   <div class="mcd">${mu[2]}</div>`;
+   <div class="mcd">${pickTag(p,sel.ms,sel.id)}${mu[2]}</div>`;
   card=`<div class="mcard ${st}">${card}${st==='avail'||Object.keys(S.picks[p]).length?`<div class="mcb">${st==='avail'?`<button class="btn gold" data-a="pick" data-p="${p}" data-ms="${sel.ms}" data-id="${sel.id}">Choose ${mu[1]}</button>`:''}${Object.keys(S.picks[p]).length?`<button class="btn" data-a="resetPicks" data-p="${p}">Reset picks</button>`:''}</div>`:''}</div>`;}
  else card=`<div class="mcard">${card}</div>`;
  return `<div class="mhead"><b class="mlv">${m.lvl}</b><div class="mprog"><div class="bar"><i data-mbar="${p}"></i></div>

@@ -33,7 +33,8 @@ READ = r"""(()=>{
   train:Object.entries(TRAIN).map(([k,t])=>({k,...t,costs:[...Array(10)].map((_,l)=>trainCost(k,l))})),
   xpNeed:[1,5,10,15,20,25,30,35,40,45,50,55,60].map(l=>[l,xpNeed(l)]),
   mNeed:[0,5,10,15,20,25,30].map(l=>[l,mNeed(l)]),
-  muts:Object.keys(PATHS).map(p=>({p,n:PATHS[p].n,src:PATHS[p].src,ms:msFor(p).map(m=>({m,opts:MUT[p][m].map(o=>[o[1],o[2]])}))}))};
+  muts:Object.keys(PATHS).map(p=>({p,n:PATHS[p].n,src:PATHS[p].src,weapon:!!WEP[p],ms:msFor(p).map(m=>({m,opts:MUT[p][m].map(o=>[o[1],o[2]])}))})),
+  bossHitKill:BOSS_HIT_KILL_S,pair:PAIR_TARGETS,bench:BOSS_BENCH_S};
  S=newState();const s1=stats();S.level=2;const s2=stats();S.level=1;// starter gear, rolled at the middle value too
  Math.random=rnd;
  out.hero={wname:WEP[S.equip.weapon.kind].n,dmgGs:s1.dmg,aps:s1.aps,hp:s1.hp,crit:s1.crit,critMult:s1.critMult,regen:s1.regen,dmgLvl:s2.dmg/s1.dmg-1,weapon:S.equip.weapon.kind};
@@ -102,8 +103,7 @@ def render(d):
         'progress = stage progress per kill, first stage = where the role starts to appear.\n')
     rows = []
     for k, r in d['roles'].items():
-        cc = ', '.join(x for x in (('no knockback' if r.get('noKnock') else ''),
-                                   (f'stuns last {pct(r["stunMul"])}' if r.get('stunMul') else '')) if x) or '–'
+        cc = f'stuns last {pct(r["stunMul"])}' if r.get('stunMul') else '–'
         rows.append([k, num(r['hp']), num(r['dmg']), f'{r["spd"][0]}–{r["spd"][1]}', num(r['atk']), f'{r["pack"][0]}–{r["pack"][1]}',
                      num(r['threat']), num(r['loot']), num(r['drop']), stage_name(r['from'], per), r['w'], cc])
     add(table(['Role', 'HP', 'Dmg', 'Speed', 'Attack', 'Boss-stage pack', 'Threat', 'Loot', 'Drop', 'First stage', 'Weight', 'Crowd control'], rows))
@@ -190,11 +190,17 @@ def render(d):
 
     add('\n## Mutations\n')
     add('At each milestone mastery level the player picks one of two mutations. Shield mutations work with one-handed weapons only; '
-        'weapon mutations only while that weapon is equipped. Two-handed weapons get twice the milestones.')
+        'weapon mutations only while that weapon is equipped. Two-handed weapons get twice the milestones. Each weapon milestone pairs a Horde pick '
+        f'(packs, clearing stages) with a Hunter pick (bosses, single target); both Shield picks are defensive. Kill-based picks also count boss hits: '
+        f'every {num(d["bossHitKill"])} s of hitting a boss counts as one kill.\n')
+    T = d['pair']
+    add(f'Balance targets (tools/build_sweep.py, wherever both picks are open): Horde progress at least {num(T["horde"])}× the Hunter pick\'s, '
+        f'Hunter progress at least {num(T["hunter"])}× the Horde pick\'s, Hunter boss kill time at most {num(T["boss"])}× the Horde pick\'s '
+        f'(the boss alone for up to {num(d["bench"])} s); Shield pairs within {num(T["shield"][0])}–{num(T["shield"][1])}× of each other.')
     for m in d['muts']:
         add(f'\n### {m["n"]}\n')
         add(f'Mastery XP: {m["src"][0].lower() + m["src"][1:]}.\n')
-        add(table(['Level', 'Option A', 'Option B'],
+        add(table(['Level'] + (['Horde', 'Hunter'] if m['weapon'] else ['Option A', 'Option B']),
                   [[x['m']] + [f'**{n}**: {desc}' for n, desc in x['opts']] for x in m['ms']]))
 
     lo, hi = d['flags']

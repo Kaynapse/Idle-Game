@@ -91,3 +91,11 @@ function playBuild(b,cp,minutes){return withRandom(buildRnd(b.seed*31+cp.idx),()
  const hit=enemyDmg(boss)*BOSS.dmg/BOSS.atk*(1-st.block),net=hit-st.hp*st.regen;
  return{id:b.id,progress:far-cp.idx,deaths:R.fails,power:par.power,off:par.off,def:par.def,ttk:enemyHp(boss)*BOSS.hp/dpsOf(st),ttd:net>0?st.hp/net:null,
   shares:Object.fromEntries(p.buckets.map((x,k)=>[x.id,power>1?Math.log(mult[k])/Math.log(power):0]))};});}
+// Boss benchmark: the build against its checkpoint chapter's boss, alone (no adds), for at most BOSS_BENCH_S seconds. HP is refilled every tick,
+// so this measures damage only (blocks still happen: Thorns and Bulwark count). Returns the kill time in seconds; a boss still alive at the end
+// gives the time it would take at the same pace (from the HP removed).
+function bossBench(b,cp){return withRandom(buildRnd(b.seed*37+cp.idx+1),()=>{setBuild(b,cp);const i=chap(cp.idx)*STAGES_PER_CHAPTER+STAGES_PER_CHAPTER-1,st=stats();
+ S.autoPush=false;S.best=i;setIdx(i);let boss=null;
+ for(let t=1;t<=BOSS_BENCH_S*20;t++){R.hero.hp=st.hp;R.spawnT=R.bossT=1e9;update(0.05);R.enemies=R.enemies.filter(e=>e.boss);
+  boss=boss||R.enemies.find(e=>e.boss);if(boss?.dead)return t*0.05;}
+ return BOSS_BENCH_S/Math.max(1e-6,boss?1-boss.hp/boss.max:0);});}

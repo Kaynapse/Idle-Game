@@ -15,7 +15,7 @@ from playwright.async_api import async_playwright
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 now = lambda: int(time.time() * 1000)  # for a save's lastSave: one from over a minute ago opens the offline summary, which covers the buttons
-SAVE_V = 12  # current save format: migration tests expect old saves to end up here
+SAVE_V = 13  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
@@ -322,12 +322,9 @@ async def test_enemy_roles(browser):
            '29': 'brute,grunt,rusher', '30': 'brute,grunt,rusher,swarmer', '45': 'brute,grunt,rusher,swarmer'}
     check('roles: none spawn before their first stage, one role per pack',
           all(seen[k] == v for k, v in exp.items()) and seen['mixed'] == 0 and not errors, errors or seen)
-    kb = await page.evaluate('''()=>{setIdx(30);S.equip.weapon=makeItem('blunt',0,0);S.picks.blunt={5:'knock'};R.enemies=[];
-        spawnEnemy(false,150,180,'grunt');spawnEnemy(false,150,180,'brute');const [g,b]=R.enemies;
-        for(const e of R.enemies){e.hp=e.max=1e9;}R.hero.x=180;R.hero.y=180;const st=stats();attack(g,st);attack(b,st);
-        stunEnemy(b,1);stunEnemy(g,1);return {g:Math.hypot(g.vx,g.vy),b:Math.hypot(b.vx,b.vy),bs:b.stun,gs:g.stun};}''')
-    check('roles: Knockback moves a grunt but not a brute; brute stuns last half as long',
-          kb['g'] > 100 and kb['b'] == 0 and kb['bs'] == 0.5 and kb['gs'] == 1 and not errors, errors or kb)
+    kb = await page.evaluate('''()=>{setIdx(30);R.enemies=[];spawnEnemy(false,150,180,'grunt');spawnEnemy(false,150,180,'brute');const [g,b]=R.enemies;
+        stunEnemy(b,1);stunEnemy(g,1);return {bs:b.stun,gs:g.stun};}''')
+    check('roles: brute stuns last half as long', kb == {'bs': 0.5, 'gs': 1} and not errors, errors or kb)
     # Balance guard: gold and XP per threat, averaged over the roles by spawn weight, within ±10% of grunts only.
     avg = await page.evaluate('''()=>{const out={};for(const i of [0,10,20,30]){const open=Object.values(ENEMY_ROLES).filter(r=>r.from<=i);
         let th=0,loot=0;for(const r of open){th+=r.hp*r.w;loot+=r.loot*r.w;}
@@ -426,11 +423,11 @@ async def test_boss_spawns(browser):
 
 
 async def test_ground(browser):
-    # Nothing stands on the skyline: enemies, bosses and the hero stay below the horizon, also after a knockback
+    # Nothing stands on the skyline: enemies, bosses and the hero stay below the horizon, also when pushed up into it
     page, errors = await open_game(browser)
     r = await page.evaluate('''()=>{const H=GROUND_TOP;let top=1e9,n=0,upper=0;const look=()=>{for(const e of [...R.enemies,{...R.hero,r:HERO_R}]){n++;top=Math.min(top,e.y-e.r-H);if(e.y<H+60)upper++;}};
         S.autoPush=false;S.equip.weapon.val=1e-9;for(const i of [3,9,14,19,34,39,75]){setIdx(i);for(let k=0;k<1200;k++){R.hero.immune=1e9;R.bossT=1e9;
-            if(k%40===0){for(const e of R.enemies)e.vy=-400;R.hero.y=H;}if(k%200===0)R.enemies=R.enemies.filter(e=>e.boss);update(0.05);look();}}
+            if(k%40===0){for(const e of R.enemies)e.y=H-40;R.hero.y=H;}if(k%200===0)R.enemies=R.enemies.filter(e=>e.boss);update(0.05);look();}}
         setIdx(5);return {top,n,upper,mid:R.hero.y===(H+ARENA_H)/2};}''')
     check('arena: enemies, bosses and the hero stay on the ground, never on the skyline; stages start in the middle of the ground',
           r['top'] >= -1e-9 and r['n'] > 5000 and r['upper'] > 100 and r['mid'] and not errors, errors or r)
@@ -1370,7 +1367,7 @@ async def test_mastery_tree(browser):
           and [r['lvl'] for r in t['rows']] == ['5', '10', '15', '20', '25', '30']
           and t['chips'] == [{'t': 'Greatsword 17', 'dot': True}, {'t': 'Shield 3', 'dot': False}, {'t': 'Blunt 0', 'dot': False}]
           and t['lv'] == '17' and t['meta'] == 'From greatsword damage · activeNext at 20'
-          and t['card']['name'] == 'Momentum' and t['card']['sub'] == 'Mastery 10 · pick 1 of 2' and t['card']['desc'] == desc
+          and t['card']['name'] == 'Momentum' and t['card']['sub'] == 'Mastery 10 · pick 1 of 2' and t['card']['desc'] == 'Horde · clears packs' + desc
           and t['card']['btns'] == ['pick:Choose Momentum', 'resetPicks:Reset picks'] and 'avail' in t['card']['cls'])
     check('mastery tree: chosen / not chosen / available / locked per milestone; a waiting pick is preselected with Choose', ok, t)
 
@@ -1378,14 +1375,14 @@ async def test_mastery_tree(browser):
     await page.wait_for_timeout(80)
     lk = (await page.evaluate(TREE))['card']
     full = await page.evaluate("MUT.greatsword[20][1][2]")
-    await page.click('.mnode[data-id=gsSpeed]')
+    await page.click('.mnode[data-id=focus]')
     await page.wait_for_timeout(80)
     lost = (await page.evaluate(TREE))['card']
     check('mastery tree: tapping any node shows its full description; locked and not-chosen ones have no Choose',
-          lk['desc'] == full and lk['sub'] == 'Mastery 20 · locked' and lk['btns'] == ['resetPicks:Reset picks']
+          lk['desc'] == 'Hunter · bosses' + full and lk['sub'] == 'Mastery 20 · locked' and lk['btns'] == ['resetPicks:Reset picks']
           and lost['sub'] == 'Mastery 5 · not chosen' and not any(b.startswith('pick') for b in lost['btns']), (lk, lost))
 
-    await page.click('.mnode[data-id=heavy]')
+    await page.click('.mnode[data-id=giant]')
     await page.click('.mcard [data-a=pick]')
     await page.wait_for_timeout(100)
     t = await page.evaluate(TREE)
@@ -1395,7 +1392,7 @@ async def test_mastery_tree(browser):
     await page.evaluate("(()=>{const b=document.createElement('b');Object.assign(b.dataset,{a:'pick',p:'greatsword',ms:'20',id:'ironwill'});onAction(b)})()")
     forged = await page.evaluate("S.picks.greatsword[20]===undefined")
     check('mastery tree: Choose picks the mutation and the tree updates; locked picks are refused',
-          picked['p'] == {'5': 'cleave', '10': 'heavy'} and 'Mutation chosen: Heavy Edge' in picked['toast'] and forged
+          picked['p'] == {'5': 'cleave', '10': 'giant'} and 'Mutation chosen: Giant Slayer' in picked['toast'] and forged
           and row10['row'] == 'done' and [n['st'] for n in row10['nodes']] == ['lost', 'chosen sel']
           and t['card']['sub'] == 'Mastery 10 · chosen' and t['chips'][0]['dot'], (picked, row10, t['card']))
     await page.click('.mcard [data-a=resetPicks]')
@@ -2507,7 +2504,7 @@ async def test_world_boss(browser):
 
 # A mid-game hero with fixed numbers (level 30, training 10, Rare gear with lines, picks at 5 and 15): GEAR.gs or GEAR.blunt
 MID_GAME = """S=newState();S.level=30;S.training={str:10,vit:10,haste:10,prec:10,fer:10};for(const p in S.mastery)S.mastery[p].lvl=16;
-  S.picks={greatsword:{5:'gsSpeed',15:'bleed'},shield:{5:'shBlock',15:'thorns'},blunt:{5:'sunder',15:'stun'}};
+  S.picks={greatsword:{5:'cleave',15:'bleed'},shield:{5:'shBlock',15:'thorns'},blunt:{5:'sunder',15:'stun'}};
   const SH={id:'s',kind:'shield',ilvl:40,rar:2,val:1200,block:0.14,aff:{hp:0.08,block:0.03}},GEAR={
    gs:{weapon:{id:'w',kind:'greatsword',ilvl:40,rar:2,val:400,hp:700,aff:{dmg:0.1,crit:0.04}},shield:SH},
    blunt:{weapon:{id:'b',kind:'blunt',ilvl:40,rar:2,val:420,aff:{aspd:0.06,cdmg:0.2}},shield:SH}};"""
@@ -2526,14 +2523,15 @@ async def test_buckets(browser):
          mult:Object.fromEntries(p.buckets.map(b=>[b.id,[b.off,b.def]])),power:Math.abs(p.power-dpsOf(st)*Math.sqrt(toughOf(st)))};}
       S=newState();Object.assign(S.equip.weapon,{val:10,hp:18});const n=stats();o.fresh=[dpsOf(n),toughOf(n)];o.unit=powerBuckets().buckets.map(b=>b.mult);return o}""")
     near = lambda got, want: all(abs(g / w - 1) < 1e-9 for g, w in zip(got, want))
-    check('buckets: stats() gives the same damage and toughness as v0.4.992, mid-game and for a new hero',
-          near(r['gs']['stats'], [8367.975, 3920]) and near(r['blunt']['stats'], [4874.298912000002, 9424.109589041098]) and near(r['fresh'], [15.75, 118]) and not errors, (r, errors))
+    # v0.4.992's numbers, without Swiftness (+25% attack speed, gone in v0.4.997) and with the Hammer's damage at 1.60 instead of 1.40
+    check('buckets: stats() gives the same damage and toughness as v0.4.992 (less Swiftness, Hammer ×1.60), mid-game and for a new hero',
+          near(r['gs']['stats'], [8367.975 / 1.25, 3920]) and near(r['blunt']['stats'], [4874.298912000002 * 1.6 / 1.4, 9424.109589041098]) and near(r['fresh'], [15.75, 118]) and not errors, (r, errors))
     two = [r['gs'], r['blunt']]
     check('buckets: they multiply up to exactly power ÷ new hero, for both weapons against the same new hero, without rolling dice or touching the save',
           all(max(x['err']) < 1e-9 and x['pure'] and x['power'] < 1e-6 for x in two) and two[0]['anchor'] == two[1]['anchor'] and all(abs(m - 1) < 1e-9 for m in r['unit']), r)
     m = r['gs']['mult']
     check('buckets: each one only counts its own bonuses',
-          near(m['train'], [2 * 1.5 * (1 + .15 * 2) / (1 + .05), 2]) and near(m['mastery'], [1.25, 1]) and near(m['gear'], [1.1 * (1 + .19 * 2) / (1 + .15 * 2), 1])
+          near(m['train'], [2 * 1.5 * (1 + .15 * 2) / (1 + .05), 2]) and near(m['mastery'], [1, 1]) and near(m['gear'], [1.1 * (1 + .19 * 2) / (1 + .15 * 2), 1])
           and near(r['blunt']['mult']['mastery'], [1, (1 - .17) / (1 - .27)]), r)
     await page.context.close()
 
@@ -2569,7 +2567,7 @@ async def test_damage_counter(browser):
     r = await page.evaluate("()=>{" + MID_GAME + """const foe=()=>({x:R.hero.x,y:R.hero.y,r:9,hp:1e9,max:1e9,dmg:1,role:'grunt',stun:0,sunder:0,vx:0,vy:0,flash:0}),by=f=>{R.dmgBy={};R.dmgBase=0;f();return {...R.dmgBy}};
       Math.random=()=>.5;S.equip=GEAR.gs;S.picks.greatsword={10:'momentum',30:'whirl'};R.mom=5;R.hero.attacks=0;by(()=>attack(foe(),stats()));const mom=combatMult();R.mom=0;R.dmgBy={main:150,bleed:30,cleave:90,whirl:30};R.dmgBase=100;const one=[combatMult(),combatMult(true)];
       R.hero.attacks=9;const e=foe();R.enemies=[e];const whirl=by(()=>attack(e,stats()));
-      S.equip=GEAR.blunt;S.picks.shield={5:'shBlock',15:'thorns',30:'bulwark'};S.picks.blunt={30:'quake'};R.hero.blocks=4;const m0=S.mastery.blunt.xp;Math.random=()=>0;const s=foe();R.enemies=[s];const shield=by(()=>damageHero(s)),xp=S.mastery.blunt.xp-m0;
+      S.equip=GEAR.blunt;S.picks.shield={5:'shBlock',15:'thorns',30:'bulwark'};S.picks.blunt={5:'quake'};R.hero.blocks=4;const m0=S.mastery.blunt.xp;Math.random=()=>0;const s=foe();R.enemies=[s];const shield=by(()=>damageHero(s)),xp=S.mastery.blunt.xp-m0;
       const dying={...foe(),hp:1};R.enemies=[dying,foe()];const quake=by(()=>attack(dying,stats()));return {mom,one,whirl:Object.keys(whirl),shield:Object.keys(shield),xp,quake:Object.keys(quake)}}""")
     check('damage counter: Momentum counts as extra attacks; Whirlwind, Thorns, Bulwark and Earthquake have their own source, shield hits still give no weapon mastery, and area picks can be left out',
           abs(r['mom'] - 1.15) < 1e-9 and r['one'] == [3, 1.8] and r['whirl'] == ['main', 'whirl'] and r['shield'] == ['thorns', 'bulwark'] and r['xp'] == 0 and r['quake'] == ['main', 'quake'] and not errors, (r, errors))
@@ -2665,6 +2663,134 @@ async def test_sweep_smoke(browser):
     await page.context.close()
 
 
+# A seeded fight for the pick tests: one weapon, some picks, the given enemies (hp 1e12 and harmless unless set), nothing else spawns.
+# Every hit is logged: time, source, damage dealt, which enemy (index), its HP share and stun before the hit. HP is refilled every tick unless keepHp.
+PICK_FIGHT = """window.pickFight=o=>{const rnd=Math.random;Math.random=()=>o.rnd??0.99;// 0.99: no crits, blocks or Concussion; 0: all of them
+ S=newState();S.sound=false;S.level=10;S.equip.weapon=makeItem(o.weapon,10,0);S.picks={greatsword:{},shield:{},blunt:{},...o.picks};
+ for(const p in S.mastery)S.mastery[p].lvl=30;setIdx(o.boss?STAGES_PER_CHAPTER-1:5);R.enemies=[];Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,focusOn:null});
+ const h=R.hero,E=o.foes.map(f=>{spawnEnemy(!!f.boss,h.x+(f.dx??20),h.y+(f.dy??0),f.role||'grunt');const e=R.enemies[R.enemies.length-1];
+  e.hp=e.max=f.hp??1e9;if(f.left)e.hp=e.max*f.left;e.dmg=f.dmg??0;if(f.still)e.spd=0;return e;});
+ const log=[],real=hit,st=stats();let t=0,most=0;
+ hit=(e,d,x={})=>{const h0=e.hp,l={t:+t.toFixed(2),src:x.src||'main',i:E.indexOf(e),left:e.hp/e.max,stun:e.stun};real(e,d,x);log.push({...l,d:h0-e.hp});};
+ try{for(;t<o.secs-1e-9;t+=0.05){R.spawnT=R.eventT=R.bossT=1e9;R.queue=[];R.bossSpawned=true;if(!o.keepHp)h.hp=st.hp;o.tick?.(t,E);update(0.05);
+   most=Math.max(most,...E.map(e=>e.bleeds.length));}}
+ finally{hit=real;Math.random=rnd;}
+ return {log,dmg:st.dmg,critMult:st.critMult,most,hp:h.hp,maxHp:st.hp,mom:R.mom,frenzy:R.frenzy};};"""
+near = lambda a, b: abs(a / b - 1) < 1e-6  # damage is read back from HP, which rounds
+
+
+async def test_picks(browser):
+    page, errors = await open_game(browser, STILL + PICK_FIGHT)
+    await page.evaluate("update0=update")
+    main = lambda r, i=0: [x for x in r['log'] if x['src'] == 'main' and x['i'] == i]
+    # Focus: +30% from the first attack that comes 2 s after the first one on this target
+    r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{5:'focus'}},foes:[{}],secs:5})")
+    m = main(r)
+    t0 = m[0]['t']
+    check('picks: Focus adds 30% once the hero has hit the same target for 2 s, not before',
+          len(m) > 4 and all(near(x['d'], r['dmg'] * (1.3 if x['t'] - t0 >= 2 - 1e-6 else 1)) for x in m)
+          and any(x['t'] - t0 < 2 for x in m) and any(x['t'] - t0 >= 2 for x in m), m)
+    # Giant Slayer: +50% on a boss above half HP, +25% below; nothing on a normal enemy
+    r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{10:'giant'}},foes:[{boss:true,hp:2e3,left:.6}],secs:30})")
+    g = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{10:'giant'}},foes:[{}],secs:3})")
+    m = main(r)
+    check('picks: Giant Slayer is +50% on a boss above half HP, +25% below it, and nothing on a normal enemy',
+          all(near(x['d'], r['dmg'] * (1.5 if x['left'] > .5 else 1.25)) for x in m) and any(x['left'] > .5 for x in m) and any(x['left'] <= .5 for x in m)
+          and all(near(x['d'], g['dmg']) for x in main(g)), m)
+    # Bleed: every hit a crit; stacks reach 3 and never more; each stack bleeds 60% of its hit over 3 s
+    r = await page.evaluate("""(()=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{15:'bleed'}},foes:[{}],secs:6,rnd:0});
+      const e=R.enemies[0];o.last=e.bleeds.map(b=>b.dps);return o})()""")
+    m = main(r)
+    check('picks: Bleed stacks up to 3 times and no more, 60% of the hit over 3 s each',
+          r['most'] == 3 and len(m) > 6 and near(r['last'][-1], m[-1]['d'] * .6 / 3) and sum(x['d'] for x in r['log'] if x['src'] == 'bleed') > 0, (r['most'], r['last'], m[-1]))
+    # Guardbreaker: every 5th attack triples and stuns 0.3 s (normal enemies and bosses)
+    for boss in (False, True):
+        r = await page.evaluate("b=>pickFight({weapon:'greatsword',picks:{greatsword:{25:'guardbreak'}},foes:[{boss:b}],secs:9})", boss)
+        m = main(r)
+        ok = len(m) >= 10 and all(near(x['d'], r['dmg'] * (3 if (k + 1) % 5 == 0 else 1)) for k, x in enumerate(m))
+        stuns = await page.evaluate("b=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{25:'guardbreak'}},foes:[{boss:b}],secs:0.05});R.hero.attacks=4;const e=R.enemies[0];e.stun=0;attack(e,stats());return e.stun}", boss)
+        check(f"picks: Guardbreaker triples every 5th attack and stuns 0.3 s ({'boss' if boss else 'normal enemy'})", ok and abs(stuns - .3) < 1e-9, (stuns, [x['d'] / r['dmg'] for x in m]))
+    # Executioner: a boss under 25% HP takes +40% from main attacks; a normal enemy under 15% dies to the next hit
+    r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{boss:true,hp:3e3,left:.35}],secs:30})")
+    n = await page.evaluate("(()=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{hp:1e6,left:.1}],secs:1});return {...o,dead:R.enemies.length===0||R.enemies[0].dead}})()")
+    m = main(r)
+    check('picks: Executioner adds 40% to main attacks on a boss under 25% HP (none above), and kills a normal enemy under 15%',
+          all(near(x['d'], r['dmg'] * (1.4 if x['left'] < .25 else 1)) for x in m) and any(x['left'] < .25 for x in m) and any(x['left'] >= .25 for x in m)
+          and n['dead'] and main(n)[0]['d'] >= 1e5, m)
+    # Shockwave: every 4th hammer hit also strikes the enemies near the target (Cleave's radius) for 100% of that hit, never one further away
+    r = await page.evaluate("""pickFight({weapon:'blunt',picks:{blunt:{30:'shockwave'}},secs:12,
+      foes:[{hp:1e10,still:true,dx:40},{still:true,dx:40,dy:25},{still:true,dx:40,dy:-25},{still:true,dx:40+CLEAVE_R+20}]})""")
+    m, sw = main(r), [x for x in r['log'] if x['src'] == 'shockwave']
+    hit_t = {x['t'] for x in sw}
+    check('picks: Shockwave hits the enemies near the target for 100% on every 4th hit, and no one further away',
+          len(m) >= 8 and len(sw) == 2 * (len(m) // 4) and {x['i'] for x in sw} == {1, 2} and all(near(x['d'], r['dmg']) for x in sw)
+          and hit_t == {x['t'] for k, x in enumerate(m) if (k + 1) % 4 == 0}, (len(m), sw))
+    # Shield Bash: +20% only while its own stun lasts; another stun (a hammer's) gives nothing
+    r = await page.evaluate("""(()=>{pickFight({weapon:'blunt',picks:{shield:{15:'bash'}},foes:[{},{role:'brute'}],secs:0.05});const [e,b]=R.enemies,o={},rnd=Math.random;
+      const dealt=x=>{const h0=x.hp;hit(x,100,{quiet:true});return h0-x.hp;};
+      stunEnemy(e,1);o.other=dealt(e);e.stun=0;Math.random=()=>0;damageHero(e);damageHero(b);Math.random=rnd;o.stun=e.stun;o.bash=dealt(e);o.bruteT=b.bashT;
+      for(let k=0;k<31;k++){R.hero.hp=stats().hp;for(const x of R.enemies)x.dmg=0;update0(0.05);}o.after=dealt(e);o.stunAfter=e.stun;return o})()""")
+    check('picks: Shield Bash stuns 1.5 s and adds 20% only while its own stun lasts, not on other stuns',
+          r['other'] == 100 and abs(r['stun'] - 1.5) < 1e-9 and abs(r['bash'] - 120) < 1e-9 and r['after'] == 100 and abs(r['bruteT'] - .75) < 1e-9, r)
+    # Kill-based picks: one stack (and one heal) per 1.5 s of hitting a boss; nothing from hitting a normal enemy that doesn't die
+    r = await page.evaluate("""(()=>{let heals=0,last=null;const o=pickFight({weapon:'greatsword',picks:{greatsword:{10:'momentum',15:'lifeKill',25:'frenzy'}},foes:[{boss:true,dx:30}],secs:7.4,keepHp:true,
+      tick:(t,E)=>{const h=R.hero;if(t===0)h.hp=1;if(last!==null&&h.hp-last>stats().hp*0.02)heals++;last=h.hp;}});return {...o,heals}})()""")
+    n = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{10:'momentum',25:'frenzy'}},foes:[{dx:30}],secs:4})")
+    check('picks: Momentum, Bloodthirst and Blood Frenzy gain one stack per 1.5 s of hitting a boss (4 in 7.4 s), none from a normal enemy that lives',
+          r['frenzy'] == 4 and r['mom'] == 4 and r['heals'] == 4 and n['frenzy'] == 0 and n['mom'] == 0, (r['frenzy'], r['mom'], r['heals'], n['frenzy']))
+    # Hammer damage, the pick texts and the Horde / Hunter order
+    t = await page.evaluate("""({mult:WEP.blunt.mult,ids:Object.fromEntries(Object.keys(MUT).map(p=>[p,Object.fromEntries(msFor(p).map(ms=>[ms,MUT[p][ms].map(o=>o[0])]))])),
+      gone:['gsSpeed','heavy','knock'].filter(id=>Object.values(MUT).some(p=>Object.values(p).some(l=>l.some(o=>o[0]===id))))})""")
+    check('picks: the Hammer deals ×1.60; weapon milestones list Horde then Hunter; Swiftness, Heavy Edge and Knockback are gone',
+          t['mult'] == 1.6 and t['ids']['greatsword'] == {'5': ['cleave', 'focus'], '10': ['momentum', 'giant'], '15': ['lifeKill', 'bleed'], '20': ['ironwill', 'secondwind'],
+                                                          '25': ['frenzy', 'guardbreak'], '30': ['whirl', 'exec']}
+          and t['ids']['blunt'] == {'5': ['quake', 'sunder'], '15': ['stun', 'punish'], '30': ['shockwave', 'crusher']} and not t['gone'] and not errors, (t, errors))
+    await page.context.close()
+
+
+async def test_v12_migrates_to_v13(browser):
+    """A v0.4.995 save (v12) with each removed or moved pick: those milestones open again, everything else stays, and a toast says so once."""
+    save = save_v5(25, 20, now(), gold=50)
+    save.update({'v': 12, 'seenNotes': '0.4.995', 'bagRows': 1, 'sound': False, 'volume': 0.3, 'fx': False,
+                 'mastery': {'greatsword': {'lvl': 30, 'xp': 0}, 'shield': {'lvl': 30, 'xp': 0}, 'blunt': {'lvl': 30, 'xp': 0}},
+                 'picks': {'greatsword': {'5': 'gsSpeed', '10': 'heavy', '15': 'bleed', '20': 'ironwill'}, 'shield': {'5': 'shHp', '15': 'thorns', '30': 'bulwark'},
+                           'blunt': {'5': 'knock', '15': 'stun', '30': 'quake'}}})
+    page, errors = await open_game(browser, seed(save))
+    st = await page.evaluate("({v:S.v,picks:S.picks,fx:S.fx,best:S.best,rows:S.bagRows,toast:document.getElementById('toasts').innerText,reset:pickReset})")
+    await page.click('[data-tab=mastery]')
+    await page.wait_for_timeout(150)
+    rows = await page.evaluate("[...document.querySelectorAll('.mrow')].map(r=>r.dataset.ms+':'+r.className.replace('mrow ',''))")
+    check('v12 save migrates to v13: removed picks (Swiftness, Heavy Edge, Knockback) and Earthquake at 30 are cleared, the rest kept, one toast',
+          st['v'] == SAVE_V == 13 and st['picks'] == {'greatsword': {'15': 'bleed', '20': 'ironwill'}, 'shield': {'5': 'shHp', '15': 'thorns', '30': 'bulwark'}, 'blunt': {'15': 'stun'}}
+          and st['fx'] is False and st['best'] == 25 and st['rows'] == 1 and not st['reset']
+          and st['toast'].count('Mastery changed: choose your picks again at the highlighted milestones.') == 1
+          and rows[:3] == ['5:ready', '10:ready', '15:done'] and not errors, (st, rows, errors))
+    await page.context.close()
+    keep = save_v5(5, 5, now())
+    keep.update({'v': 12, 'seenNotes': '0.4.995', 'picks': {'greatsword': {'5': 'cleave'}, 'shield': {}, 'blunt': {'5': 'sunder'}}})
+    page, errors = await open_game(browser, seed(keep))
+    st = await page.evaluate("({v:S.v,picks:S.picks,toast:document.getElementById('toasts').innerText})")
+    check('v12 save without removed picks: nothing cleared, no toast', st['v'] == 13 and st['picks']['greatsword'] == {'5': 'cleave'} and st['picks']['blunt'] == {'5': 'sunder'}
+          and 'Mastery changed' not in st['toast'] and not errors, (st, errors))
+    await page.context.close()
+
+
+async def test_sweep_boss(browser):
+    page, errors = await sweep_page(browser)
+    cps = json.loads(read('tools/checkpoints.json'))['checkpoints']
+    r = await page.evaluate("""cp=>makeBuilds(2).map(b=>{const t=bossBench(b,cp);return {id:b.id,t,again:bossBench(b,cp)===t,adds:R.enemies.filter(e=>!e.boss).length}})""", cps[0])
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / 'sweep.json'
+        p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/build_sweep.py'), '--quick', '--minutes', '0.2', '--no-calibrate', '--json', str(out),
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        text = (await p.communicate())[0].decode('utf-8', 'replace')
+        j = json.loads(out.read_text(encoding='utf-8')) if out.exists() else {}
+    check('build sweep: each build fights its chapter boss alone for up to 60 s, the same way every time; the report shows boss × per pick, the pairs and their targets, also in the JSON',
+          len(r) == 4 and all(0 < x['t'] < 1e9 and x['again'] and x['adds'] == 0 for x in r) and p.returncode == 0 and '/ boss ' in text and 'Pair targets:' in text
+          and all(x['result']['boss'] > 0 for x in j.get('rows', [])) and j.get('pairs') and not errors, (r, text[-600:], errors))
+    await page.context.close()
+
+
 async def test_reload_guard(browser):
     calls = [t.__name__ for t in TESTS if 'page.reload(' in inspect.getsource(t) and 'served(' not in inspect.getsource(t)]
     check('tests: every reload goes through reload(), on a web address (a page opened from disk can come back with empty storage)', not calls, calls)
@@ -2715,7 +2841,8 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_name, test_hosting_files, test_relative_paths, test_precache_list, test_web_app, test_worker_update, test_no_worker_on_file, test_install, test_safe_areas,
          test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
          test_buckets, test_caps, test_damage_counter, test_balance_bot,
-         test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard)
+         test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard,
+         test_picks, test_v12_migrates_to_v13, test_sweep_boss)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

@@ -291,6 +291,7 @@ option{background:var(--panel-solid)}
 .mcard.avail{--edge-c:var(--gold)}.mcard.chosen{--edge-c:var(--ok)}.mcard>.small{margin:0;text-align:center}
 .mct{display:flex;align-items:center;gap:10px;color:var(--m-lockicon)}.mcard.avail .mct{color:var(--gold)}.mcard.chosen .mct{color:var(--ok)}.mcard.lost .mct{color:var(--off-ink)}
 .mct b{font-family:var(--f-title);font-size:19px;line-height:1.1;flex:1;color:var(--ink)}.mct .small{white-space:nowrap}
+.ptag{display:inline-block;margin-right:6px;padding:0 5px;border:1px solid currentColor;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);vertical-align:1px}.ptag.hunter{color:var(--boss-hi)}
 .mcd{color:var(--dim);line-height:1.4}.mcb{display:flex;gap:8px}.mcb .btn.gold{flex:1}
 .seg .dot{position:absolute;top:7px;right:6px;margin:0}
 /* Settings, How to play, offline summary */

@@ -15,7 +15,9 @@ in UNLOCKS. At most 6 (--checkpoints all for every one). Their heroes (level, it
 calibration: the bot plays each weapon for 3 hours, 9 times, and the median when it first gets to the stage counts. Saved in
 tools/checkpoints.json; when the progression numbers in config.js change it is done again by itself (--no-calibrate: not).
 
-Reading the report: picks, lines and training show progress with it ÷ without it. ~ = too small to tell from chance. Picks
+Each build also fights its checkpoint chapter's boss alone (no adds) for up to BOSS_BENCH_S seconds: its kill time ("boss").
+Reading the report: picks, lines and training show progress with it ÷ without it; picks also show boss kill speed (boss ×).
+Pairs: each mastery milestone's two picks against each other, checked against PAIR_TARGETS (config.js). ~ = too small to tell from chance. Picks
 are compared among builds of the same weapon; lines among builds with the same weapon and rarities that could have rolled
 them. Gold and drop lines do nothing here (builds buy and equip nothing).
 --quick: 16 builds, 2 checkpoints, 5 minutes. --only ID: shows one build and plays it. Needs Python 3 and Playwright.
@@ -153,7 +155,9 @@ def report(cp, rows, cfg, minutes):
         for ms in sorted({m for b in every for m in b['picks'].get(p, {}) if int(m) <= cp['mastery'][p]}, key=int):
             own = [(b['picks'][p][ms], r['progress']) for b, r in rows if p in b['picks']]
             opts = list(dict.fromkeys(o for o, _ in own))
-            parts.append(f'{ms}: ' + ' '.join(f'{o} {ratio([v for x, v in own if x == o], [v for x, v in own if x != o])}' for o in sorted(opts)))
+            fast = [(b['picks'][p][ms], 1 / r['boss']) for b, r in rows if p in b['picks']]  # boss kill speed
+            parts.append(f'{ms}: ' + ' '.join(f'{o} {ratio([v for x, v in own if x == o], [v for x, v in own if x != o])} / boss '
+                                              f'{ratio([v for x, v in fast if x == o], [v for x, v in fast if x != o])}' for o in sorted(opts)))
         if parts:
             print(f"    {cfg['paths'][p]:<11}" + '   '.join(parts))
     # Each build against the average of its own weapon and rarities, so a line isn't judged by the item it comes on
@@ -170,7 +174,40 @@ def report(cp, rows, cfg, minutes):
     return len(group['DEAD']), best
 
 
-CONFIG = """({version:VERSION,high:SWEEP_HIGH,low:SWEEP_LOW,min:SWEEP_MIN,rar:RAR.map(r=>r.n),pool:AFF_POOL,lines:Object.keys(AFF),training:Object.keys(TRAIN_PROFILES),
+def pairs(cps, rows, cfg):
+    """Each mastery pair at each checkpoint where both picks are open: A ÷ B in progress and in boss kill speed, checked against PAIR_TARGETS.
+    Weapon pairs are [Horde, Hunter] (config.js lists them in that order); shield pairs are both defensive. rows = [(checkpoint, build, result)]."""
+    T, out = cfg['pair'], []
+    for cp in cps:
+        here = [(b, r) for c, b, r in rows if c is cp]
+        for p, mss in cfg['mut'].items():
+            for ms, (a, b) in mss.items():
+                if int(ms) > cp['mastery'][p]:
+                    continue
+                own = [(x['picks'][p][ms], r) for x, r in here if ms in x['picks'].get(p, {})]
+                A, B = [r for o, r in own if o == a], [r for o, r in own if o == b]
+                if not A or not B:
+                    continue
+                prog = stat.mean(r['progress'] for r in A) / max(1e-9, stat.mean(r['progress'] for r in B))
+                boss = stat.mean(1 / r['boss'] for r in A) / stat.mean(1 / r['boss'] for r in B)
+                if p in cfg['weapons']:  # boss = Horde's kill speed ÷ Hunter's = Hunter's kill time ÷ Horde's
+                    checks = {'horde ≥ hunter': prog >= T['horde'], 'hunter ≥ 0.75 horde': 1 / prog >= T['hunter'], 'hunter boss time ≤ 0.8': boss <= T['boss']}
+                else:
+                    checks = {'shield within 0.75–1.33': T['shield'][0] <= prog <= T['shield'][1]}
+                out.append({'checkpoint': cp['place'], 'path': p, 'milestone': int(ms), 'a': a, 'b': b, 'progress': prog, 'boss': boss, 'checks': checks})
+    return out
+
+
+def print_pairs(res, cfg):
+    print('\nPairs (A ÷ B; weapons: A = Horde, B = Hunter): progress, boss kill speed, targets')
+    for x in res:
+        print(f"  {x['checkpoint']:<9} {cfg['paths'][x['path']]:<11}{x['milestone']:>3}  {x['a'] + ' / ' + x['b']:<22} progress ×{x['progress']:.2f}  boss ×{x['boss']:.2f}   "
+              + '  '.join(('pass ' if ok else 'FAIL ') + k for k, ok in x['checks'].items()))
+    bad = [x for x in res if not all(x['checks'].values())]
+    print(f"Pair targets: {len(res) - len(bad)}/{len(res)} pairs pass" + (' · failing: ' + ', '.join(f"{x['checkpoint']} {x['a']}/{x['b']}" for x in bad) if bad else ''))
+
+
+CONFIG = """({version:VERSION,pair:PAIR_TARGETS,mut:Object.fromEntries(Object.keys(PATHS).map(p=>[p,Object.fromEntries(msFor(p).map(ms=>[ms,MUT[p][ms].map(o=>o[0])]))])),high:SWEEP_HIGH,low:SWEEP_LOW,min:SWEEP_MIN,rar:RAR.map(r=>r.n),pool:AFF_POOL,lines:Object.keys(AFF),training:Object.keys(TRAIN_PROFILES),
  paths:Object.fromEntries(Object.keys(PATHS).map(p=>[p,pathName(p)])),weapons:Object.fromEntries(Object.keys(WEP).map(w=>[w,WEP[w].n+(WEP[w].twoHand?'':' + shield')]))})"""
 
 
@@ -218,13 +255,13 @@ async def main():
             print(json.dumps(builds[0], indent=1, ensure_ascii=False))
         await page.context.browser.close()
         jobs = [(cp, b) for cp in cps for b in builds]
-        res = await spread(p, jobs, lambda pg, j: pg.evaluate('([b,c,m])=>playBuild(b,c,m)', [j[1], j[0], minutes]))
+        res = await spread(p, jobs, lambda pg, j: pg.evaluate('([b,c,m])=>({...playBuild(b,c,m),boss:bossBench(b,c)})', [j[1], j[0], minutes]))
     rows = [{'checkpoint': cp, 'build': b, 'result': r} for (cp, b), r in zip(jobs, res)]
     if a.only:
         for x in rows:
             r = x['result']
             print(f"{title(x['checkpoint'])}: {r['progress']:.2f} stages in {minutes:g} min, {r['deaths']} defeats, {r['power']:.2f} of par (off {r['off']:.2f}, def {r['def']:.2f}), "
-                  f"ttk {r['ttk']:.0f} s, ttd {'never' if r['ttd'] is None else str(round(r['ttd'])) + ' s'}, shares " + ' · '.join(f'{k} {v:.0%}' for k, v in r['shares'].items()))
+                  f"boss alone {r['boss']:.1f} s, ttk {r['ttk']:.0f} s, ttd {'never' if r['ttd'] is None else str(round(r['ttd'])) + ' s'}, shares " + ' · '.join(f'{k} {v:.0%}' for k, v in r['shares'].items()))
     else:
         dead, apart = {}, {}
         for cp in cps:
@@ -234,23 +271,25 @@ async def main():
             top, low = max(best.values()), min(best.values())
             if top > cfg['high'] * low:
                 apart[cp['place']] = f"{cfg['weapons'][min(best, key=best.get)]} {1 - low / top:.0%} behind"
+        pair_res = pairs(cps, [(x['checkpoint'], x['build'], x['result']) for x in rows], cfg)
+        print_pairs(pair_res, cfg)
         print(f"\ntarget: no DEAD builds · the best build of each weapon within ×{cfg['high']} of the top one")
         print('DEAD builds: ' + (', '.join(f'{k} {v}' for k, v in dead.items()) or 'none') + ' · best builds too far apart: ' + (', '.join(f'{k} ({v})' for k, v in apart.items()) or 'none'))
     if old:
         print('WARNING: the checkpoints are out of date (the progression numbers in config.js changed); run --calibrate')
     print(f'{len(rows)} test fights in {time.time() - t0:.0f} s')
     if a.json:
-        Path(a.json).write_text(json.dumps({'version': cfg['version'], 'minutes': minutes, 'rows': rows}, ensure_ascii=False), encoding='utf-8')
+        Path(a.json).write_text(json.dumps({'version': cfg['version'], 'minutes': minutes, 'rows': rows, 'pairs': [] if a.only else pair_res}, ensure_ascii=False), encoding='utf-8')
     if a.csv:
         shares = list(rows[0]['result']['shares'])
         with open(a.csv, 'w', encoding='utf-8-sig', newline='') as f:
             w = csv.writer(f)
-            w.writerow(['id', 'checkpoint', 'weapon', 'picks', 'rarities', 'lines', 'training', 'stages gained', 'defeats', 'power/par', 'off', 'def', 'ttk', 'ttd'] + [f'share {s}' for s in shares])
+            w.writerow(['id', 'checkpoint', 'weapon', 'picks', 'rarities', 'lines', 'training', 'stages gained', 'defeats', 'power/par', 'off', 'def', 'ttk', 'ttd', 'boss alone s'] + [f'share {s}' for s in shares])
             for x in rows:
                 cp, b, r = x['checkpoint'], x['build'], x['result']
                 w.writerow([b['id'], cp['place'], cfg['weapons'][b['weapon']], ' '.join(o for _, _, o in open_picks(b, cp)), ' '.join(cfg['rar'][g['rar']] for g in b['gear']),
                             ' '.join(f'{k}:{v}' for g in b['gear'] for k, v in g['aff'].items()), b['train'], round(r['progress'], 3), r['deaths']]
-                           + [round(r[k], 3) for k in ('power', 'off', 'def', 'ttk')] + ['' if r['ttd'] is None else round(r['ttd'], 1)] + [round(r['shares'][s], 4) for s in shares])
+                           + [round(r[k], 3) for k in ('power', 'off', 'def', 'ttk')] + ['' if r['ttd'] is None else round(r['ttd'], 1), round(r['boss'], 1)] + [round(r['shares'][s], 4) for s in shares])
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')  # Windows pipes can't write × and → otherwise
