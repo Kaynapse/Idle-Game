@@ -3,6 +3,10 @@
 
 // ================= CONFIG (all tuning numbers live here) =================
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
+// The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
+// the worker only offers players an update when it changes.
+const GAME_NAME='Space IDLE', VERSION='0.4.991';
+// SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
 const FX_TEXT_MAX=6, FX_TEXT_LIFE=0.6, HERO_TXT_Y=27;// HERO_TXT_Y: how far above the hero his own numbers start (over his head)
@@ -173,6 +177,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.991',["New name: Space IDLE!","Install it: add the game to your home screen and play offline","New home: kaynapse.github.io/spaceIDLE","Moving to the new address? Bring your progress with ⚙ Settings › Copy code","Leo holds his greatsword in both hands"]],
  ['0.4.99',["Hits feel heavier: impact sparks, screen shake and freeze frames on big hits","Bosses you haven't beaten get an entrance (tap to skip)","Enemies burst into pixels; the arena's edges glow red when Leo is low on HP","New Screen effects switch in ⚙ Settings"]],
  ['0.4.98',["Enemies appear and walk on the ground, not on the skyline"]],
  ['0.4.97',["New holo look: sci-fi panels, condensed fonts, cleaner icons","Mars ground is darker, so its enemies stand out","Gameplay is unchanged"]],

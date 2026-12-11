@@ -5,6 +5,7 @@ from PIL import Image
 
 INK = (34, 24, 52)
 R = {
+    "gem": [(20, 60, 90), (40, 130, 170), (90, 200, 230), (200, 245, 255)],
     "mane": [(64, 30, 32), (104, 48, 36), (146, 72, 42), (184, 104, 56)],
     "fur": [(130, 84, 56), (176, 124, 76), (210, 164, 104), (232, 198, 142)],
     "muz": [(160, 128, 108), (200, 176, 146), (226, 206, 176), (240, 226, 200)],
@@ -54,8 +55,9 @@ class Canvas:
             for o in range(w):
                 self.put(x0 + (x1 - x0) * t + o, y0 + (y1 - y0) * t, reg, tone, z)
 
-    def dot(self, x, y, color):
-        self.details.append((int(round(x + self.ox)), int(round(y + self.oy)), color))
+    def dot(self, x, y, color, z=1e9):
+        """A detail pixel. It only shows where nothing with a higher z (blade, hands) covers that spot."""
+        self.details.append((int(round(x + self.ox)), int(round(y + self.oy)), color, z))
 
     def image(self, flash=False):
         img = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
@@ -70,8 +72,8 @@ class Canvas:
                 a, b = g[y][x], g[y - 1][x]
                 if a and b and a[0] != b[0] and self.z[y][x] < self.z[y - 1][x] and a[0] not in ("blade",):
                     px[x, y] = R[a[0]][0] + (255,)
-        for x, y, c in self.details:
-            if 0 <= x < self.w and 0 <= y < self.h:
+        for x, y, c, z in self.details:
+            if 0 <= x < self.w and 0 <= y < self.h and (self.g[y][x] is None or self.z[y][x] <= z):
                 px[x, y] = c + (255,)
         # selective outline
         for y in range(self.h):
@@ -91,20 +93,29 @@ class Canvas:
         return img
 
 
-def sword(c, hx, hy, ang, z=18, length=31):
+def sword(c, hx, hy, ang, z=18, length=31, grip=5, bw=1.45, gw=4.6, gr=.95):
+    """Blade, guard, grip and pommel rasterised around one straight axis, so every part is centred on the grip.
+    (hx, hy) is where the guard meets the grip; the blade runs along ang, the grip back the other way."""
     ux, uy = math.cos(ang), math.sin(ang)
-    px_, py_ = -uy, ux
-    for i in range(3, length):
-        x, y = hx + ux * i, hy + uy * i
-        c.put(x - px_, y - py_, "blade", 1, z)
-        c.put(x, y, "blade", 3 if i % 7 else 2, z)
-        c.put(x + px_, y + py_, "blade", 2, z)
-    c.put(hx + ux * length, hy + uy * length, "blade", 3, z)
-    for k in range(-4, 5):
-        c.put(hx + ux * 2 + px_ * k, hy + uy * 2 + py_ * k, "gold", 2 if k < 1 else 1, z + 1)
-    for k in range(1, 5):
-        c.put(hx - ux * k, hy - uy * k, "lea", 1, z + 1)
-    c.put(hx - ux * 5, hy - uy * 5, "gold", 2, z + 2)
+    reach = length + grip + 4
+    for y in range(int(hy - reach), int(hy + reach) + 1):
+        for x in range(int(hx - reach), int(hx + reach) + 1):
+            dx, dy = x + .5 - hx, y + .5 - hy
+            t = dx * ux + dy * uy          # along the sword
+            d = -dx * uy + dy * ux         # across it
+            ad = abs(d)
+            if 2.6 <= t <= length:                      # blade, tapering to a point
+                w = bw * min(1, (length - t) / 3 + .25)
+                if ad <= w:
+                    tone = 3 if ad < bw / 3 else (1 if d < 0 else 2)
+                    if tone == 3 and int(t) % 7 == 0: tone = 2
+                    c.put(x, y, "blade", tone, z)
+            elif 1.0 <= t < 2.6 and ad <= gw:          # cross guard
+                c.put(x, y, "gold", 2 if d < .5 else 1, z + 1)
+            elif -grip <= t < 1.0 and ad <= gr:        # grip
+                c.put(x, y, "lea", 1 if d < 0 else 2, z + 1)
+            elif -grip - 2.4 <= t < -grip and ad <= gr + .9:  # pommel
+                c.put(x, y, "gold", 2, z + 2)
 
 
 def hammer(c, hx, hy, ang, z=18, length=22):
@@ -127,8 +138,7 @@ def leo(bob=0, legs=((0, 0), (0, 0)), sword_ang=-1.28, hand=(42, 43), lean=0, fa
         c.ellipse(13, 41 + bob, 7.2, 7.2, "gold", 1)
         c.ellipse(13, 41 + bob, 4.6, 4.6, "arm", 2)
         c.ellipse(13, 41 + bob, 1.6, 1.6, "gold", 3, bias=.3)
-    else:  # two-handed greatsword: back hand reaches to the grip
-        c.ellipse(17, 42 + bob, 3, 3, "fur", 1)
+    two = weapon != "hammer"
     # legs
     (l1, x1), (l2, x2) = legs
     c.rect(21 + x1, 46, 24 + x1, 51 + l1, "lea", 4, (0, 1)); c.rect(29 + x2, 46, 32 + x2, 51 + l2, "lea", 4, (0, 1))
@@ -155,10 +165,21 @@ def leo(bob=0, legs=((0, 0), (0, 0)), sword_ang=-1.28, hand=(42, 43), lean=0, fa
     c.ellipse(29, 26 + hb, 6.2, 4.2, "muz", 14, bias=.2)
     # front arm + sword
     hx, hy = hand
+    ux, uy = math.cos(sword_ang), math.sin(sword_ang)
+    gx, gy = hx + ux * 2, hy + uy * 2   # guard sits just above the front hand
     c.line(36, 37 + b, hx - 1, hy - 1, "fur", 1, 15, 3)
     c.ellipse(36, 35 + b, 5.2, 4.2, "arm", 16)
-    c.ellipse(hx, hy, 2.8, 2.8, "fur", 17)
-    (hammer if weapon == "hammer" else sword)(c, hx + 2, hy - 2, sword_ang)
+    if two:  # back hand on the grip under the front hand, its arm reaching across the chest
+        bx, by = hx - ux * 3.6, hy - uy * 3.6
+        n = 10
+        for i in range(n + 1):  # sleeve then forearm, as a soft capsule across the chest
+            t = i / n
+            c.ellipse(20 + (bx - 20) * t, 38 + b + (by - 38 - b) * t, 2.2, 2.2, "arm" if t < .55 else "fur", 9.5)
+        c.ellipse(bx, by, 2.6, 2.6, "fur", 19.5)
+        sword(c, gx, gy, sword_ang, grip=7)
+    else:
+        hammer(c, hx + 2, hy - 2, sword_ang)
+    c.ellipse(hx, hy, 2.8, 2.8, "fur", 20)
     if smear:
         a0, a1 = smear
         for y in range(-40, 40):
@@ -170,10 +191,10 @@ def leo(bob=0, legs=((0, 0), (0, 0)), sword_ang=-1.28, hand=(42, 43), lean=0, fa
                     inner = 31 - 7 * t
                     if inner <= r <= 31:
                         col = (236, 244, 250) if r > 29.5 else (176, 200, 222) if r > 27 else (120, 146, 176)
-                        c.dot(hx + 2 + x, hy - 2 + y, col)
+                        c.dot(gx + x, gy + y, col, 17.5)
     # details
     K, WH, EYE = (26, 18, 38), (255, 255, 255), (214, 170, 72)
-    d = c.dot
+    d = lambda x, y, col, z=15: c.dot(x, y, col, z)
     if face == "hurt":
         for ex in (23, 31):
             d(ex, 20 + hb, K); d(ex + 1, 21 + hb, K); d(ex - 1, 21 + hb, K)
@@ -206,20 +227,28 @@ def leo(bob=0, legs=((0, 0), (0, 0)), sword_ang=-1.28, hand=(42, 43), lean=0, fa
     for x, y in [(21, 38), (25, 38), (23, 36), (23, 40)]: d(x, y + b, S2)
     for x, y in [(14, 22), (12, 15), (17, 9), (23, 5)]: d(x, y + hb, S)
     for x, y in [(20, 7), (21, 6), (30, 5), (31, 5), (11, 18), (11, 19)]: d(x, y + hb, R["mane"][3])
-    d(36, 33 + b, R["gold"][2]); d(37, 33 + b, R["gold"][3])
+    d(36, 33 + b, R["gold"][2], 16.5); d(37, 33 + b, R["gold"][3], 16.5)
     return c.image(flash)
 
 
 def frames(weapon="greatsword"):
     w = weapon
+    if w == "hammer":  # one-handed: arm held out to the side
+        rest, ang = (42, 43), -1.28
+        atk = [((38, 38), -2.0, -1), ((44, 41), -0.3, 1), ((44, 44), 0.6, 1), ((42, 43), -1.1, 0)]
+    else:  # two-handed: both hands in close at the belly, blade tilted about 35 degrees
+        rest, ang = (33, 44), -0.6
+        atk = [((35, 39), -2.0, -1), ((39, 43), -0.3, 1), ((39, 45), 0.6, 1), ((33, 44), -0.6, 0)]
+    k = dict(hand=rest, sword_ang=ang, weapon=w)
+    (h0, a0, l0), (h1, a1, l1), (h2, a2, l2), (h3, a3, l3) = atk
     return {
-        "idle": [leo(weapon=w), leo(bob=1, weapon=w)],
-        "walk": [leo(legs=((-3, 1), (0, -1)), weapon=w), leo(bob=1, weapon=w), leo(legs=((0, -1), (-3, 1)), weapon=w), leo(bob=1, weapon=w)],
-        "attack": [leo(sword_ang=-2.0, hand=(38, 38), lean=-1, face="shout", weapon=w),
-                   leo(sword_ang=-0.3, hand=(44, 41), lean=1, face="shout", smear=(-2.0, -0.35), weapon=w),
-                   leo(sword_ang=0.6, hand=(44, 44), lean=1, face="shout", smear=(-0.9, 0.6), weapon=w),
-                   leo(sword_ang=-1.1, hand=(42, 43), weapon=w)],
-        "hit": [leo(lean=-2, face="hurt", flash=True, weapon=w), leo(lean=-1, face="hurt", weapon=w)],
+        "idle": [leo(**k), leo(bob=1, **k)],
+        "walk": [leo(legs=((-3, 1), (0, -1)), **k), leo(bob=1, **k), leo(legs=((0, -1), (-3, 1)), **k), leo(bob=1, **k)],
+        "attack": [leo(sword_ang=a0, hand=h0, lean=l0, face="shout", weapon=w),
+                   leo(sword_ang=a1, hand=h1, lean=l1, face="shout", smear=(-2.0, -0.35), weapon=w),
+                   leo(sword_ang=a2, hand=h2, lean=l2, face="shout", smear=(-0.9, 0.6), weapon=w),
+                   leo(sword_ang=a3, hand=h3, lean=l3, weapon=w)],
+        "hit": [leo(lean=-2, face="hurt", flash=True, **k), leo(lean=-1, face="hurt", **k)],
     }
 
 
@@ -229,18 +258,7 @@ FRAMES = frames("greatsword")
 # ---------------- 32x32 weapon icons ----------------
 def icon_greatsword():
     c = Canvas(32, 32)
-    for i in range(0, 21):
-        x, y = 9 + i * .95, 22 - i * .95
-        c.put(x - 1, y + 1, "blade", 0, 2); c.put(x - 1, y, "blade", 1, 2); c.put(x, y, "blade", 3 if i % 6 else 2, 2)
-        c.put(x, y - 1, "blade", 2, 2); c.put(x + 1, y - 1, "blade", 2, 2); c.put(x + 1, y - 2, "blade", 1, 2)
-    c.put(29, 2, "blade", 3, 2); c.put(28, 2, "blade", 2, 2)
-    for k in range(-5, 6):
-        c.put(9 + k * .72, 24 + k * .72, "gold", 2 if k < 1 else 1, 3)
-        c.put(10 + k * .72, 24 + k * .72, "gold", 1 if k < 1 else 0, 3)
-    for k in range(1, 6):
-        c.put(8 - k * .72, 26 + k * .72, "lea", 1 + (k % 2), 3); c.put(9 - k * .72, 26 + k * .72, "lea", 0 + (k % 2), 3)
-    c.ellipse(3.5, 30, 1.8, 1.8, "gold", 4)
-    c.dot(9, 24, (120, 170, 214)); c.dot(10, 24, (196, 226, 246))
+    sword(c, 10.5, 21.5, -math.pi / 4, z=2, length=25, grip=6, bw=2.1, gw=5.6, gr=1.3)
     return c.image()
 
 
@@ -256,6 +274,53 @@ def icon_hammer():
     for y in range(3, 13): c.put(27, y, "stone", 0, 5)
     c.rect(15, 5, 25, 6, "gold", 6, (1, 2))
     c.put(7, 28, "gold", 2, 3); c.put(8, 28, "gold", 1, 3)
+    return c.image()
+
+
+def icon_helmet():
+    c = Canvas(32, 32)
+    c.ellipse(16, 16, 11, 11.5, "arm", 1)                      # dome
+    c.rect(5, 16, 27, 25, "arm", 1, (1, 2))                    # cheek guards
+    c.rect(9, 17, 23, 19, "lea", 3, (0, 0))                     # visor slit
+    for x in range(5, 28): c.put(x, 15, "gold", 2, 4)           # brow band
+    for y in range(3, 15): c.put(16, y, "gold", 2 if y < 9 else 1, 4)  # crest
+    c.rect(5, 25, 27, 26, "gold", 4, (1, 2))
+    c.dot(11, 8, R["arm"][3]); c.dot(12, 7, R["arm"][3])
+    return c.image()
+
+
+def icon_armour():
+    c = Canvas(32, 32)
+    c.ellipse(16, 17, 10, 11, "arm", 1)                         # chest
+    c.ellipse(6.5, 10, 5, 4, "arm", 2, bias=.2)                 # pauldrons
+    c.ellipse(25.5, 10, 5, 4, "arm", 2, bias=.2)
+    c.rect(12, 4, 20, 7, "lea", 3, (0, 1))                      # neck
+    for x in range(9, 24): c.put(x, 22, "lea", 1, 4); c.put(x, 23, "gold", 2, 4)  # belt
+    for y in range(10, 21): c.put(16, y, "arm", 0, 4)
+    S = (196, 226, 246)
+    for x, y in [(12, 14), (11, 14), (13, 14), (12, 13), (12, 15)]: c.dot(x, y, S)  # Regulus star
+    return c.image()
+
+
+def icon_boots():
+    c = Canvas(32, 32)
+    c.rect(9, 4, 19, 20, "arm", 1, (1, 2))                      # shaft
+    c.ellipse(17, 23, 11, 5.5, "arm", 2)                         # foot
+    c.rect(6, 26, 28, 28, "lea", 3, (0, 1))                      # sole
+    for x in range(9, 20): c.put(x, 5, "gold", 2, 4); c.put(x, 13, "gold", 1, 4)  # bands
+    c.dot(11, 8, R["arm"][3]); c.dot(11, 9, R["arm"][3])
+    return c.image()
+
+
+def icon_ring():
+    c = Canvas(32, 32)
+    c.ellipse(16, 19, 10, 9, "gold", 1)
+    c.ellipse(16, 19.5, 6.2, 5.4, "gold", 2, bias=-.8)          # inner shading
+    for y in range(13, 26):
+        for x in range(10, 23):
+            if ((x + .5 - 16) / 6.2) ** 2 + ((y + .5 - 19.5) / 5.4) ** 2 <= 1: c.g[y][x] = None
+    c.ellipse(16, 9, 5, 5, "gem", 3, bias=.1)                   # star gem
+    c.dot(14, 7, R["gem"][3]); c.dot(15, 7, (255, 255, 255))
     return c.image()
 
 

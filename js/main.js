@@ -19,3 +19,4 @@ addEventListener('pagehide',()=>{saveGame();cloudSave(true);});
 for(const f of ['700 16px Rajdhani','500 16px "Barlow Condensed"','600 16px "Barlow Condensed"','700 16px "Barlow Condensed"'])document.fonts?.load(f).catch(()=>{});
 const away=(Date.now()-S.lastSave)/1000;
 R.hero.hp=stats().hp;resetStage();applyOffline(away);sizeCanvas();showTabs();updateHud();renderPanel();requestAnimationFrame(frame);initCloud();
+requestAnimationFrame(()=>setTimeout(startWorker));// after the first frame, so it never slows the start

@@ -1,4 +1,4 @@
-/* Idle RPG styles */
+/* Space IDLE styles */
 /* Fonts, bundled (Latin letters; licence in assets/fonts/OFL.txt) */
 @font-face{font-family:'Rajdhani';font-weight:600;font-display:swap;src:url(../assets/fonts/rajdhani-600.woff2) format('woff2')}
 @font-face{font-family:'Rajdhani';font-weight:700;font-display:swap;src:url(../assets/fonts/rajdhani-700.woff2) format('woff2')}
@@ -32,7 +32,8 @@
    HP bar, action row, bottom nav. A tab opens its menu as a sheet that slides up over everything between the top strip and
    the nav, with a slim combat strip on top; the fight keeps running underneath. Wide screens: arena column left, menu
    panel + nav right. Only the menu's list area scrolls, and only vertically. */
-:root{--top-h:44px;--nav-h:calc(62px + env(safe-area-inset-bottom,0px));color-scheme:dark;
+:root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);/* notch and home bar */
+ --top-h:calc(44px + var(--st));--nav-h:calc(62px + var(--sb));color-scheme:dark;
  --f-title:'Rajdhani','Barlow Condensed','Arial Narrow',sans-serif;--f-body:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
  --bg:#05080f;--panel:rgba(7,14,26,.86);--panel-solid:#070e1a;--tile:rgba(111,230,255,.05);--line:rgba(111,230,255,.35);
  --ink:#e6f6ff;--dim:#8fb3c7;--accent:#6fe6ff;--blood:#ff4d5e;--boss:#9a5bff;--gold:#ffd257;--ok:#5be37a;--sky:#4da3ff;
@@ -71,11 +72,11 @@ svg{flex:none}
 :where(.pill,.iconb>span,.stage,.frame,.bossui,.bossin,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
  .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip)::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--edge-c);clip-path:var(--ring)}
 
-#app{position:relative;max-width:480px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+#app{position:relative;max-width:480px;margin:0 auto;padding:0 var(--sr) 0 var(--sl);height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 .game{flex:1 1 0;display:flex;flex-direction:column}
 .side{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
 /* top strip: level + XP pill, gold pill, settings */
-.top{flex:none;display:flex;align-items:center;gap:6px;height:var(--top-h);padding:0 8px}
+.top{flex:none;display:flex;align-items:center;gap:6px;height:var(--top-h);padding:var(--st) 8px 0}
 .pill{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;--cut:5px}
 .lvlp{flex:1}
 .lvl{font-family:var(--f-title);font-weight:700;font-size:17px;color:var(--ink);white-space:nowrap}
@@ -148,7 +149,7 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .btn.red{font-size:16px}
 
 /* bottom nav: line icon tabs, 2 locked slots for later content */
-.tabs{flex:none;position:relative;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;height:var(--nav-h);border-top:1px solid var(--line);background:var(--nav-bg);padding:0 4px calc(5px + env(safe-area-inset-bottom,0px))}
+.tabs{flex:none;position:relative;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;height:var(--nav-h);border-top:1px solid var(--line);background:var(--nav-bg);padding:0 4px calc(5px + var(--sb))}
 .tab{position:relative;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;background:none;border:0;color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .tab.act{color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
 .tab.locked{opacity:.45}
@@ -158,7 +159,7 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .badge.goldb{background:var(--gold);color:var(--ink-dark)}.dot.gold{background:var(--gold)}.dot[hidden]{display:none}
 .badge.okb{background:var(--ok);color:var(--ink-dark)}
 /* phone menu sheet: covers everything between the top strip and the nav; slides up (no slide with reduced motion) */
-.sheet{position:absolute;left:0;right:0;top:var(--top-h);bottom:var(--nav-h);z-index:5;display:flex;flex-direction:column;background:var(--bg);
+.sheet{position:absolute;left:var(--sl);right:var(--sr);top:var(--top-h);bottom:var(--nav-h);z-index:5;display:flex;flex-direction:column;background:var(--bg);
  transform:translateY(100%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s}
 .sheeton .sheet{transform:none;visibility:visible;transition:transform .25s ease}
 /* combat strip over the sheet: stage, mini HP bar (red = you), progress, or boss HP (purple) + timer; tap it to go back */
@@ -236,8 +237,11 @@ option{background:var(--panel-solid)}
 .toasts{position:fixed;bottom:calc(var(--nav-h) + 8px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:11;width:min(440px,92vw);pointer-events:none}
 .toast{color:var(--ink);padding:9px 14px;animation:fade 3s forwards}
 .toasts.top{bottom:auto;transform:none;left:0;width:auto}/* item found: top of the arena, placed by placeTopToasts() */
+/* a new version is waiting: over the bottom of the arena until tapped */
+.upd{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;min-height:44px}.upd[hidden],.install[hidden]{display:none}
+.install{margin-top:10px;width:100%;text-align:center}
 @keyframes fade{0%{opacity:0;transform:translateY(-6px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}
-.modal{position:fixed;inset:0;background:var(--shade);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+.modal{position:fixed;inset:0;background:var(--shade);display:none;align-items:center;justify-content:center;z-index:10;padding:max(16px,var(--st)) max(16px,var(--sr)) max(16px,var(--sb)) max(16px,var(--sl))}
 .modal.show{display:flex}
 /* .mwrap is the visible panel and stays put; .card inside it holds the content and may scroll */
 .mwrap{width:min(380px,100%);max-height:100%;display:flex;flex-direction:column;--cut:10px;--fill:var(--panel-solid)}
@@ -286,7 +290,7 @@ option{background:var(--panel-solid)}
 .mcd{color:var(--dim);line-height:1.4}.mcb{display:flex;gap:8px}.mcb .btn.gold{flex:1}
 .seg .dot{position:absolute;top:7px;right:6px;margin:0}
 /* Settings, How to play, offline summary */
-.scard{display:flex;flex-direction:column;gap:12px;padding:16px;max-height:calc(100dvh - 32px);overflow-y:auto}
+.scard{display:flex;flex-direction:column;gap:12px;padding:16px;max-height:calc(100dvh - max(16px,var(--st)) - max(16px,var(--sb)));overflow-y:auto}
 .shead{display:flex;align-items:center;justify-content:space-between}.shead h2{margin:0;font-size:26px}.shead .xbtn{margin:-4px -6px -4px 0}
 .slist,.savecard{flex:none;--fill:var(--tile);overflow:hidden}
 .srow{position:relative;width:100%;display:flex;align-items:center;gap:12px;min-height:48px;padding:0 12px;background:none;border:0;border-bottom:1px solid var(--row);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
@@ -316,12 +320,14 @@ option{background:var(--panel-solid)}
 .btnrow{display:flex;gap:8px;margin-top:12px}.btnrow .btn{flex:1}
 /* Wide screens: arena column left, menu panel (always open, no sheet) + nav right, both full height */
 @media (min-width:820px) and (min-aspect-ratio:1/1){
- #app{max-width:none;flex-direction:row;justify-content:center;gap:16px;padding:12px}
+ :root{--top-h:44px}
+ #app{max-width:none;flex-direction:row;justify-content:center;gap:16px;padding:calc(12px + var(--st)) calc(12px + var(--sr)) calc(12px + var(--sb)) calc(12px + var(--sl))}
+ .top{padding-top:0}
  .game{flex:0 1 520px}
  .side{flex:0 1 460px;gap:8px}
  .sheet{position:static;flex:1 1 0;min-height:0;transform:none;visibility:visible;transition:none;background:none}
  .cstrip,.grab,.sheethead{display:none}
  .sheetbox{margin:0;padding-top:10px}
  .tabs{height:auto;border:1px solid var(--line);padding:0 4px 4px}
- .toasts{bottom:16px}
+ .toasts{bottom:calc(16px + var(--sb))}
 }

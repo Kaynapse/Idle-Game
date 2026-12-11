@@ -1,8 +1,10 @@
-# Idle RPG (working title)
+# Space IDLE
+
+**Play: https://kaynapse.github.io/spaceIDLE/**
 
 A tap-free idle RPG: your hero fights on his own in a box arena, grows from how he fights (mastery and mutations), and keeps progressing while you're away.
 
-Current build: **v0.4.99** (Warrior-only prototype).
+Current build: **v0.4.991** (Warrior-only prototype).
 
 ## Run it
 
@@ -12,11 +14,17 @@ Tests: `pip install playwright`, `python -m playwright install chromium` once, t
 
 Progress saves in the browser. Cloud save across devices works only when the game runs inside Claude (the published artifact).
 
+## Deploying
+
+GitHub Pages serves the `main` branch from its root: every push goes live within about a minute. Bump `VERSION` in `js/config.js` with every push, or players who already have the game won't be offered the update. New game files go into the list in `sw.js` (a test checks it).
+
 ## Project layout
 
 | Path | What lives there |
 | --- | --- |
 | `index.html` | Page layout only. Loads the CSS and the scripts in order. |
+| `manifest.webmanifest` | Name, icons and colours of the installed app. |
+| `sw.js` | Service worker: offline play and updates. |
 | `css/style.css` | All styles. |
 | `js/config.js` | **Tuning numbers and content data**: formulas, rarities, weapons, training, extra stats, mutations. Balance changes go here. |
 | `js/audio.js` | Sound: `play(name)` for every game sound, built from the `SOUNDS` table in config.js (synth recipes now, audio files later). |
@@ -31,9 +39,11 @@ Progress saves in the browser. Cloud save across devices works only when the gam
 | `js/render.js` | Drawing the arena: background, sprites, effects, damage numbers. |
 | `assets/sprites/` | The pixel-art images. They must be published along with the scripts. |
 | `assets/fonts/` | The fonts (Rajdhani, Barlow Condensed) and their licence. Publish them too. |
+| `assets/icons/` | App icons, made by `tools/sprites/icons.py`. |
 | `js/ui.js` | HUD, Hero / Mastery / Gear panels, item comparison, toasts, modals. |
 | `js/help.js` | In-game help text (the "?" button). |
 | `js/input.js` | Buttons and taps. |
+| `js/pwa.js` | Starts the service worker, the Update ready button, the Install button. |
 | `js/main.js` | Game loop and boot. Loaded last. |
 | `tests/run_tests.py` | Browser tests (Python + Playwright). Run before every commit. |
 | `tools/` | Balance scripts (Python): `boss_bot.py` plays the game headless and reports boss fights, pacing and gold; `balance_sim.py` simulates pacing. `data_reference.py` writes `docs/DATA.md`. |

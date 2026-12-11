@@ -4,7 +4,7 @@ Rules for working on this repo. Read README.md for the file layout.
 
 ## The game
 
-A tap-free idle RPG. The hero fights on his own in a box arena; the player never taps to attack. Design goals, in priority order:
+**Space IDLE** (written exactly like that) is a tap-free idle RPG. The hero fights on his own in a box arena; the player never taps to attack. Design goals, in priority order:
 1. Every build is viable: no single "correct" weapon, mutation or stat path.
 2. Progression differs per player (mastery grows from how you fight, mutation picks, gear rolls).
 3. Active play and offline play are both worth it.
@@ -18,6 +18,7 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 - Each JS file starts with a one-line comment saying what it holds, then `'use strict';`.
 - Mobile first: one portrait column, max 480px wide, touch targets at least 44px tall. The page never scrolls (one screen, 100dvh); only lists inside the panel do, and only vertically. Nothing ever scrolls sideways.
 - Content is data first: new mutations, extra stats, enemy types and similar go into `js/config.js` as entries, not as new engine code, wherever possible. All tuning numbers live in `config.js`.
+- The game is served from a sub-path (kaynapse.github.io/spaceIDLE): every path is relative. A new game file also goes into the `PRECACHE` list in `sw.js`. `js/config.js` must not touch the page while loading, because `sw.js` imports it.
 - All storage goes through `js/save.js`. Nothing else touches `localStorage` or the cloud.
 - Changing the save format needs a migration in `withDefaults()` in `js/state.js`, and a bump of `v` in `newState()`. Existing players must never lose progress.
 - Offline progress is computed from timestamps, never from a running timer.
@@ -30,14 +31,14 @@ Current state: Warrior-only prototype. Classes, dungeons and prestige come later
 - A digit never rolls over on its own: after .9 the last number keeps counting without an extra dot (v0.4.9.9 → v0.4.91 → v0.4.92 …) until Martin decides on the next increment (e.g. v0.5.0). No new dot levels.
 - Small patches. One patch = one commit = one tag (`git tag v0.4.0`). Don't bundle unrelated changes.
 - Commit message: first line `vX.Y.Z: short summary`, then a few lines in plain words on what changed for the player.
-- Update the version in the ⚙ settings modal in `index.html` ("Prototype vX.Y.Z") and in README.md ("Current build") in the same commit.
+- Update `VERSION` in `js/config.js` (Settings and the service worker read it; without a bump, players are never offered the update) and the version in README.md ("Current build") in the same commit.
 - Add the patch to the top of `CHANGELOG.md` in the same commit, in its format. Only changes in this patch; never planned work.
 - Add the patch to the top of `PATCH_NOTES` in `js/config.js` in the same commit (the in-game What's new): version, then 1-6 short lines in plain player words, one change per line. Leave out code-only changes; a patch with nothing for players adds no entry. The tests check that the top entry is not newer than the version in the settings modal.
 - Push commits and tags: `git push && git push --tags`.
 
 ## Before committing
 
-- Run `python tests/run_tests.py` (about 10 seconds; tests run side by side). All tests must pass. It checks: the game boots and fights, the tabs, menu sheet and help (from Settings) render, old saves migrate, offline progress and its cap, boss timer and banner, enemy roles and spawn patterns, the one-screen layout at phone and desktop sizes, the gear grid, item card and salvage mode, Hero › Stats tiles and their breakdowns, Training cards, the Mastery tree, Settings rows and How to play topics, the offline summary, sound (play() rules, the SOUNDS table, no Web Audio), the volume setting, hit flashes, NEW tags, bag expansion, loot orbs and top toasts, What's new, the cloud-save conflict rules, the device-only warning, and save codes (copy, load, reject, migrate), the holo rules (fonts, colours only as tokens in `:root`, line icons, cut corners, reward edges), game feel (effects never change a fight, freezes, shake, particles, damage numbers, red edges, the boss's entrance, the Screen effects switch), the bundled fonts and the layout without them, that nothing loads from the network, the sprites (files and sizes, which sprite for which role and chapter, whole-pixel drawing, Leo's animation, missing images), item icons and arenas (including Mars contrast and staying below the horizon), and that `docs/DATA.md` matches config.js. While working on one area, `python tests/run_tests.py sheet layout` runs only the tests whose names match.
+- Run `python tests/run_tests.py` (about 10 seconds; tests run side by side). All tests must pass. It checks: the game boots and fights, the tabs, menu sheet and help (from Settings) render, old saves migrate, offline progress and its cap, boss timer and banner, enemy roles and spawn patterns, the one-screen layout at phone and desktop sizes, the gear grid, item card and salvage mode, Hero › Stats tiles and their breakdowns, Training cards, the Mastery tree, Settings rows and How to play topics, the offline summary, sound (play() rules, the SOUNDS table, no Web Audio), the volume setting, hit flashes, NEW tags, bag expansion, loot orbs and top toasts, What's new, the cloud-save conflict rules, the device-only warning, and save codes (copy, load, reject, migrate), the holo rules (fonts, colours only as tokens in `:root`, line icons, cut corners, reward edges), game feel (effects never change a fight, freezes, shake, particles, damage numbers, red edges, the boss's entrance, the Screen effects switch), the bundled fonts and the layout without them, that nothing loads from the network, hosting (name, manifest, relative paths, the precache list, the service worker offline and updating, the install button, notch insets), the sprites (files and sizes, which sprite for which role and chapter, whole-pixel drawing, Leo's animation, missing images), item icons and arenas (including Mars contrast and staying below the horizon), and that `docs/DATA.md` matches config.js. While working on one area, `python tests/run_tests.py sheet layout` runs only the tests whose names match.
 - When a patch adds a feature or changes saving, add a test for it to `tests/run_tests.py`. A save format change needs a test that loads a save from the previous version.
 - After changing `js/config.js`, run `python tools/data_reference.py` to regenerate `docs/DATA.md` (a test fails while it is out of date).
 - For balance changes, run `python tools/boss_bot.py 3` (a few times; results vary) or `python tools/balance_sim.py`, and check pacing before and after.

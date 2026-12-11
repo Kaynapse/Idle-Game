@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Idle RPG v0</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Space IDLE</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#05080f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Space IDLE">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -22,6 +30,7 @@
   <div class="frame" id="frame"><canvas id="cv"></canvas>
     <i class="redge" id="redge"></i>
     <div class="bossin" id="bossin" hidden><span>Boss</span><b id="bossinname"></b></div>
+    <button class="btn gold upd" id="update" data-a="update" hidden>Update ready · Tap to reload</button>
     <div class="bossui" id="bossui" hidden>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" class="crown"><path d="M4 19h16l1.5-11-5 4L12 5l-4.5 7-5-4z"/></svg>
       <div class="bossmid"><div class="bosshead"><span class="bossname" id="bossname">Warlord</span><span class="bosshp" id="bosshp"></span></div>
@@ -84,7 +93,9 @@
     <div class="saverow"><div class="sinfo"><div><b id="sync">Connecting save…</b> <span class="flag warn" id="devonly" hidden>⚠ Device only</span></div><div class="small" id="syncago"></div></div><button class="btn gold" data-a="save">Save now</button></div>
     <div class="saverow"><span class="small">Back up your save</span><span class="btns"><button class="btn" data-a="codeCopy">Copy code</button><button class="btn" data-a="codeLoad">Load code</button></span></div>
   </div>
-  <div class="sfoot"><span class="small" id="version">Prototype v0.4.99 · Warrior only</span><button class="btn danger" data-a="wipe">Reset save</button></div>
+  <button class="btn install" id="installb" data-a="install" hidden>Install app</button>
+  <div class="small install" id="iosinstall" hidden>Install: copy your save code, tap Share, then Add to Home Screen, and load the code there</div>
+  <div class="sfoot"><span class="small" id="version"></span><button class="btn danger" data-a="wipe">Reset save</button></div>
 </div></div></div>
 
 <script src="js/config.js"></script>
@@ -101,6 +112,7 @@
 <script src="js/ui.js"></script>
 <script src="js/help.js"></script>
 <script src="js/input.js"></script>
+<script src="js/pwa.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

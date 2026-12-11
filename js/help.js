@@ -15,7 +15,7 @@ const HELP_TOPICS=[
  ['away','While you are away','<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
   `Your hero farms your best cleared stage at ${OFFLINE_EFF*100}% speed, for up to ${OFFLINE_CAP_S/3600} hours.`],
  ['save','Saving','<path d="M4 4h12.5L20 7.5V20H4zM8 4v5h7V4M8 20v-6h8v6"/>',
-  'The game saves on its own, and to your Claude account when cloud save is on. <b>Copy code</b> in Settings backs up your whole save.']];
+  GAME_NAME+' saves on its own, and to your Claude account when cloud save is on. <b>Copy code</b> in Settings backs up your whole save.']];
 const HELP_HTML=`<div class="shead"><h2>How to play</h2><button class="xbtn" data-a="closeModal" aria-label="Close">${uiIcon('x')}</button></div>
 <div class="slist">${HELP_TOPICS.map(([k,n,ic,t])=>`<div class="htopic" data-k="${k}"><button class="srow" data-a="helpTopic" data-k="${k}" aria-expanded="false">
  <span class="sic">${lineIcon(ic)}</span><span class="sn">${n}</span><span class="chev">${uiIcon('right')}</span></button>

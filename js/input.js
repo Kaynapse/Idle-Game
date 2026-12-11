@@ -44,6 +44,8 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='codeRead'){checkSaveCode();return;}
  else if(a==='codeDo'){loadSaveCode();return;}
  else if(a==='deviceOk'){deviceOnlySeen();$('modal').classList.remove('show');return;}
+ else if(a==='update'){applyUpdate();return;}
+ else if(a==='install'){installApp();return;}
  else if(a==='closeModal'){closeCard();R.codeSave=null;$('modal').classList.remove('show');return;}
  saveGame();dirty();}
 document.addEventListener('click',e=>{if(e.target.id==='modal'&&R.card){closeCard();return;}// a tap outside the item card closes it

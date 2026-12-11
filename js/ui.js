@@ -90,7 +90,7 @@ function openCard(id){const it=findItem(id);if(!it)return;if(it.fresh){delete it
 // What's new: patch notes, newest first; opening them clears the gold dot on ⚙.
 const notesUnread=()=>S.seenNotes!==PATCH_NOTES[0][0];
 function showNotes(){S.seenNotes=PATCH_NOTES[0][0];saveGame();
- showModal(`<h2>What's new</h2><div class="notes">${PATCH_NOTES.map(([v,l])=>`<section><h3>v${v}</h3><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></section>`).join('')}</div>
+ showModal(`<h2>What's new in ${GAME_NAME}</h2><div class="notes">${PATCH_NOTES.map(([v,l])=>`<section><h3>v${v}</h3><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></section>`).join('')}</div>
   <button class="btn gold" style="width:100%;margin-top:12px" data-a="closeModal">Close</button>`,'notesc');}
 // Salvage mode quick chips: each adds or removes its group; none ever picks a locked item or an upgrade.
 const SALV_CHIPS=[['c','Commons',it=>it.rar===0],['u','Uncommons',it=>it.rar===1],['r','Rares',it=>it.rar===2],['n','Not upgrades',()=>true]];
@@ -187,8 +187,9 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
 // Settings rows that show saved values (opened, or after a change)
 function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textContent=$('autosalv').selectedOptions[0].text;
  $('soundsw').setAttribute('aria-checked',String(!!S.sound));$('fxsw').setAttribute('aria-checked',String(!!S.fx));const v=Math.round(S.volume*100);$('volume').value=v;$('volv').textContent=v+'%';
- $('volume').disabled=!S.sound;$('volrow').classList.toggle('off',!S.sound);saveAgo();}
-function updateHud(){const st=stats(),h=R.hero;placeTopToasts();if($('settings').classList.contains('show'))saveAgo();
+ $('volume').disabled=!S.sound;$('volrow').classList.toggle('off',!S.sound);saveAgo();
+ $('version').textContent=`${GAME_NAME} v${VERSION} · Warrior only`;}
+function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidden=!R.update||!!R.intro;if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar
  const bs=isBoss(),i=stageIdx();$('stagelbl').textContent=`Stage ${S.chapter}-${S.stage}${bs?' · Boss':''}`;$('bossui').hidden=!bs||!!R.intro;$('stwrap').hidden=bs;

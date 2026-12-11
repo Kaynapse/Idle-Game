@@ -7,7 +7,7 @@ Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m play
 Tests run side by side, each in its own browser context; output is printed in a fixed order.
 Exits with code 1 if any test fails. Takes about 15 seconds.
 """
-import asyncio, collections, contextvars, json, os, re, sys, time, zlib
+import asyncio, collections, contextvars, functools, http.server, json, os, re, shutil, struct, sys, tempfile, threading, time, zlib
 sys.stdout.reconfigure(errors='backslashreplace')  # Windows consoles can't print every symbol
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -510,7 +510,7 @@ async def test_settings(browser):
     st = await page.evaluate('({best:S.best,level:S.level,toast:document.getElementById("toasts").innerText})')
     await page.click('[data-a=closeSettings]')
     closed = not await page.is_visible('#settings.show')
-    ok = (shown and 'Prototype v' in text and saved and st['best'] == -1 and st['level'] == 1
+    ok = (shown and 'Space IDLE v' in text and saved and st['best'] == -1 and st['level'] == 1
           and 'Save reset' in st['toast'] and closed and auto == 2)
     check('settings: opens from the gear button; auto-salvage, Save now and Reset save work', ok and not errors,
           errors or (shown, text[:60], auto, saved, st, closed))
@@ -946,7 +946,7 @@ async def test_whats_new(browser):
     stays = not await page.is_visible('#ndot') and await page.evaluate('S.seenNotes') == first
     # The top entry may be older than the build (a patch with nothing for players adds no note), never newer
     vt = lambda s: tuple(int(x) for x in s.split('.'))
-    build = re.search(r'Prototype v([\d.]+) ', version)
+    build = re.search(r'Space IDLE v([\d.]+) ', version)
     ok = (not fresh_dot and dot and dot2 and build and vt(first) <= vt(build.group(1)) and heads[0] == f'v{first}'
           and heads[-1] == 'v0.4.0' and all(0 < n <= 6 for n in lines) and fits and settings_closed and cleared and stays)
     check("what's new: opens from Settings, newest patch first and not newer than the build, gold dot until read (saved)",
@@ -2080,6 +2080,253 @@ async def test_fonts(browser):
     await page.context.close()
 
 
+ROOT = Path(__file__).resolve().parent.parent
+read = lambda f: (ROOT / f).read_text(encoding='utf-8')
+
+
+async def test_name(browser):
+    page, errors = await open_game(browser)
+    await page.evaluate('showNotes()')
+    head = await page.inner_text('#mcard h2')
+    got = await page.evaluate('[GAME_NAME,SAVE_KEY,document.title,HELP_HTML.includes(GAME_NAME)]')
+    old = [f.name for f in [ROOT / 'index.html', ROOT / 'manifest.webmanifest', ROOT / 'README.md', *(ROOT / 'js').glob('*.js')]
+           if re.search(r'idle[ -]rpg v|Idle RPG|Prototype v', f.read_text(encoding='utf-8'))]
+    check('name: the game is called Space IDLE everywhere, and the save key is unchanged',
+          got == ['Space IDLE', KEY, 'Space IDLE', True] and 'SPACE IDLE' in head.upper() and read('README.md').startswith('# Space IDLE')
+          and json.loads(read('manifest.webmanifest'))['name'] == 'Space IDLE' and not old and not errors, (got, head, old, errors))
+    await page.context.close()
+
+
+async def test_hosting_files(browser):
+    m, html = json.loads(read('manifest.webmanifest')), read('index.html')
+    want = {'name': 'Space IDLE', 'short_name': 'Space IDLE', 'start_url': './', 'scope': './', 'display': 'standalone',
+            'orientation': 'portrait', 'background_color': '#05080f', 'theme_color': '#05080f'}
+    size = lambda f: 'x'.join(map(str, struct.unpack('>II', (ROOT / f).read_bytes()[16:24])))
+    icons = [(i['src'], i['sizes']) for i in m['icons']] + [('assets/icons/favicon-32.png', '32x32'), ('assets/icons/apple-touch-icon.png', '180x180')]
+    bad = [(f, s) for f, s in icons if not (ROOT / f).exists() or size(f) != s]
+    tags = ['rel="manifest" href="manifest.webmanifest"', 'href="assets/icons/favicon-32.png"', 'rel="apple-touch-icon"', 'name="theme-color" content="#05080f"',
+            'name="apple-mobile-web-app-capable"', 'name="mobile-web-app-capable"', 'content="black-translucent"', 'content="Space IDLE"', 'viewport-fit=cover']
+    check('hosting: the manifest, its icons (real sizes), the head tags and .nojekyll are in place',
+          all(m.get(k) == v for k, v in want.items()) and [i.get('purpose') for i in m['icons']] == [None, None, 'maskable'] and not bad
+          and all(x in html for x in tags) and (ROOT / '.nojekyll').exists(), (m, bad, [x for x in tags if x not in html]))
+
+
+async def test_relative_paths(browser):
+    files = [ROOT / 'index.html', ROOT / 'sw.js', *(ROOT / 'css').glob('*.css'), *(ROOT / 'js').glob('*.js')]
+    bad = [(f.name, m) for f in files for m in re.findall(r"""(?:(?:src|href)\s*=\s*["'`]?/|url\(\s*["']?/|(?:register|fetch)\(\s*["'`]/)[^\s>)]*""", f.read_text(encoding='utf-8'))]
+    check('hosting: no path starts with /, so the game works in a sub-folder', not bad, bad)
+
+
+GAME_FILES = ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'assets']
+
+
+async def test_precache_list(browser):
+    sw = read('sw.js')
+    listed = re.findall(r"'([^']+)'", re.search(r'PRECACHE=\[(.*?)\]', sw, re.S)[1])
+    disk = {f.relative_to(ROOT).as_posix() for d in GAME_FILES for f in ([ROOT / d] if (ROOT / d).is_file() else (ROOT / d).rglob('*')) if f.is_file()}
+    disk = (disk - {'sw.js'}) | {'./'}
+    version = re.search(r"VERSION='([\d.]+)'", read('js/config.js'))[1]
+    check('hosting: the service worker keeps exactly the files of the game, and takes its version from config.js (README matches)',
+          set(listed) == disk and len(listed) == len(set(listed)) and "importScripts('js/config.js')" in sw and "'space-idle-'+VERSION" in sw
+          and f'**v{version}**' in read('README.md'), (disk ^ set(listed), version))
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+async def served(browser, **kw):
+    """The game's files served from http://127.0.0.1/spaceIDLE/, as on GitHub Pages. Returns page, context, folder, url, errors, bad, stop."""
+    tmp = Path(tempfile.mkdtemp())
+    for f in GAME_FILES:
+        src, dst = ROOT / f, tmp / 'spaceIDLE' / f
+        dst.parent.mkdir(exist_ok=True)
+        shutil.copytree(src, dst) if src.is_dir() else shutil.copy(src, dst)
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHandler, directory=str(tmp)))
+    server.handle_error = lambda *a: None  # a browser closing mid-download is fine
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}/'
+    ctx = await browser.web_context(**{'viewport': {'width': 390, 'height': 844}, **kw})
+    errors, bad, down = [], [], []
+    ctx.on('request', lambda r: None if r.url.startswith((base, 'data:', 'blob:')) else bad.append(r.url))
+    ctx.on('response', lambda r: bad.append((r.status, r.url)) if r.status >= 400 else None)
+    page = await ctx.new_page()
+    page.on('pageerror', lambda e: errors.append(str(e)))
+
+    def stop_server():
+        if not down:
+            down.append(1)
+            server.shutdown()
+            server.server_close()
+
+    async def stop():
+        await ctx.close()
+        stop_server()
+        shutil.rmtree(tmp, ignore_errors=True)
+    stop.server = stop_server
+    return page, ctx, tmp / 'spaceIDLE', base + 'spaceIDLE/', errors, bad, stop
+
+
+CONTROLLED = "navigator.serviceWorker.ready.then(()=>true)"
+
+
+async def test_web_app(browser):
+    page, ctx, folder, url, errors, bad, stop = await served(browser)
+    try:
+        await page.goto(url)
+        await booted(page)
+        await page.wait_for_selector('#mcard.devwarn', timeout=5000)
+        notice = await page.inner_text('#mcard')
+        await page.click('[data-a=deviceOk]')
+        await page.evaluate(CONTROLLED)
+        await page.wait_for_timeout(500)
+        first = await page.evaluate("({update:!!R.update||!document.getElementById('update').hidden})")
+        await page.reload()
+        await booted(page)
+        ctl = await page.evaluate("({scope:(navigator.serviceWorker.controller||{}).scriptURL})")
+        await page.wait_for_timeout(1200)
+        again = await page.is_visible('#modal.show')
+        await page.click('[data-a=settings]')
+        line = await page.inner_text('#sync')
+        check('hosting: served from /spaceIDLE/ the game boots with no missing files, and the service worker takes over after one reload',
+              ctl['scope'] == url + 'sw.js' and not first['update'] and not bad and not errors, (ctl, first, bad, errors))
+        check("hosting: on the game's own address the device-only notice shows once, and Settings says where the save is",
+              'SAVED ON THIS DEVICE' in notice.upper() and 'Copy code' in notice and 'Claude' not in notice and not again
+              and line == 'Saved on this device · back it up with a save code', (notice, again, line))
+        stop.server()
+        await ctx.set_offline(True)
+        n = len(bad)
+        await page.reload()
+        await booted(page)
+        off = await page.evaluate("""(async()=>{await document.fonts.load('700 16px Rajdhani');const names=(await (await caches.open((await caches.keys())[0])).keys()).map(r=>r.url);
+          const pics=names.filter(u=>/sprites.*png$/.test(u));
+          const ok=await Promise.all(pics.map(u=>new Promise(y=>{const i=new Image();i.onload=()=>y(true);i.onerror=()=>y(false);i.src=u;})));
+          return {font:[...document.fonts].some(f=>f.family.includes('Rajdhani')&&f.status==='loaded'),pics:ok.length,ok:ok.every(Boolean)};})()""")
+        k = await page.evaluate('({kills:R.kills,best:S.best})')
+        await page.goto(url + 'index.html?from=home')
+        await booted(page)
+        check('hosting: with the server gone and no network the game still opens, fonts and sprites included',
+              off['font'] and off['ok'] and off['pics'] > 30 and len(bad) == n and not errors, (off, k, bad[n:], errors))
+    finally:
+        await stop()
+
+
+async def test_worker_update(browser):
+    page, ctx, folder, url, errors, bad, stop = await served(browser)
+    try:
+        await page.goto(url)
+        await booted(page)
+        await page.click('[data-a=deviceOk]')
+        await page.evaluate(CONTROLLED)
+        await page.reload()
+        await booted(page)
+        await page.evaluate("S.gold=777777;saveGame()")
+        cfg = folder / 'js/config.js'
+        cfg.write_text(re.sub(r"VERSION='[\d.]+'", "VERSION='9.9.9'", cfg.read_text(encoding='utf-8')), encoding='utf-8')
+        await page.evaluate("R.intro={t:0,len:1e9,calm:true};stepIntro=()=>{};swReg.update().then(()=>1)")
+        await page.wait_for_function('R.update&&swReg.waiting', timeout=10000)
+        await page.wait_for_timeout(200)
+        intro = await page.is_visible('#update')
+        await page.evaluate('endIntro()')
+        await page.wait_for_selector('#update:not([hidden])', timeout=5000)
+        old = await page.evaluate("({v:VERSION,h:document.getElementById('update').offsetHeight})")
+        loads = []
+        page.on('load', lambda p: loads.append(1))
+        await page.click('#update')
+        await page.wait_for_function("typeof VERSION!=='undefined'&&VERSION==='9.9.9'", timeout=10000)
+        await booted(page)
+        await page.wait_for_timeout(1500)
+        new = await page.evaluate("caches.keys().then(k=>({v:VERSION,k,gold:S.gold,upd:!document.getElementById('update').hidden}))")
+        check('update: "Update ready" waits for the boss entrance, and tapping it reloads once into the new version with the save kept',
+              not intro and old['v'] != '9.9.9' and old['h'] >= 44 and new['k'] == ['space-idle-9.9.9'] and 777777 <= new['gold'] < 778777
+              and not new['upd'] and len(loads) == 1 and not bad and not errors, (intro, old, new, loads, bad, errors))
+    finally:
+        await stop()
+
+
+async def test_no_worker_on_file(browser):
+    page, errors = await open_game(browser, "window.__reg=0;if(window.ServiceWorkerContainer)ServiceWorkerContainer.prototype.register=()=>{window.__reg++;return Promise.reject()};")
+    await page.wait_for_timeout(500)
+    r = await page.evaluate("({n:window.__reg,c:!!(navigator.serviceWorker&&navigator.serviceWorker.controller),site:SITE})")
+    check('hosting: opened from disk the game never registers a service worker', r == {'n': 0, 'c': False, 'site': False} and not errors, (r, errors))
+    await page.context.close()
+    page, ctx, folder, url, errors, bad, stop = await served(browser)
+    try:
+        (folder / 'frame.html').write_text('<iframe src="index.html" width=390 height=800></iframe>')
+        await page.goto(url + 'frame.html')
+        frame = page.frames[1]
+        await frame.wait_for_function("typeof R==='object'&&document.getElementById('hptxt').textContent!=='HP'")
+        await page.wait_for_timeout(500)
+        r = await frame.evaluate("navigator.serviceWorker.getRegistrations().then(l=>[l.length,SITE])")
+        check('hosting: inside another page (like the play-test link) it never registers one either', r == [0, False] and not errors, (r, errors))
+    finally:
+        await stop()
+
+
+async def test_install(browser):
+    page, ctx, folder, url, errors, bad, stop = await served(browser)
+    try:
+        await page.goto(url)
+        await booted(page)
+        await page.click('[data-a=deviceOk]')
+        await page.click('[data-a=settings]')
+        seen = lambda: page.evaluate("['installb','iosinstall'].map(i=>document.getElementById(i).offsetHeight>0)")
+        ask = "(()=>{const e=new Event('beforeinstallprompt',{cancelable:true});window.__p=0;e.prompt=()=>window.__p++;dispatchEvent(e);return e.defaultPrevented})()"
+        before = await seen()
+        stopped = await page.evaluate(ask)
+        shown = await seen()
+        tall = await page.evaluate("document.getElementById('installb').offsetHeight")
+        fits = await page.evaluate("(()=>{const c=document.querySelector('.scard');return c.scrollWidth<=c.clientWidth})()")
+        await page.click('#installb')
+        tapped = await page.evaluate('window.__p'), await seen()
+        await page.evaluate(ask + ";dispatchEvent(new Event('appinstalled'))")
+        done = await seen()
+        check('install: the button shows in Settings only when the browser offers it, asks once, and goes away after installing',
+              before == [False, False] and stopped and shown == [True, False] and tall >= 44 and fits and tapped == (1, [False, False])
+              and done == [False, False] and not errors, (before, stopped, shown, tall, tapped, done, errors))
+    finally:
+        await stop()
+    ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+    page, ctx, folder, url, errors, bad, stop = await served(browser, user_agent=ua)
+    try:
+        await page.goto(url)
+        await booted(page)
+        ios = await page.evaluate("[document.getElementById('installb').hidden,document.getElementById('iosinstall').hidden,document.getElementById('iosinstall').textContent]")
+        home = await page.evaluate("(()=>{Object.defineProperty(navigator,'standalone',{value:true});showInstall();return document.getElementById('iosinstall').hidden})()")
+        check('install: an iPhone gets the Share instructions with the save-code reminder instead, until it is installed',
+              ios[:2] == [True, False] and 'save code' in ios[2] and home and not errors, (ios, home, errors))
+    finally:
+        await stop()
+
+
+async def test_safe_areas(browser):
+    ctx = await browser.new_context(viewport={'width': 390, 'height': 844})
+    page = await ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    cdp = await ctx.new_cdp_session(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47, 'bottom': 34}})
+    await page.goto(GAME)
+    await booted(page)
+    R = """()=>{const r=q=>{const b=document.querySelector(q).getBoundingClientRect();return [b.top,b.bottom]};
+      return {pill:r('.lvlp'),cog:r('#toprow .iconb'),frame:r('#frame'),nav:r('#tabs'),tab:r('.tab'),sheet:r('#sheet'),scroll:document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth}}"""
+    g = await page.evaluate(R)
+    await page.click('.tab[data-tab=gear]')
+    await page.wait_for_timeout(400)
+    s = await page.evaluate(R)
+    await page.click('[data-a=closeSheet]')
+    await page.evaluate("onAction({dataset:{a:'settings'}});installAsk={};showInstall()")
+    card = await page.evaluate("(()=>{const b=document.querySelector('#settings .mwrap').getBoundingClientRect(),c=document.querySelector('.scard'),d=c.getBoundingClientRect();return [b.top,b.bottom,d.bottom<=b.bottom+1]})()")
+    await page.evaluate("onAction({dataset:{a:'closeSettings'}});showNotes()")
+    notes = await page.evaluate("(()=>{const b=document.querySelector('#modal .mwrap').getBoundingClientRect();return [b.top,b.bottom]})()")
+    check('safe areas: with a notch and a home bar nothing sits under them, and the one-screen layout holds',
+          g['pill'][0] >= 47 and g['cog'][0] >= 47 and g['tab'][1] <= 810 and g['nav'][1] == 844 and g['frame'][1] - g['frame'][0] > 300 and g['scroll']
+          and s['sheet'][0] >= 91 and s['sheet'][1] <= s['nav'][0] + 1 and card[0] >= 47 and card[1] <= 810.5 and card[2]
+          and notes[0] >= 47 and notes[1] <= 810.5 and not errors, (g, s, card, notes, errors))
+    await ctx.close()
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_spawn_patterns, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
@@ -2087,7 +2334,8 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
          test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts,
          test_sprite_files, test_sprite_choice, test_sprite_drawing, test_sprite_missing, test_pixel_icons, test_arenas, test_mars_contrast, test_ground,
-         test_feel_same_fight, test_feel_freeze, test_feel_shake, test_feel_particles, test_feel_numbers, test_feel_edges, test_feel_boss_intro, test_feel_setting, test_fonts)
+         test_feel_same_fight, test_feel_freeze, test_feel_shake, test_feel_particles, test_feel_numbers, test_feel_edges, test_feel_boss_intro, test_feel_setting, test_fonts,
+         test_name, test_hosting_files, test_relative_paths, test_precache_list, test_web_app, test_worker_update, test_no_worker_on_file, test_install, test_safe_areas)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 
@@ -2111,7 +2359,7 @@ async def main():
             ctx = await new_context(**kw)
             await ctx.route(re.compile(r'^(https?|wss?):'), block)
             return ctx
-        browser.new_context = offline_context
+        browser.new_context, browser.web_context = offline_context, new_context  # web_context: only for the local test server (served())
 
         async def run(test):
             buf = []

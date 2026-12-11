@@ -4,6 +4,15 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.991 (2026-12-11)
+
+- **Build:** The game is now called Space IDLE. The save key and save codes keep their old prefixes, so no progress is lost.
+- **Build:** Installable app for GitHub Pages: manifest, icons, notch and home-bar spacing, and an Install button in Settings (instructions on iPhone).
+- **Build:** Plays offline (service worker). A new version shows "Update ready · Tap to reload" over the arena; nothing reloads until it's tapped.
+- **Build:** On GitHub Pages a one-time notice says progress is saved on this device, and the browser is asked not to clear it. The claude.ai link is unchanged.
+- **Design:** Leo holds his greatsword in both hands, in a low guard; new greatsword icon.
+- **Code:** The version lives in `VERSION` (config.js). Tests serve the game from a sub-folder, cut the network, and update it.
+
 ## v0.4.99 (2026-12-09)
 
 - **Build:** Game feel, with every number in `GAME_FEEL` (config.js). Freeze frames on crits, kills, heavy hits (over 5% of max HP) and boss kills; the fight then runs up to 10% faster until the lost time is made up. Screen shake in whole art pixels. Damage numbers pop, hop and no longer overlap. Impact sparks, a crit star, pixel shards and a ring on kills. Leo lunges into hits and flinches back.
