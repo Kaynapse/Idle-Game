@@ -4,6 +4,11 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.996 (2026-12-11)
+
+- **Fix:** The arena could turn black with smeared trails on phones after switching apps: Android throws away the arena's cached picture in the background. Every frame now starts by clearing the arena with the place's ground colour, and the arena, the sprites' hit-flash copies and the damage numbers are drawn again when their canvas is lost or the game comes back to the screen.
+- **Code:** Tests that reload the game now load it from a test web address: a page opened from disk could come back from a reload with empty storage, which made the Screen effects test fail about 1 run in 3. A check keeps every reload on that address.
+
 ## v0.4.995 (2026-12-11)
 
 - **Design:** Stages fill a threat meter instead of counting kills: each enemy adds its HP compared with a grunt (`STAGE_THREAT`). The bar shows a percentage.
