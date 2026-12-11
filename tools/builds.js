@@ -82,12 +82,24 @@ function setBuild(b,cp){S=newState();S.sound=false;S.level=cp.level;S.training=s
  S.best=cp.idx-1;S.autoPush=true;R.swCd=0;Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,swing:0});R.newCh=0;R.fx=[];R.loot=[];R.dying=[];R.fails=0;R.dmgBy={};R.dmgBase=0;setIdx(cp.idx);}
 // Plays it for some minutes of game time by the bot's rules (push, and farm 120 s after a defeat), without buying, equipping or picking anything.
 // progress = stages gained: the furthest point reached, with the part of that stage that was done (threat meter, or the boss's HP).
+// stageT = the average time from the start of a normal stage to its clear (farmed ones too), for the sweep's chapter time. A build that cleared none
+// gets the time a whole stage would take at its pace (run time ÷ the part of the stage it did), like the boss benchmark; null only if it did none.
 function playBuild(b,cp,minutes){return withRandom(buildRnd(b.seed*31+cp.idx),()=>{setBuild(b,cp);
- const st=stats(),p=powerBuckets(),boss=chap(cp.idx)*STAGES_PER_CHAPTER+STAGES_PER_CHAPTER-1;let far=cp.idx,farm=0;
+ const st=stats(),p=powerBuckets(),boss=chap(cp.idx)*STAGES_PER_CHAPTER+STAGES_PER_CHAPTER-1;let far=cp.idx,farm=0,now=0,t0=0;const took=[];
  const look=()=>{const i=stageIdx();far=Math.max(far,S.best+1);if(i>S.best){const e=R.enemies.find(e=>e.boss);far=Math.max(far,i+Math.min(0.99,isBoss()?(e?1-e.hp/e.max:0):R.threat/STAGE_THREAT));}};
- for(let t=1;t<=minutes*1200;t++){update(0.05);if(t%20)continue;// 0.05 s steps; the rules run once a second
-  look();S.gold=0;S.inv.length=0;R.fx.length=0;R.loot.length=0;R.dying.length=0;if(!S.autoPush&&++farm>=120){S.autoPush=true;farm=0;}}
+ const rs=resetStage,cl=cleared;resetStage=()=>{t0=now;rs();};cleared=i=>{if((i+1)%STAGES_PER_CHAPTER)took.push(now-t0);cl(i);};
+ try{for(let t=1;t<=minutes*1200;t++){now=t*0.05;update(0.05);if(t%20)continue;// 0.05 s steps; the rules run once a second
+  look();S.gold=0;S.inv.length=0;R.fx.length=0;R.loot.length=0;R.dying.length=0;if(!S.autoPush&&++farm>=120){S.autoPush=true;farm=0;}}}
+ finally{resetStage=rs;cleared=cl;}
  const cm=combatMult(),par=parRatio(st,boss,combatMult(true)),mult=p.buckets.map(x=>x.id==='mastery'?x.mult*cm:x.mult),power=mult.reduce((a,m)=>a*m,1);
  const hit=enemyDmg(boss)*BOSS.dmg/BOSS.atk*(1-st.block),net=hit-st.hp*st.regen;
- return{id:b.id,progress:far-cp.idx,deaths:R.fails,power:par.power,off:par.off,def:par.def,ttk:enemyHp(boss)*BOSS.hp/dpsOf(st),ttd:net>0?st.hp/net:null,
+ return{id:b.id,progress:far-cp.idx,stageT:took.length?took.reduce((a,x)=>a+x,0)/took.length:far>cp.idx?now/(far-cp.idx):null,deaths:R.fails,power:par.power,off:par.off,def:par.def,ttk:enemyHp(boss)*BOSS.hp/dpsOf(st),ttd:net>0?st.hp/net:null,
   shares:Object.fromEntries(p.buckets.map((x,k)=>[x.id,power>1?Math.log(mult[k])/Math.log(power):0]))};});}
+// Boss benchmark: the build against its checkpoint chapter's boss, alone (no adds), for at most BOSS_BENCH_S seconds. HP is refilled every tick,
+// so this measures damage only (blocks still happen: Thorns and Bulwark count). Returns the kill time in seconds; a boss still alive at the end
+// gives the time it would take at the same pace (from the HP removed).
+function bossBench(b,cp){return withRandom(buildRnd(b.seed*37+cp.idx+1),()=>{setBuild(b,cp);const i=chap(cp.idx)*STAGES_PER_CHAPTER+STAGES_PER_CHAPTER-1,st=stats();
+ S.autoPush=false;S.best=i;setIdx(i);let boss=null;
+ for(let t=1;t<=BOSS_BENCH_S*20;t++){R.hero.hp=st.hp;R.spawnT=R.bossT=1e9;update(0.05);R.enemies=R.enemies.filter(e=>e.boss);
+  boss=boss||R.enemies.find(e=>e.boss);if(boss?.dead)return t*0.05;}
+ return BOSS_BENCH_S/Math.max(1e-6,boss?1-boss.hp/boss.max:0);});}

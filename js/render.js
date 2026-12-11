@@ -104,7 +104,7 @@ function draw(){const c=cx,h=R.hero,V=VIEW,now=performance.now(),ch=S.chapter;
  for(const e of E){const d=enemyArt(e,ch),sx=Math.round(e.x*V.k+V.ox),fy=Math.round(feetY(e)*V.k+V.oy),top=fy-d.anchor[1]*V.s;
   if(e.hp<e.max&&!e.boss){const w=Math.round(e.r*2.2*V.k/V.s),x=sx-(w>>1)*V.s;c.fillStyle='#000a';c.fillRect(x-V.s,top-V.s,(w+2)*V.s,5*V.s);c.fillStyle=FX_COL.taken;c.fillRect(x,top,Math.round(w*Math.max(0,e.hp/e.max))*V.s,3*V.s);}
   if(e.stun>0){c.fillStyle=FX_COL.crit;for(let k=0;k<3;k++){const a=now/200+k*2.1;c.fillRect(sx+Math.round(Math.cos(a)*e.r*V.k/V.s)*V.s,top+(Math.round(Math.sin(a)*3)+4)*V.s,3*V.s,3*V.s);}}
-  if(e.bleedT>0){c.fillStyle=SPRITE_FX.bleed;for(const s of[-1,1]){const k=(now/500+(s>0?.5:0))%1;c.fillRect(sx+Math.round(s*e.r*.5*V.k/V.s)*V.s,fy-Math.round((1-k)*e.r*V.k/V.s)*V.s,2*V.s,2*V.s);}}}
+  if(e.bleeds.length){c.fillStyle=SPRITE_FX.bleed;for(const s of[-1,1]){const k=(now/500+(s>0?.5:0))%1;c.fillRect(sx+Math.round(s*e.r*.5*V.k/V.s)*V.s,fy-Math.round((1-k)*e.r*V.k/V.s)*V.s,2*V.s,2*V.s);}}}
  worldView();
  if(h.immune>0){c.strokeStyle=FX_COL.guard;c.lineWidth=2;c.beginPath();c.arc(h.x,h.y-6,22,0,7);c.stroke();}
  for(const f of R.fx)if(f.k==='r'&&f.life<=0.35){c.globalAlpha=f.life/0.35;c.strokeStyle=f.c;c.lineWidth=3;c.beginPath();c.arc(f.x,f.y,f.r*(1.2-f.life),0,7);c.stroke();c.globalAlpha=1;}

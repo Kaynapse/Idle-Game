@@ -11,7 +11,7 @@ const HELP_TOPICS=[
  ['train','Training','<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/>',
   'Spend gold on permanent upgrades in Hero › Training. A gold button means you can afford it.'],
  ['mastery','Mastery','<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
-  'Each weapon path levels up as you fight with it; Shield levels up by blocking. At milestones you pick 1 of 2 mutations. Resetting picks is free.'],
+  'Each weapon path levels up as you fight with it; Shield levels up by blocking. At milestones you pick 1 of 2 mutations: Horde (left) for clearing packs, Hunter (right) for bosses. Both Shield picks defend. Resetting picks is free.'],
  ['away','While you are away','<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
   `Your hero farms your best cleared stage at ${OFFLINE_EFF*100}% speed, for up to ${OFFLINE_CAP_S/3600} hours.`],
  ['save','Saving','<path d="M4 4h12.5L20 7.5V20H4zM8 4v5h7V4M8 20v-6h8v6"/>',

@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.996';
+const GAME_NAME='Space IDLE', VERSION='0.4.997';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -31,7 +31,7 @@ const DROP_CHANCE=0.03, CLEAVE_R=50, BOSS_DAILY=5, MILESTONES=[5,15,30];
 const msFor=p=>p==='greatsword'?[5,10,15,20,25,30]:MILESTONES;
 // c = rarity colour (tile edge and tint, icon, loot orb, reward edge); t = lighter readable version for item names
 const RAR=[{n:'Common',c:'#a8a196',t:'#cfc9bf',m:1,w:70},{n:'Uncommon',c:'#4fb86c',t:'#8fdca2',m:1.3,w:22},{n:'Rare',c:'#3d8fe0',t:'#8fc0f2',m:1.7,w:7},{n:'Epic',c:'#9a63ea',t:'#c7a6f7',m:2.3,w:1}];
-const WEP={greatsword:{n:'Greatsword',aps:1.2,mult:1.25,range:30,twoHand:true},blunt:{n:'Hammer',aps:0.8,mult:1.4,range:26}};
+const WEP={greatsword:{n:'Greatsword',aps:1.2,mult:1.25,range:30,twoHand:true},blunt:{n:'Hammer',aps:0.8,mult:1.6,range:26}};
 const TWO_HAND_HP=0.6;// two-handed weapons carry 60% of a same-level shield's HP to make up for the empty slot
 const twoHanded=()=>!!WEP[S.equip.weapon.kind].twoHand;
 // Rarity rework: each rarity tier adds one random extra stat (affix). Affix values are fixed %, so they don't fade as item level rises.
@@ -50,42 +50,53 @@ const affText=(k,v)=>`+${(v*100).toFixed(v<0.1&&k==='regen'?1:0)}% ${AFF[k].n}`;
 const KIND_NAME={greatsword:'Greatsword',blunt:'Hammer',shield:'Shield'};
 // src = where mastery XP comes from (Mastery tab header)
 const PATHS={greatsword:{n:'Greatsword',src:'From greatsword damage'},shield:{n:'Shield',src:'From blocked damage (one-handed weapons only)'},blunt:{n:'Blunt',src:'From hammer damage'}};
-// Mutations per path and milestone: [id, name, description, icon]. icon = the inside of a 24×24 filled SVG: shapes use
+// What every mastery pick does: all its numbers (fractions: 0.3 = 30%). The pick texts below are built from them.
+// Kill-based picks (Momentum, Bloodthirst, Blood Frenzy) also count boss hits: every BOSS_HIT_KILL_S seconds of hitting a boss counts as one kill.
+const PICK={cleave:{pct:.15},focus:{after:.5,dmg:.8},momentum:{aspd:.03,dur:4,max:5},giant:{boss:.4,high:.7,at:.5},lifeKill:{heal:.03},bleed:{pct:1,dur:3,max:3},
+ ironwill:{cut:.2,near:3},secondwind:{below:.3,heal:.2,cd:30},frenzy:{dmg:.04,max:.5},guardbreak:{every:5,mult:3,stun:.3},whirl:{every:10,pct:1.5,r:90},exec:{below:.25,boss:.35,dmg:.8},
+ quake:{pct:.4,r:60},sunder:{dmg:.15,dur:3},stun:{chance:.2,dur:1},punish:{every:4,stun:.5,dmg:.6},shockwave:{every:4,pct:.75},crusher:{every:4,mult:4},
+ shBlock:{block:.1},shHp:{hp:.25},bash:{stun:1.5,dmg:.2},thorns:{pct:.4},bulwark:{every:5,pct:1,r:90},fortress:{every:10,dur:2}};
+const BOSS_HIT_KILL_S=1.5;
+const pctTxt=v=>Math.round(v*100)+'%',TIMES=m=>({2:'double',3:'triple',4:'quadruple'})[m]||`×${m}`,ORDINAL=n=>n+(n===2?'nd':n===3?'rd':'th');
+// Mutations per path and milestone: [id, name, description, icon]. Weapon milestones list their Horde pick (clearing packs) first and their
+// Hunter pick (bosses, single target) second; both Shield picks are defensive. The Mastery tree shows the first on the left.
+// icon = the inside of a 24×24 filled SVG: shapes use
 // fill="currentColor" (the node's state colour) and get the dark outline from the outer <svg>; a thick line is drawn twice
 // (dark and wide, then coloured and narrow) so it gets the same outline.
+const KILL_OR_BOSS=`Each kill (or ${BOSS_HIT_KILL_S}s of hitting a boss)`;
 const MUT={
- greatsword:{5:[['cleave','Cleave','Hits also strike enemies near the target for 50%.','<path d="M2.5 18c2.5-8.5 9.5-13 17-11.5-6.5 1.5-11 5.5-13 12.5z" fill="currentColor"/><path d="M15.5 3.5l6 3-4.5 5z" fill="currentColor"/>'],
-   ['gsSpeed','Swiftness','+25% attack speed.','<path d="M2.5 5h4.8l7 7-7 7H2.5l7-7z" fill="currentColor"/><path d="M10 5h4.8l7 7-7 7H10l7-7z" fill="currentColor"/>']],
-  10:[['momentum','Momentum','Each kill: +3% attack speed for 4s, stacks 5 times.','<path d="M19 12a7 7 0 1 1-2.6-5.4" fill="none" stroke-width="5.4"/><path d="M19 12a7 7 0 1 1-2.6-5.4" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M21 3v7.2h-7.2z" fill="currentColor"/>'],
-   ['heavy','Heavy Edge','+25% damage to enemies above 50% HP.','<path d="M9 2.5h6v7.5h4.5L12 17.5 4.5 10H9z" fill="currentColor"/><rect x="3.5" y="19" width="17" height="3" rx="1.2" fill="currentColor"/>']],
-  15:[['bleed','Bleed','Crits make the enemy bleed for 60% of the hit over 3s.','<path d="M12 2.5c3.5 5 6.5 8.3 6.5 12a6.5 6.5 0 0 1-13 0c0-3.7 3-7 6.5-12z" fill="currentColor"/><path d="M9 14.5a3 3 0 0 0 2.5 3" fill="none"/>'],
-   ['lifeKill','Bloodthirst','Each kill heals 3% max HP.','<path d="M12 21s-8.2-5-8.2-11A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 20.2 10c0 6-8.2 11-8.2 11z" fill="currentColor"/><path d="M12 10.5v6M9 13.5h6" fill="none"/>']],
-  20:[['ironwill','Iron Will','Take 20% less damage while 3+ enemies are in reach.','<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M8.5 10l3.5 3.5 3.5-3.5" fill="none"/>'],
-   ['secondwind','Second Wind','Dropping below 30% HP heals 20% max HP (every 30s).','<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3" fill="none" stroke-width="5"/><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3" fill="none" stroke="currentColor" stroke-width="2.4"/>']],
-  25:[['frenzy','Blood Frenzy','Each kill: +2% damage until the stage ends, up to +30%.','<path d="M12 22.5c4.3 0 7.5-3.2 7.5-7.5 0-5.3-4.3-6.4-4.3-11.8-3.2 2.1-4.3 5.3-4.3 7.5-1-1-2.1-2.1-2.1-4.3-2.1 2.1-4.3 5.3-4.3 8.6 0 4.3 3.2 7.5 7.5 7.5z" fill="currentColor"/>'],
-   ['guardbreak','Guardbreaker','Every 6th attack deals double damage and stuns 0.5s.','<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M13.5 5l-3 6.5h4l-3 7" fill="none"/>']],
-  30:[['whirl','Whirlwind','Every 10th attack hits all nearby enemies for 150%.','<path d="M2.5 3.5h19l-3 4.5h-13z" fill="currentColor"/><path d="M6.5 9.5h12l-2.5 4h-7.5z" fill="currentColor"/><path d="M9.5 15h7l-2 3.5h-3.5z" fill="currentColor"/><path d="M11.5 20h3l-1 2.3h-1.4z" fill="currentColor"/>'],
-   ['exec','Executioner','Hits kill normal enemies under 15% HP.','<rect x="10" y="2.5" width="3.2" height="19.5" rx="1" fill="currentColor"/><path d="M13.2 3.5c4.3.3 7.3 3 7.3 6.8s-3 6.5-7.3 6.8z" fill="currentColor"/>']]},
- shield:{5:[['shBlock','Guard','+10% block chance.','<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none"/>'],
-   ['shHp','Stalwart','+25% max HP.','<path d="M12 21s-8.2-5-8.2-11A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 20.2 10c0 6-8.2 11-8.2 11z" fill="currentColor"/><path d="M12 10v7M8.5 13.5h7" fill="none" stroke-width="2.2"/>']],
-  15:[['bash','Shield Bash','Blocking stuns the attacker for 1s.','<path d="M9.5 3.5l6.5 2.4v5.2c0 4.2-2.9 6.7-6.5 7.7-3.6-1-6.5-3.5-6.5-7.7V5.9z" fill="currentColor"/><path d="M19 7l3-1.5M19.5 11.5H23M19 16l3 1.5" fill="none" stroke-width="4.6"/><path d="M19 7l3-1.5M19.5 11.5H23M19 16l3 1.5" fill="none" stroke="currentColor" stroke-width="2"/>'],
-   ['thorns','Thorns','Blocking hits the attacker for 50% of your damage.','<path d="M12 2L14.1 6.8L19.1 4.9L17.2 9.9L22 12L17.2 14.1L19.1 19.1L14.1 17.2L12 22L9.9 17.2L4.9 19.1L6.8 14.1L2 12L6.8 9.9L4.9 4.9L9.9 6.8z" fill="currentColor"/><circle cx="12" cy="12" r="2.4" fill="none"/>']],
-  30:[['bulwark','Bulwark','Every 5th block releases a 200% shockwave.','<path d="M3 21.5V6h3.5v2.5H10V6h4v2.5h3.5V6H21v15.5z" fill="currentColor"/><path d="M3 12.5h18M3 17h18M8 12.5V17M16 12.5V17M12 17v4.5" fill="none"/>'],
-   ['fortress','Fortress','Immune to damage for 2s every 20s.','<path d="M3.5 21.5V8h3.5v3h3V8h4v3h3V8h3.5v13.5z" fill="currentColor"/><path d="M10 21.5v-4a2 2 0 0 1 4 0v4z" fill="#14101e"/>']]},
- blunt:{5:[['sunder','Sunder','Hit enemies take +15% damage for 3s.','<rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="currentColor"/><path d="M12.5 3.5l-2.5 5 4 3-3 4 1 5" fill="none"/>'],
-   ['knock','Knockback','Hits knock normal enemies back.','<circle cx="17.5" cy="12" r="4.5" fill="currentColor"/><path d="M2 10h5.5V6.5L13 12l-5.5 5.5V14H2z" fill="currentColor"/>']],
-  15:[['stun','Concussion','Hits have a 20% chance to stun for 1s.','<path d="M12 2.5l2.4 4.9 5.4.7-4 3.7 1 5.3L12 14.5l-4.8 2.6 1-5.3-4-3.7 5.4-.7z" fill="currentColor"/><circle cx="5" cy="20.2" r="1.7" fill="currentColor"/><circle cx="12" cy="21" r="1.7" fill="currentColor"/><circle cx="19" cy="20.2" r="1.7" fill="currentColor"/>'],
-   ['punish','Punish','Every 4th hit stuns 0.5s; stunned enemies take +60%.','<circle cx="12" cy="12" r="9.5" fill="currentColor"/><circle cx="12" cy="12" r="5.5" fill="#14101e"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>']],
-  30:[['quake','Earthquake','Kills send out a 60% shockwave.','<path d="M2 14.5l5-2 3 2 4-3 4 2 4-1v9H2z" fill="currentColor"/><path d="M11 15l1.5 2.8-1 3.7" fill="none"/><path d="M6 9l1-3.5M12 8V3.5M18 9l-1-3.5" fill="none" stroke-width="4.6"/><path d="M6 9l1-3.5M12 8V3.5M18 9l-1-3.5" fill="none" stroke="currentColor" stroke-width="2"/>'],
-   ['crusher','Crusher','Every 5th hit deals triple damage.','<rect x="3.5" y="2.5" width="17" height="8" rx="1.8" fill="currentColor"/><rect x="10.3" y="10.5" width="3.4" height="11.5" rx="1.2" fill="currentColor"/>']]}};
+ greatsword:{5:[['cleave','Cleave',`Hits also strike enemies near the target for ${pctTxt(PICK.cleave.pct)}.`,'<path d="M2.5 18c2.5-8.5 9.5-13 17-11.5-6.5 1.5-11 5.5-13 12.5z" fill="currentColor"/><path d="M15.5 3.5l6 3-4.5 5z" fill="currentColor"/>'],
+   ['focus','Focus',`+${pctTxt(PICK.focus.dmg)} damage once you have hit the same target for ${PICK.focus.after}s.`,'<circle cx="12" cy="12" r="8.5" fill="none" stroke-width="5"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5" fill="none" stroke-width="4.6"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5" fill="none" stroke="currentColor" stroke-width="2.2"/>']],
+  10:[['momentum','Momentum',`${KILL_OR_BOSS}: +${pctTxt(PICK.momentum.aspd)} attack speed for ${PICK.momentum.dur}s, stacks ${PICK.momentum.max} times.`,'<path d="M19 12a7 7 0 1 1-2.6-5.4" fill="none" stroke-width="5.4"/><path d="M19 12a7 7 0 1 1-2.6-5.4" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M21 3v7.2h-7.2z" fill="currentColor"/>'],
+   ['giant','Giant Slayer',`+${pctTxt(PICK.giant.boss)} damage to bosses, +${pctTxt(PICK.giant.high)} while they are above ${pctTxt(PICK.giant.at)} HP.`,'<path d="M12 2.5c4.7 0 8 3.2 8 7.6 0 2.6-1.2 4.4-3 5.4v3.5h-10v-3.5c-1.8-1-3-2.8-3-5.4 0-4.4 3.3-7.6 8-7.6z" fill="currentColor"/><circle cx="9" cy="10.5" r="1.8" fill="#14101e"/><circle cx="15" cy="10.5" r="1.8" fill="#14101e"/><path d="M10 19v3M14 19v3" fill="none"/><path d="M3 22.5L21.5 4" fill="none" stroke-width="4.6"/><path d="M3 22.5L21.5 4" fill="none" stroke="currentColor" stroke-width="2"/>']],
+  15:[['lifeKill','Bloodthirst',`${KILL_OR_BOSS} heals ${pctTxt(PICK.lifeKill.heal)} max HP.`,'<path d="M12 21s-8.2-5-8.2-11A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 20.2 10c0 6-8.2 11-8.2 11z" fill="currentColor"/><path d="M12 10.5v6M9 13.5h6" fill="none"/>'],
+   ['bleed','Bleed',`Crits make the enemy bleed for ${pctTxt(PICK.bleed.pct)} of the hit over ${PICK.bleed.dur}s, stacking up to ${PICK.bleed.max} times.`,'<path d="M12 2.5c3.5 5 6.5 8.3 6.5 12a6.5 6.5 0 0 1-13 0c0-3.7 3-7 6.5-12z" fill="currentColor"/><path d="M9 14.5a3 3 0 0 0 2.5 3" fill="none"/>']],
+  20:[['ironwill','Iron Will',`Take ${pctTxt(PICK.ironwill.cut)} less damage while ${PICK.ironwill.near}+ enemies are in reach.`,'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M8.5 10l3.5 3.5 3.5-3.5" fill="none"/>'],
+   ['secondwind','Second Wind',`Dropping below ${pctTxt(PICK.secondwind.below)} HP heals ${pctTxt(PICK.secondwind.heal)} max HP (every ${PICK.secondwind.cd}s).`,'<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3" fill="none" stroke-width="5"/><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3" fill="none" stroke="currentColor" stroke-width="2.4"/>']],
+  25:[['frenzy','Blood Frenzy',`${KILL_OR_BOSS}: +${pctTxt(PICK.frenzy.dmg)} damage until the stage ends, up to +${pctTxt(PICK.frenzy.max)}.`,'<path d="M12 22.5c4.3 0 7.5-3.2 7.5-7.5 0-5.3-4.3-6.4-4.3-11.8-3.2 2.1-4.3 5.3-4.3 7.5-1-1-2.1-2.1-2.1-4.3-2.1 2.1-4.3 5.3-4.3 8.6 0 4.3 3.2 7.5 7.5 7.5z" fill="currentColor"/>'],
+   ['guardbreak','Guardbreaker',`Every ${ORDINAL(PICK.guardbreak.every)} attack deals ${TIMES(PICK.guardbreak.mult)} damage and stuns ${PICK.guardbreak.stun}s.`,'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M13.5 5l-3 6.5h4l-3 7" fill="none"/>']],
+  30:[['whirl','Whirlwind',`Every ${ORDINAL(PICK.whirl.every)} attack hits all nearby enemies for ${pctTxt(PICK.whirl.pct)}.`,'<path d="M2.5 3.5h19l-3 4.5h-13z" fill="currentColor"/><path d="M6.5 9.5h12l-2.5 4h-7.5z" fill="currentColor"/><path d="M9.5 15h7l-2 3.5h-3.5z" fill="currentColor"/><path d="M11.5 20h3l-1 2.3h-1.4z" fill="currentColor"/>'],
+   ['exec','Executioner',`Hits kill normal enemies under ${pctTxt(PICK.exec.below)} HP; bosses under ${pctTxt(PICK.exec.boss)} HP take +${pctTxt(PICK.exec.dmg)}.`,'<rect x="10" y="2.5" width="3.2" height="19.5" rx="1" fill="currentColor"/><path d="M13.2 3.5c4.3.3 7.3 3 7.3 6.8s-3 6.5-7.3 6.8z" fill="currentColor"/>']]},
+ shield:{5:[['shBlock','Guard',`+${pctTxt(PICK.shBlock.block)} block chance.`,'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none"/>'],
+   ['shHp','Stalwart',`+${pctTxt(PICK.shHp.hp)} max HP.`,'<path d="M12 21s-8.2-5-8.2-11A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 20.2 10c0 6-8.2 11-8.2 11z" fill="currentColor"/><path d="M12 10v7M8.5 13.5h7" fill="none" stroke-width="2.2"/>']],
+  15:[['bash','Shield Bash',`Blocking stuns the attacker for ${PICK.bash.stun}s; it takes +${pctTxt(PICK.bash.dmg)} damage while stunned.`,'<path d="M9.5 3.5l6.5 2.4v5.2c0 4.2-2.9 6.7-6.5 7.7-3.6-1-6.5-3.5-6.5-7.7V5.9z" fill="currentColor"/><path d="M19 7l3-1.5M19.5 11.5H23M19 16l3 1.5" fill="none" stroke-width="4.6"/><path d="M19 7l3-1.5M19.5 11.5H23M19 16l3 1.5" fill="none" stroke="currentColor" stroke-width="2"/>'],
+   ['thorns','Thorns',`Blocking hits the attacker for ${pctTxt(PICK.thorns.pct)} of your damage.`,'<path d="M12 2L14.1 6.8L19.1 4.9L17.2 9.9L22 12L17.2 14.1L19.1 19.1L14.1 17.2L12 22L9.9 17.2L4.9 19.1L6.8 14.1L2 12L6.8 9.9L4.9 4.9L9.9 6.8z" fill="currentColor"/><circle cx="12" cy="12" r="2.4" fill="none"/>']],
+  30:[['bulwark','Bulwark',`Every ${ORDINAL(PICK.bulwark.every)} block releases a ${pctTxt(PICK.bulwark.pct)} shockwave.`,'<path d="M3 21.5V6h3.5v2.5H10V6h4v2.5h3.5V6H21v15.5z" fill="currentColor"/><path d="M3 12.5h18M3 17h18M8 12.5V17M16 12.5V17M12 17v4.5" fill="none"/>'],
+   ['fortress','Fortress',`Immune to damage for ${PICK.fortress.dur}s every ${PICK.fortress.every}s.`,'<path d="M3.5 21.5V8h3.5v3h3V8h4v3h3V8h3.5v13.5z" fill="currentColor"/><path d="M10 21.5v-4a2 2 0 0 1 4 0v4z" fill="#14101e"/>']]},
+ blunt:{5:[['quake','Earthquake',`Kills send out a ${pctTxt(PICK.quake.pct)} shockwave.`,'<path d="M2 14.5l5-2 3 2 4-3 4 2 4-1v9H2z" fill="currentColor"/><path d="M11 15l1.5 2.8-1 3.7" fill="none"/><path d="M6 9l1-3.5M12 8V3.5M18 9l-1-3.5" fill="none" stroke-width="4.6"/><path d="M6 9l1-3.5M12 8V3.5M18 9l-1-3.5" fill="none" stroke="currentColor" stroke-width="2"/>'],
+   ['sunder','Sunder',`Hit enemies take +${pctTxt(PICK.sunder.dmg)} damage for ${PICK.sunder.dur}s.`,'<rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="currentColor"/><path d="M12.5 3.5l-2.5 5 4 3-3 4 1 5" fill="none"/>']],
+  15:[['stun','Concussion',`Hits have a ${pctTxt(PICK.stun.chance)} chance to stun for ${PICK.stun.dur}s.`,'<path d="M12 2.5l2.4 4.9 5.4.7-4 3.7 1 5.3L12 14.5l-4.8 2.6 1-5.3-4-3.7 5.4-.7z" fill="currentColor"/><circle cx="5" cy="20.2" r="1.7" fill="currentColor"/><circle cx="12" cy="21" r="1.7" fill="currentColor"/><circle cx="19" cy="20.2" r="1.7" fill="currentColor"/>'],
+   ['punish','Punish',`Every ${ORDINAL(PICK.punish.every)} hit stuns ${PICK.punish.stun}s; stunned enemies take +${pctTxt(PICK.punish.dmg)}.`,'<circle cx="12" cy="12" r="9.5" fill="currentColor"/><circle cx="12" cy="12" r="5.5" fill="#14101e"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>']],
+  30:[['shockwave','Shockwave',`Every ${ORDINAL(PICK.shockwave.every)} hit also strikes enemies near the target for ${pctTxt(PICK.shockwave.pct)}.`,'<rect x="7" y="2.5" width="10" height="7" rx="1.6" fill="currentColor"/><rect x="10.5" y="9.5" width="3" height="6" rx="1" fill="currentColor"/><path d="M3 21c2.5-3.5 5.5-5 9-5s6.5 1.5 9 5M6.5 21.5c1.6-1.8 3.4-2.6 5.5-2.6s3.9.8 5.5 2.6" fill="none" stroke-width="4.6"/><path d="M3 21c2.5-3.5 5.5-5 9-5s6.5 1.5 9 5M6.5 21.5c1.6-1.8 3.4-2.6 5.5-2.6s3.9.8 5.5 2.6" fill="none" stroke="currentColor" stroke-width="2.2"/>'],
+   ['crusher','Crusher',`Every ${ORDINAL(PICK.crusher.every)} hit deals ${TIMES(PICK.crusher.mult)} damage.`,'<rect x="3.5" y="2.5" width="17" height="8" rx="1.8" fill="currentColor"/><rect x="10.3" y="10.5" width="3.4" height="11.5" rx="1.2" fill="currentColor"/>']]}};
 // Enemy roles. hp/dmg/loot(gold+XP)/drop are multipliers on the base enemy (grunt). spd = [min,max] px/s, atk = seconds between hits,
 // r = size, pack = [min,max] per pack (boss stages), from = first stage index (one new role per chapter for now),
-// w = spawn weight among unlocked roles. noKnock / stunMul: crowd-control resistance.
+// w = spawn weight among unlocked roles. stunMul: crowd-control resistance (stuns last this much as long).
 // Look: sprites in ENEMY_SPRITES; fill, line, lw and speedLines only draw the fallback circle when a sprite fails to load.
 const ENEMY_ROLES={
  grunt:  {hp:1,   dmg:1,   spd:[36,48],atk:1.2,r:9, pack:[2,4],loot:1,   drop:1,  from:0, w:50,fill:null,     line:'#000',   lw:1.5},
  rusher: {hp:0.75,dmg:0.7, spd:[70,80],atk:0.8,r:7, pack:[2,3],loot:0.8, drop:0.8,from:10,w:25,fill:'#d9532b',line:'#000',   lw:1.5,speedLines:true},
- brute:  {hp:3,   dmg:2,   spd:[20,24],atk:1.8,r:14,pack:[1,1],loot:2.5, drop:2,  from:20,w:10,fill:'#4a4038',line:'#120d09',lw:3.5,noKnock:true,stunMul:0.5},
+ brute:  {hp:3,   dmg:2,   spd:[20,24],atk:1.8,r:14,pack:[1,1],loot:2.5, drop:2,  from:20,w:10,fill:'#4a4038',line:'#120d09',lw:3.5,stunMul:0.5},
  swarmer:{hp:0.4, dmg:0.35,spd:[44,52],atk:1.0,r:6, pack:[5,8],loot:0.35,drop:0.3,from:30,w:15,fill:'#8fae3a',line:'#000',   lw:1.2}};
 // Spawn director: keeps on-screen threat at a target, sends a group whenever it drops below, and spends a budget on an event
 // every 15-20 s. Boss stages don't use it (they spawn packs on a timer, see BOSS).
@@ -238,6 +249,11 @@ const BUCKET_LOW=0.5, BUCKET_HIGH=1.3;// the bot flags a bucket whose share is b
 const GAP_STAGES=5;// the best stage of any two weapons should be at most this far apart (tools/build_compare.py)
 // Build sweep (tools/build_sweep.py): a build is DOMINANT above 1.3 times and DEAD below 0.7 times the median progress, if it's also SWEEP_MIN stages away from it
 const SWEEP_HIGH=1.3, SWEEP_LOW=0.7, SWEEP_MIN=0.5;
+// Mastery pairs: each weapon milestone lists its Horde pick (packs) first and its Hunter pick (bosses) second. The sweep checks, wherever both are open:
+// Horde progress >= horde x Hunter's; Hunter boss kill speed >= 1/boss x Horde's; Hunter chapter time (9 normal stages + the boss, median) <= chapter x
+// Horde's, and no more walled builds (boss not dead within BOSS_BENCH_S) than Horde. Defensive pairs (all of Shield, and the milestones in PAIR_DEFENCE)
+// only need their progress within defence of each other. BOSS_BENCH_S: the sweep's boss benchmark fights the boss alone for at most this long.
+const PAIR_TARGETS={horde:1, boss:0.8, chapter:1.33, defence:[0.75,1.33]}, PAIR_DEFENCE={greatsword:[20],blunt:[15]}, BOSS_BENCH_S=60;
 // Systems that open later list their unlock here, so the sweep tests builds at that point: {n:'Forge',stage:30} (stage index) or {n:'Skills',level:20} (player level)
 const UNLOCKS=[];
 // Par: the hero a boss fight at stage index i is tuned for. 1.0 = kills the boss alone in PAR.killS
@@ -279,6 +295,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.997',["Every mastery milestone is now a real choice: one pick for clearing packs, one for bosses","New picks: Focus, Giant Slayer (Greatsword) and Shockwave (Hammer); Earthquake now comes at Hammer level 5","Bleed stacks up to 3 times; Guardbreaker and Executioner hit bosses harder","The Hammer hits 14% harder","Changed picks were reset: choose again at the highlighted milestones"]],
  ['0.4.996',["Fixed: the arena could turn black with smeared trails on phones after switching apps"]],
  ['0.4.995',["Stages now fill a threat meter: tougher enemies fill it more","Enemies keep coming in a steady stream instead of waves with pauses","New: enemies charge in a column from one side"]],
  ['0.4.992',["Each world now spans 5 chapters, every one a new place","Earth goes from the city to a night forest, desert, frozen tundra and a launch site","Mars goes from red dunes to Valles Marineris, the polar cap, Olympus Mons and Phobos","Stages have new names: chapter 7 is now Mars 2","A banner greets you in each new chapter, and every fifth boss is a World Boss"]],

@@ -63,7 +63,7 @@ hp, dmg, loot (gold and XP) and drop are multipliers on the base enemy. Speed in
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | grunt | 1 | 1 | 36–48 | 1.2 | 2–4 | 1 | 1 | 1 | 1-1 | 50 | – |
 | rusher | 0.75 | 0.7 | 70–80 | 0.8 | 2–3 | 0.75 | 0.8 | 0.8 | 2-1 | 25 | – |
-| brute | 3 | 2 | 20–24 | 1.8 | 1–1 | 3 | 2.5 | 2 | 3-1 | 10 | no knockback, stuns last 50% |
+| brute | 3 | 2 | 20–24 | 1.8 | 1–1 | 3 | 2.5 | 2 | 3-1 | 10 | stuns last 50% |
 | swarmer | 0.4 | 0.35 | 44–52 | 1 | 5–8 | 0.4 | 0.35 | 0.3 | 4-1 | 15 | – |
 
 ## Spawn director
@@ -154,7 +154,7 @@ Each extra stat is rolled once, without repeats, from the slot's pool. The range
 | Weapon | Attacks/s | Damage × | Range | Hands |
 |---|---|---|---|---|
 | Greatsword | 1.2 | 1.25 | 30 | two |
-| Hammer | 0.8 | 1.4 | 26 | one (+ shield) |
+| Hammer | 0.8 | 1.6 | 26 | one (+ shield) |
 
 ## Hero
 
@@ -202,20 +202,22 @@ Cost of the next level: `(k,l)=>TRAIN[k].c0*TRAIN[k].g**l` (l = levels already b
 
 ## Mutations
 
-At each milestone mastery level the player picks one of two mutations. Shield mutations work with one-handed weapons only; weapon mutations only while that weapon is equipped. Two-handed weapons get twice the milestones.
+At each milestone mastery level the player picks one of two mutations. Shield mutations work with one-handed weapons only; weapon mutations only while that weapon is equipped. Two-handed weapons get twice the milestones. Each weapon milestone pairs a Horde pick (packs, clearing stages) with a Hunter pick (bosses, single target); both Shield picks are defensive. Kill-based picks also count boss hits: every 1.5 s of hitting a boss counts as one kill.
+
+Balance targets (tools/build_sweep.py, wherever both picks are open): Horde progress at least 1× the Hunter pick's; Hunter boss kill time at most 0.8× the Horde pick's (the boss alone for up to 60 s); Hunter chapter time (9 × the average normal-stage time + the boss kill time, median) at most 1.33× the Horde pick's, and no more walled builds (boss not dead within 60 s) than the Horde pick. Defensive pairs (all of Shield, Greatsword 20, Blunt 15) only need their progress within 0.75–1.33× of each other.
 
 ### Greatsword
 
 Mastery XP: from greatsword damage.
 
-| Level | Option A | Option B |
+| Level | Horde | Hunter |
 |---|---|---|
-| 5 | **Cleave**: Hits also strike enemies near the target for 50%. | **Swiftness**: +25% attack speed. |
-| 10 | **Momentum**: Each kill: +3% attack speed for 4s, stacks 5 times. | **Heavy Edge**: +25% damage to enemies above 50% HP. |
-| 15 | **Bleed**: Crits make the enemy bleed for 60% of the hit over 3s. | **Bloodthirst**: Each kill heals 3% max HP. |
+| 5 | **Cleave**: Hits also strike enemies near the target for 15%. | **Focus**: +80% damage once you have hit the same target for 0.5s. |
+| 10 | **Momentum**: Each kill (or 1.5s of hitting a boss): +3% attack speed for 4s, stacks 5 times. | **Giant Slayer**: +40% damage to bosses, +70% while they are above 50% HP. |
+| 15 | **Bloodthirst**: Each kill (or 1.5s of hitting a boss) heals 3% max HP. | **Bleed**: Crits make the enemy bleed for 100% of the hit over 3s, stacking up to 3 times. |
 | 20 | **Iron Will**: Take 20% less damage while 3+ enemies are in reach. | **Second Wind**: Dropping below 30% HP heals 20% max HP (every 30s). |
-| 25 | **Blood Frenzy**: Each kill: +2% damage until the stage ends, up to +30%. | **Guardbreaker**: Every 6th attack deals double damage and stuns 0.5s. |
-| 30 | **Whirlwind**: Every 10th attack hits all nearby enemies for 150%. | **Executioner**: Hits kill normal enemies under 15% HP. |
+| 25 | **Blood Frenzy**: Each kill (or 1.5s of hitting a boss): +4% damage until the stage ends, up to +50%. | **Guardbreaker**: Every 5th attack deals triple damage and stuns 0.3s. |
+| 30 | **Whirlwind**: Every 10th attack hits all nearby enemies for 150%. | **Executioner**: Hits kill normal enemies under 25% HP; bosses under 35% HP take +80%. |
 
 ### Shield
 
@@ -224,18 +226,18 @@ Mastery XP: from blocked damage (one-handed weapons only).
 | Level | Option A | Option B |
 |---|---|---|
 | 5 | **Guard**: +10% block chance. | **Stalwart**: +25% max HP. |
-| 15 | **Shield Bash**: Blocking stuns the attacker for 1s. | **Thorns**: Blocking hits the attacker for 50% of your damage. |
-| 30 | **Bulwark**: Every 5th block releases a 200% shockwave. | **Fortress**: Immune to damage for 2s every 20s. |
+| 15 | **Shield Bash**: Blocking stuns the attacker for 1.5s; it takes +20% damage while stunned. | **Thorns**: Blocking hits the attacker for 40% of your damage. |
+| 30 | **Bulwark**: Every 5th block releases a 100% shockwave. | **Fortress**: Immune to damage for 2s every 10s. |
 
 ### Blunt
 
 Mastery XP: from hammer damage.
 
-| Level | Option A | Option B |
+| Level | Horde | Hunter |
 |---|---|---|
-| 5 | **Sunder**: Hit enemies take +15% damage for 3s. | **Knockback**: Hits knock normal enemies back. |
+| 5 | **Earthquake**: Kills send out a 40% shockwave. | **Sunder**: Hit enemies take +15% damage for 3s. |
 | 15 | **Concussion**: Hits have a 20% chance to stun for 1s. | **Punish**: Every 4th hit stuns 0.5s; stunned enemies take +60%. |
-| 30 | **Earthquake**: Kills send out a 60% shockwave. | **Crusher**: Every 5th hit deals triple damage. |
+| 30 | **Shockwave**: Every 4th hit also strikes enemies near the target for 75%. | **Crusher**: Every 4th hit deals quadruple damage. |
 
 ## Power buckets
 
