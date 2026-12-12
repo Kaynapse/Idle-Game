@@ -39,6 +39,8 @@ async def main():
     ap.add_argument('--seconds', type=float, default=20)
     ap.add_argument('--throttle', type=float, default=4)
     ap.add_argument('--dpr', type=float, default=3)
+    ap.add_argument('--warmup', type=float, default=WARMUP_S, help='seconds the scene runs before measuring')
+    ap.add_argument('--floor', type=float, default=5, help='seconds the empty page is measured')
     a = ap.parse_args()
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -47,11 +49,11 @@ async def main():
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         await page.goto((REPO / 'index.html').as_uri())
-        await page.wait_for_timeout(1500)
+        await page.wait_for_function("typeof R==='object'&&document.getElementById('hptxt').textContent!=='HP'")  # booted
         n = await page.evaluate(SCENE)
         cdp = await ctx.new_cdp_session(page)
         await cdp.send('Emulation.setCPUThrottlingRate', {'rate': a.throttle})
-        await page.wait_for_timeout(WARMUP_S * 1000)
+        await page.wait_for_timeout(a.warmup * 1000)
         await page.evaluate(PROFILE)
         await page.wait_for_timeout(a.seconds * 1000)
         r = await page.evaluate("({f:__frames,c:__cost,n:R.enemies.filter(e=>!e.dead).length,bleed:R.enemies.filter(e=>e.bleeds.length).length,nums:R.fx.filter(f=>f.k==='t').length,dpr:devicePixelRatio,cv:[cv.width,cv.height]})")
@@ -60,7 +62,7 @@ async def main():
         await blank.set_content('<!DOCTYPE html><body style="background:#000"></body>')
         await (await ctx.new_cdp_session(blank)).send('Emulation.setCPUThrottlingRate', {'rate': a.throttle})
         await blank.evaluate("window.__frames=[];let last=0;const tick=t=>{if(last)__frames.push(t-last);last=t;requestAnimationFrame(tick);};requestAnimationFrame(tick);")
-        await blank.wait_for_timeout(5000)
+        await blank.wait_for_timeout(a.floor * 1000)
         bf = sorted(await blank.evaluate("__frames"))
         floor = {'avg': statistics.mean(bf), 'p95': bf[int(len(bf) * 0.95)]}
         await b.close()

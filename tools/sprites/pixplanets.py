@@ -86,9 +86,18 @@ class Noise:
         return a + (b - a) * fx + (c - a + (a - b - c + d) * fx) * fy
 
     def fbm(self, x, y, o=4):
+        # v() inlined (the hot loop of the map art): the same arithmetic in the same order, so the pictures stay byte for byte the same
+        n, g, floor = self.n, self.g, math.floor
         s, amp, tot = 0, .5, 0
         for _ in range(o):
-            s += amp * self.v(x, y)
+            xi, yi = floor(x), floor(y)
+            fx, fy = x - xi, y - yi
+            fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+            x0, y0 = xi % n, yi % n
+            x1, y1 = (x0 + 1) % n, (y0 + 1) % n
+            r0, r1 = y0 * n, y1 * n
+            a, b, c, d = g[r0 + x0], g[r0 + x1], g[r1 + x0], g[r1 + x1]
+            s += amp * (a + (b - a) * fx + (c - a + (a - b - c + d) * fx) * fy)
             tot += amp
             x, y, amp = x * 2.03 + 17.1, y * 2.03 + 9.7, amp * .5
         return s / tot

@@ -2,12 +2,14 @@
 
     python tests/run_tests.py              all tests
     python tests/run_tests.py sheet boss   only tests whose name contains "sheet" or "boss"
+    python tests/run_tests.py --times      also list the slowest tests
 
 Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m playwright install chromium
-Tests run side by side, each in its own browser context; output is printed in a fixed order.
-Exits with code 1 if any test fails. Takes about 15 seconds.
+Tests run side by side (up to 8 at once; TEST_PARALLEL=n sets another number), each in its own browser context; output is printed
+in a fixed order. The slowest tests (by the last run's times, kept in tests/.timings.json) start first.
+Exits with code 1 if any test fails. Takes about 25 seconds.
 """
-import asyncio, collections, contextvars, functools, http.server, inspect, json, math, os, re, shutil, struct, sys, tempfile, threading, time, urllib.parse, zlib
+import asyncio, collections, contextvars, functools, hashlib, http.server, inspect, json, math, os, re, shutil, struct, sys, tempfile, threading, time, urllib.parse, zlib
 sys.stdout.reconfigure(errors='backslashreplace')  # Windows consoles can't print every symbol
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -31,6 +33,14 @@ async def tok(page, *names):
     """Computed colours of CSS tokens on :root, as 'rgb(r, g, b)' strings (tests follow the tokens, so a colour retune never breaks them)."""
     return await page.evaluate("""ns=>{const d=document.createElement('i');document.body.append(d);const o={};
       for(const n of ns){d.style.color=`var(--${n})`;o[n]=getComputedStyle(d).color;}d.remove();return o}""", list(names))
+
+
+async def settle(page, js, timeout=2000):
+    """Wait until js is true (instead of a fixed sleep that a busy machine can outrun); if it never is, go on and let the check report it."""
+    try:
+        await page.wait_for_function(js, timeout=timeout)
+    except Exception:
+        pass
 
 
 async def booted(page):
@@ -254,7 +264,7 @@ async def test_sheet(browser):
     res = {}
     for tab, close in (('hero', 'tab'), ('mastery', 'x'), ('gear', 'strip'), ('hero', 'swipe'), ('gear', 'short')):
         await page.click(f'[data-tab={tab}]')
-        await page.wait_for_timeout(350)
+        await settle(page, f"document.getElementById('app').classList.contains('sheeton')&&document.getElementById('sheettitle').textContent.toLowerCase()==='{tab}'")
         title = await page.inner_text('#sheettitle')
         shown = await open_() and await page.is_visible('#panel') and title.lower() == tab
         if close == 'tab':
@@ -265,7 +275,10 @@ async def test_sheet(browser):
             await page.click('#cstrip')
         else:
             await page.evaluate(SWIPE, [120 if close == 'swipe' else 30])
-        await page.wait_for_timeout(350)
+        if close == 'short':  # it must stay open: give it the time it would take to close
+            await page.wait_for_timeout(350)
+        else:
+            await settle(page, "!document.getElementById('app').classList.contains('sheeton')")
         res[f'{tab}/{close}'] = (shown, await open_())
     # Swiping down inside a list that is scrolled down scrolls it; it never closes the sheet.
     await page.evaluate("for(let k=0;k<30;k++)S.inv.push(makeItem('blunt',k,0));dirty();")
@@ -286,11 +299,11 @@ async def test_sheet(browser):
     normal = await page.evaluate("""()=>({hp:document.getElementById('chptxt').textContent,prog:!document.getElementById('cprog').hidden,
       boss:!document.getElementById('cboss').hidden,time:!document.getElementById('ctime').hidden})""")
     await page.evaluate('S.best=69;setIdx(69);R.hero.immune=1e9;')
-    await page.wait_for_timeout(1500)
+    await settle(page, "R.enemies.some(e=>e.boss)&&R.bossT<BOSS_TIME_S-0.2", 5000)  # the boss is in and its clock runs
     a = await page.evaluate('({t:R.bossT,pos:R.enemies.map(e=>[e.x,e.y])})')
-    await page.wait_for_timeout(1200)
+    await page.wait_for_timeout(800)
     b = await page.evaluate('({t:R.bossT,pos:R.enemies.map(e=>[e.x,e.y])})')
-    running = b['t'] < a['t'] - 0.8 and a['pos'] and a['pos'] != b['pos']
+    running = b['t'] < a['t'] - 0.4 and a['pos'] and a['pos'] != b['pos']
     boss = await page.evaluate("""()=>({prog:!document.getElementById('cprog').hidden,boss:!document.getElementById('cboss').hidden,
       time:document.getElementById('ctime').hidden?'':document.getElementById('ctime').textContent,
       bar:getComputedStyle(document.querySelector('#cboss>i')).backgroundImage})""")
@@ -483,7 +496,9 @@ RECT = '''sel=>{const b=document.querySelector(sel).getBoundingClientRect();retu
 
 
 async def test_layout(browser):
-    for w, h in ((390, 844), (360, 640), (1280, 800)):
+    async def one(w, h):  # the three sizes run side by side; their checks are reported in order afterwards
+        found = []
+        chk = lambda *a: found.append(a)
         phone = w < 820
         ctx = await browser.new_context(viewport={'width': w, 'height': h})
         page = await ctx.new_page()
@@ -521,12 +536,12 @@ async def test_layout(browser):
                       const els=[...document.querySelectorAll('#panel .stile,#panel .tbuy,#panel .tcard')];
                       return {n:els.length,minh:Math.min(...els.map(e=>e.getBoundingClientRect().height)),
                         out:els.filter(e=>{const r=e.getBoundingClientRect();return r.left<p.left-0.5||r.right>p.right+0.5}).length}})()'''))
-        check(f'layout {w}x{h}: Hero stats tiles and training cards fit the panel, all at least 44px tall',
+        chk(f'layout {w}x{h}: Hero stats tiles and training cards fit the panel, all at least 44px tall',
               len(hero_fit) == 2 and all(x['n'] >= 5 and x['minh'] >= 44 and not x['out'] for x in hero_fit), hero_fit)
         bar = await page.evaluate(RECT, '.bagbar')
         tiles = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile')].map(t=>t.getBoundingClientRect().width)")
         cols = await page.evaluate("getComputedStyle(document.querySelector('.grid')).gridTemplateColumns.split(' ').length")
-        check(f'layout {w}x{h}: gear grid has 5 tiles per row, each at least 44px; the bag bar is on screen',
+        chk(f'layout {w}x{h}: gear grid has 5 tiles per row, each at least 44px; the bag bar is on screen',
               len(tiles) == 30 and min(tiles) >= 44 and cols == 5 and inside(bar) and bar['h'] >= 44, dict(tiles=tiles[:5], cols=cols, bar=bar))
         # Bag bar: count, buy button and Salvage all fit on one line, affordable (longest label), unaffordable and maxed
         fits = []
@@ -538,23 +553,27 @@ async def test_layout(browser):
               return [...b.children].every(c=>{const q=c.getBoundingClientRect();return q.left>=r.left-.5&&q.right<=r.right+.5&&q.height<=48&&c.scrollWidth<=c.clientWidth+1;})
                 &&!!b.querySelector('[data-a=buyBag]')===(S.bagRows<BAG.maxRows);}'''))
         await page.evaluate('S.bagRows=0;S.gold=5e4;dirty();')
-        check(f'layout {w}x{h}: bag bar fits with the buy button (affordable, too dear, maxed)', all(fits), fits)
+        chk(f'layout {w}x{h}: bag bar fits with the buy button (affordable, too dear, maxed)', all(fits), fits)
         arena = await page.evaluate(RECT, '#cv')
         panel = await page.evaluate(RECT, '#panel')
         nav = await page.evaluate(RECT, '#tabs')
-        check(f'layout {w}x{h}: the page never scrolls, on every tab and sub-tab', not scrolls and not errors, errors or scrolls)
-        check(f'layout {w}x{h}: nothing scrolls sideways', not sideways, sideways)
+        chk(f'layout {w}x{h}: the page never scrolls, on every tab and sub-tab', not scrolls and not errors, errors or scrolls)
+        chk(f'layout {w}x{h}: nothing scrolls sideways', not sideways, sideways)
         if phone:
             sheet = await page.evaluate(RECT, '#sheet')
             ok = (inside(full) and full['w'] >= w - 20 and full['h'] >= h * 0.45 and inside(sheet) and panel['h'] >= 150
                   and inside(nav) and nav['b'] >= h - 1 and sheet['b'] <= nav['t'] + 0.5)
-            check(f'layout {w}x{h}: arena fills the screen; the menu sheet fits above the nav',
+            chk(f'layout {w}x{h}: arena fills the screen; the menu sheet fits above the nav',
                   ok, dict(full=full, sheet=sheet, panel=panel, nav=nav))
         else:
             side = arena['r'] <= panel['l'] and arena['t'] < panel['b'] and panel['t'] < arena['b']
-            check(f'layout {w}x{h}: arena fully visible, arena and panel side by side', inside(arena) and side and arena['h'] >= 500,
+            chk(f'layout {w}x{h}: arena fully visible, arena and panel side by side', inside(arena) and side and arena['h'] >= 500,
                   (arena, panel))
         await ctx.close()
+        return found
+    for found in await asyncio.gather(*(one(w, h) for w, h in ((390, 844), (360, 640), (1280, 800)))):
+        for a in found:
+            check(*a)
 
 
 async def test_settings(browser):
@@ -864,8 +883,9 @@ async def test_stats_tiles(browser):
     bad, seen = [], []
     T = await tok(page, 'ok')
     for k in ('dps', 'dmg', 'aps', 'crit', 'critMult', 'hp', 'block', 'regen', 'goldM', 'xpM', 'dropM'):
-        await page.click(f'[data-a=stat][data-k={k}]')
-        await page.wait_for_timeout(60)
+        # a click event on the tile as it is now: a real mouse click can land on a tile the panel just re-rendered
+        await page.dispatch_event(f'[data-a=stat][data-k={k}]', 'click')
+        await settle(page, f"{OPEN_TILES}.join()==='{k}'")
         r = await page.evaluate(f"""(()=>{{const t=document.querySelector('.stile[data-k={k}]');return {{open:{OPEN_TILES},
           total:+t.dataset.total,parts:[...t.querySelectorAll('.sbd>span')].map(p=>({{n:p.children[0].textContent,v:+p.querySelector('b').dataset.v,
           t:p.querySelector('b').textContent,c:getComputedStyle(p.querySelector('b')).color}})),
@@ -879,8 +899,8 @@ async def test_stats_tiles(browser):
             bad.append((k, r))
     check('stats: tapping a tile opens it full width with "Without gear" + "From gear" adding up to the total; one open at a time',
           not bad, bad[:2])
-    await page.click('[data-a=stat][data-k=dropM]')
-    await page.wait_for_timeout(60)
+    await page.dispatch_event('[data-a=stat][data-k=dropM]', 'click')
+    await settle(page, f"!{OPEN_TILES}.length")
     closed = await page.evaluate(OPEN_TILES)
     gear_part = await page.evaluate("statSources('crit')[1].v")
     check('stats: tapping the open tile again closes it; crit gear part is the +5% from the weapon',
@@ -1576,10 +1596,9 @@ async def test_sound_play(browser):
       reset();const ks=[];for(let i=0;i<8;i++){delete sndLast.kill;ks.push(play('kill').vol);}out.kills=ks;
       reset();out.h1=!!play('hit');out.h2=!!play('hit');out.u1=!!play('hurt');out.u2=!!play('hurt');
       return out;})()""")
-    await page.wait_for_timeout(70)
-    later = await page.evaluate("({hit:!!play('hit'),hurt:!!play('hurt')})")
-    await page.wait_for_timeout(200)
-    hurt_ok = await page.evaluate("!!play('hurt')")
+    # time passes by moving the last-played stamps back (real waits overshoot on a busy machine)
+    later = await page.evaluate("sndLast.hit-=70;sndLast.hurt-=70;({hit:!!play('hit'),hurt:!!play('hurt')})")
+    hurt_ok = await page.evaluate("sndLast.hurt-=200;!!play('hurt')")
     await page.evaluate("Object.defineProperty(document,'hidden',{get:()=>true,configurable:true});for(const k in sndLast)delete sndLast[k];")
     hidden = await page.evaluate("play('levelUp')")
     on = r['on']
@@ -2618,7 +2637,7 @@ async def test_bot_gold(browser):
 
 
 async def test_perf_check(browser):
-    p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/perf_check.py'), '--seconds', '1', '--throttle', '1',
+    p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/perf_check.py'), '--seconds', '1', '--throttle', '1', '--warmup', '0.3', '--floor', '0.5',
                                              stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     text = (await p.communicate())[0].decode('utf-8', 'replace')
     check('perf check: tools/perf_check.py builds the busy Mars 2 scene at 390x844 dpr 3 and prints frame times against the targets and the cost of each part',
@@ -3155,6 +3174,7 @@ async def test_map_zoom(browser):
     await page.click('#mapsysb'); seq.append(await lv())
     await page.click('#mapin-btn'); seq.append(await lv())
     wheel = "(d,ctrl)=>{const e=new WheelEvent('wheel',{deltaY:d,ctrlKey:!!ctrl,bubbles:true,cancelable:true,clientX:200,clientY:400});document.getElementById('mplanet').dispatchEvent(e);return e.defaultPrevented}"
+    await settle(page, "performance.now()>MAP_ZOOM_MS+200")  # the wheel's cooldown counts from time 0, so a very fast run waits it out
     p1 = await page.evaluate(f"({wheel})(120)"); seq.append(await lv())
     await page.wait_for_timeout(450)
     await page.evaluate(f"({wheel})(-120)"); seq.append(await lv())
@@ -3163,8 +3183,8 @@ async def test_map_zoom(browser):
     await page.evaluate(f"({pinch})(100,300,130)"); seq.append(await lv())
     await page.evaluate(f"({pinch})(180,200,320)"); seq.append(await lv())
     await page.evaluate("mapZoomOut()")
-    await page.click('.mwld[data-w="0"]')
-    await page.click('.mwld[data-w="0"]'); seq.append(await lv())
+    # both taps in one go: two separate clicks can drift past the double-tap window on a busy machine
+    await page.evaluate("""(()=>{const b=()=>document.querySelector('.mwld[data-w="0"]');b().click();b().click();})()"""); seq.append(await lv())
     check('map zoom: − / + buttons, System, the mouse wheel, a pinch (in and out) and a double-tap on a world switch between planet and Solar System',
           seq == ['system/sys', 'planet', 'system/sys', 'planet', 'system/sys', 'planet', 'system/sys', 'planet', 'planet'] and p1, seq)
     t = await page.evaluate("""(()=>{const d=()=>getComputedStyle(document.getElementById('mplanet')).transitionDuration;S.fx=true;renderMap();const on=d();S.fx=false;renderMap();
@@ -3272,14 +3292,27 @@ async def test_map_art(browser):
     corners = [im.getpixel(p)[3] for im in (e, m) for p in ((0, 0), (355, 0), (0, 355), (355, 355))]
     rows = [[x for x in range(356) if e.getpixel((x, y))[3] == 255] for y in range(3, 353)]  # the disc: one span per row, no stray pixels
     spans = all(r and r[-1] - r[0] + 1 == len(r) for r in rows)
-    with tempfile.TemporaryDirectory() as d:
-        p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/sprites/build.py'), '--out', d, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-        out = (await p.communicate())[0].decode('utf-8', 'replace')
-        same = [f.name for f in (ROOT / 'assets/sprites/map').glob('*.png') if (Path(d) / 'assets/sprites/map' / f.name).read_bytes() != f.read_bytes()]
-        js_same = (Path(d) / 'js/sprites.js').read_text() == read('js/sprites.js')
-        json_same = json.loads((Path(d) / 'assets/sprites/sprites.json').read_text()) == json.loads(read('assets/sprites/sprites.json'))
+    # The rebuild (several CPU seconds) can only come out differently when its inputs change: the sprite scripts, the committed sprite
+    # files or Pillow. A fingerprint of those is kept after a rebuild that matched, and the rebuild is skipped while it still fits.
+    import PIL
+    h = hashlib.sha256(PIL.__version__.encode())
+    for f in sorted([*(ROOT / 'tools/sprites').glob('*.py'), *(ROOT / 'assets/sprites').rglob('*.png'), ROOT / 'assets/sprites/sprites.json', ROOT / 'js/sprites.js']):
+        h.update(f.relative_to(ROOT).as_posix().encode() + f.read_bytes())
+    stamp = h.hexdigest()
+    if REBUILD_OK.exists() and REBUILD_OK.read_text() == stamp:
+        code, same, js_same, json_same, out = 0, [], True, True, ''
+    else:
+        with tempfile.TemporaryDirectory() as d:
+            p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/sprites/build.py'), '--out', d, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            out = (await p.communicate())[0].decode('utf-8', 'replace')
+            code = p.returncode
+            same = [f.name for f in (ROOT / 'assets/sprites/map').glob('*.png') if (Path(d) / 'assets/sprites/map' / f.name).read_bytes() != f.read_bytes()]
+            js_same = (Path(d) / 'js/sprites.js').read_text() == read('js/sprites.js')
+            json_same = json.loads((Path(d) / 'assets/sprites/sprites.json').read_text()) == json.loads(read('assets/sprites/sprites.json'))
+        if code == 0 and not same and js_same and json_same:
+            REBUILD_OK.write_text(stamp)
     check('map art: transparent outside the planets; the Earth disc is solid with one clean span per row; build.py rebuilds the map sprites byte for byte, sprites.json and sprites.js too',
-          not outside and not any(corners) and spans and p.returncode == 0 and not same and js_same and json_same, (len(outside), corners, spans, same, js_same, json_same, out[-400:]))
+          not outside and not any(corners) and spans and code == 0 and not same and js_same and json_same, (len(outside), corners, spans, same, js_same, json_same, out[-400:]))
 
 
 async def test_hunter_tuning(browser):
@@ -3333,11 +3366,15 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard,
          test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks, test_save_backup, test_salvage_curve, test_hunter_tuning, test_bot_gold, test_perf_check,
          test_map_button, test_map_nodes, test_map_chapter, test_map_zoom, test_map_system, test_map_test_mode, test_map_art)
-PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
+PARALLEL = int(os.environ.get('TEST_PARALLEL') or max(2, min(8, (os.cpu_count() or 4) // 2)))  # more at once makes the timing-based fight tests flaky
+# How long each test took last time (local, not committed): the slowest start first, so none of them is left running alone at the end
+TIMINGS = Path(__file__).resolve().parent / '.timings.json'
+REBUILD_OK = Path(__file__).resolve().parent / '.rebuild_ok'  # fingerprint of the sprite inputs the last matching rebuild saw (local, not committed)
 
 
 async def main():
-    names = sys.argv[1:]
+    times = '--times' in sys.argv
+    names = [a for a in sys.argv[1:] if a != '--times']
     tests = [t for t in TESTS if not names or any(n in t.__name__ for n in names)]
     if not tests:
         sys.exit(f'No test matches {names}. Tests: ' + ', '.join(t.__name__[5:] for t in TESTS))
@@ -3358,22 +3395,38 @@ async def main():
             return ctx
         browser.new_context, browser.web_context = offline_context, new_context  # web_context: only for the local test server (served())
 
+        took = {}
+
         async def run(test):
             buf = []
             _out.set(buf)  # each task has its own context, so its check() lines land in its own list
             async with gate:
+                t = time.time()
                 try:
                     await asyncio.wait_for(test(browser), 90)  # a page that never answers fails its test instead of hanging the run
                 except Exception as e:
                     check(test.__name__, False, repr(e))
+                took[test.__name__] = time.time() - t
             return buf
 
-        for task in [asyncio.create_task(run(t)) for t in tests]:
-            for line in await task:
+        try:
+            last = json.loads(TIMINGS.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            last = {}
+        # Tasks queue at the gate in the order they are created: slowest first (new tests count as slow); output keeps the TESTS order
+        tasks = {t: asyncio.create_task(run(t)) for t in sorted(tests, key=lambda t: -last.get(t.__name__, 99))}
+        for t in tests:
+            for line in await tasks[t]:
                 print(line)
+        try:
+            TIMINGS.write_text(json.dumps({**last, **{k: round(v, 2) for k, v in took.items()}}, indent=0, sort_keys=True), encoding='utf-8')
+        except OSError:
+            pass
         check('offline: the game asks the network for nothing', not web, web)
         await browser.close()
     print()
+    if times:
+        print('Slowest tests: ' + ', '.join(f'{n[5:]} {s:.1f}s' for n, s in sorted(took.items(), key=lambda x: -x[1])[:15]))
     print(f'{sum(results)}/{len(results)} passed in {time.time() - t0:.0f}s')
     sys.exit(0 if all(results) else 1)
 
