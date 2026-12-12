@@ -85,7 +85,7 @@ function progressionHash(){const at=[0,1,9,10,25,50,99],v=[[enemyHp,enemyDmg,gol
 // The hero a build of weapon w plays at a checkpoint: its weapon's own (cp.by, from that weapon's bots), else the pooled one
 function heroAt(cp,w){const h=cp.by?.[w];return h?{...cp,...h,mastery:{...cp.mastery,...h.mastery}}:cp;}
 // Puts the build at a checkpoint: a fresh save with the checkpoint's hero, the build's gear, training and the picks that are open there.
-function setBuild(b,cp){const h=heroAt(cp,b.weapon);S=newState();S.sound=false;S.level=h.level;S.training=spendTraining(b.train,h.gold);S.autoSalv=RAR.length-1;S.inv=[];
+function setBuild(b,cp){const h=heroAt(cp,b.weapon);S=newState();S.sound=false;S.level=h.level;S.training=spendTraining(b.train,h.gold);S.autoSalvR=[true,true,true,false];S.inv=[];
  for(const g of b.gear){const it=withRandom(()=>0.5,()=>makeItem(g.kind,h.ilvl,MAIN_RAR));it.rar=g.rar;it.aff={...g.aff};S.equip[it.slot]=it;}
  for(const p in b.picks){S.mastery[p].lvl=h.mastery[p];for(const ms in b.picks[p])if(+ms<=h.mastery[p])S.picks[p][ms]=b.picks[p][ms];}
  S.best=cp.idx-1;S.autoPush=true;R.swCd=0;Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,swing:0});R.newCh=0;R.fx=[];R.loot=[];R.dying=[];R.fails=0;R.dmgBy={};R.dmgBase=0;setIdx(cp.idx);}

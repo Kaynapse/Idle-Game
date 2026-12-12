@@ -17,7 +17,7 @@ from playwright.async_api import async_playwright
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 now = lambda: int(time.time() * 1000)  # for a save's lastSave: one from over a minute ago opens the offline summary, which covers the buttons
-SAVE_V = 16  # current save format: migration tests expect old saves to end up here
+SAVE_V = 17  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
@@ -174,7 +174,7 @@ async def test_old_save_migrates(browser):
     check('old save (v2) migrates and keeps progress', ok and not errors, errors or st)
     await page.click('[data-tab=gear]')
     await page.click('#panel .grid .tile >> nth=0')
-    await page.click('#mcard [data-a=equip]')
+    await page.click('#gsbox [data-a=equip]')
     await page.wait_for_timeout(1000)
     check('equipping from the bag works', not errors, errors)
     await page.context.close()
@@ -584,20 +584,21 @@ async def test_layout(browser):
         bar = await page.evaluate(RECT, '.bagbar')
         tiles = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile')].map(t=>t.getBoundingClientRect().width)")
         cols = await page.evaluate("getComputedStyle(document.querySelector('.grid')).gridTemplateColumns.split(' ').length")
-        chk(f'layout {w}x{h}: gear grid has 5 tiles per row, each at least 44px; the bag bar is on screen',
-              len(tiles) == 30 and min(tiles) >= 44 and cols == 5 and inside(bar) and bar['h'] >= 44, dict(tiles=tiles[:5], cols=cols, bar=bar))
+        chk(f'layout {w}x{h}: gear grid has {7 if not phone else 5} tiles per row, each at least 44px; the bag bar is on screen',
+              len(tiles) == 30 and min(tiles) >= 44 and cols == (5 if phone else 7) and inside(bar) and bar['h'] >= 44, dict(tiles=tiles[:5], cols=cols, bar=bar))
         # Bag header: count, auto-salvage, sort and Salvage fit on one line (longest auto-salvage label too); the buy tile is last in the bag
         # while a row can be bought (affordable, too dear), gone when maxed
         fits = []
         await page.click('[data-a=salvCancel]')
         for rows, gold, auto in ((0, 5e4, 3), (6, 0, 2), (10, 0, 0)):
-            await page.evaluate(f'S.bagRows={rows};S.gold={gold};S.autoSalv={auto};dirty();')
+            await page.evaluate(f'S.bagRows={rows};S.gold={gold};S.autoSalvR=RAR.map((r,i)=>i<{auto});dirty();')
             await page.wait_for_timeout(120)
             fits.append(await page.evaluate('''()=>{const b=document.querySelector('.baghead'),r=b.getBoundingClientRect();
               return [...b.children].every(c=>{const q=c.getBoundingClientRect();return q.left>=r.left-.5&&q.right<=r.right+.5&&q.height<=48&&c.scrollWidth<=c.clientWidth+1;})
                 &&!!document.querySelector('#panel .grid>.buyt:last-child')===(S.bagRows<BAG.maxRows);}'''))
-        await page.evaluate('S.bagRows=0;S.gold=5e4;S.autoSalv=0;dirty();')
+        await page.evaluate('S.bagRows=0;S.gold=5e4;S.autoSalvR=[false,false,false,false];dirty();')
         chk(f'layout {w}x{h}: the bag header fits on one line; the buy tile comes last (affordable, too dear, maxed)', all(fits), fits)
+        await page.click('[data-tab=hero]')  # from 900px wide the gear tab is a dialog over the arena
         arena = await page.evaluate(RECT, '#cv')
         panel = await page.evaluate(RECT, '#panel')
         nav = await page.evaluate(RECT, '#tabs')
@@ -625,8 +626,13 @@ async def test_settings(browser):
     await page.click('[data-a=settings]')
     shown = await page.is_visible('#settings.show')
     text = await page.inner_text('#settings')
-    await page.select_option('#autosalv', '2')
-    auto = await page.evaluate('S.autoSalv')
+    # the Auto-salvage row opens the Auto-salvage sheet over the gear tab; its label in Settings follows the switches
+    await tap(page, '#settings [data-a=gsAuto]')
+    await tap(page, '#gsbox [data-a=asR][data-k="1"]')
+    auto = await page.evaluate(f"[S.autoSalvR[1],{GS},document.getElementById('settings').classList.contains('show')]")
+    await tap(page, '#gsbox [data-a=gsClose]')
+    await tap(page, '[data-a=settings]')
+    auto.append(await page.inner_text('#autosalvv'))
     await page.click('#settings [data-a=save]')
     await page.wait_for_timeout(300)
     saved = 'Saved' in await page.inner_text('#toasts')
@@ -637,7 +643,7 @@ async def test_settings(browser):
     await page.click('[data-a=closeSettings]')
     closed = not await page.is_visible('#settings.show')
     ok = (shown and 'Space IDLE v' in text and saved and st['best'] == -1 and st['level'] == 1
-          and 'Save reset' in st['toast'] and closed and auto == 2)
+          and 'Save reset' in st['toast'] and closed and auto == [True, 'auto', False, 'Uncommon'])
     check('settings: opens from the gear button; auto-salvage, Save now and Reset save work', ok and not errors,
           errors or (shown, text[:60], auto, saved, st, closed))
     await page.context.close()
@@ -712,9 +718,17 @@ async def gear_page(browser, web=False):
     return page, errors
 
 
-async def card(page, item_id):
-    await page.click(f'#panel .tile[data-id="{item_id}"]')
-    await page.wait_for_selector('#modal.show')
+async def card(page, item_id):  # a bag tile opens Compare
+    await tap(page, f'#panel .tile[data-id="{item_id}"]')
+    await page.wait_for_selector('#gsbox[data-v=cmp]')
+
+
+async def tap(page, sel):  # a click, then the next frame's redraw
+    await page.click(sel)
+    await page.wait_for_timeout(80)
+
+
+GS = "(()=>{const b=document.getElementById('gsbox');return document.getElementById('gsheet').hidden?null:b.dataset.v})()"
 
 
 LOCK_SETUP = """()=>{S.inv=[makeItem('blunt',5,1)];const epicDrop=makeItem('shield',5,3);giveItem(epicDrop);
@@ -729,27 +743,28 @@ async def test_item_lock(browser):
     await page.click('[data-tab=gear]')
     first = await page.evaluate('S.inv[0].id')
     await card(page, first)
-    await page.click('#mcard [data-a=lock]')
+    await tap(page, '#gsbox [data-a=lock]')
     await page.wait_for_timeout(100)
-    disabled = await page.is_disabled('#mcard [data-a=salv]')  # the card stays open and updates
-    padlock = await page.is_visible(f'#panel .tile[data-id="{first}"] .tlk')
-    await page.click('#mcard [data-a=closeModal]')
+    disabled = await page.is_disabled('#gsbox [data-a=salv]')  # Compare stays open and updates
+    padlock = await page.evaluate(f'!!document.querySelector(\'#panel .tile[data-id="{first}"] .tlk\')')
+    await tap(page, '#gsbox [data-a=gsClose]')
     await page.evaluate('saveGame()')
     await reload(page)
     after = await page.evaluate(f'(S.inv.find(i=>i.id==="{first}")||{{}}).locked')
     await page.click('[data-tab=gear]')
     await card(page, first)
-    disabled2 = await page.is_disabled('#mcard [data-a=salv]')
+    disabled2 = await page.is_disabled('#gsbox [data-a=salv]')
     # equip, then equip the old weapon back: the lock stays with the item
-    await page.click('#mcard [data-a=equip]')
+    await tap(page, '#gsbox [data-a=equip]')
     eq = await page.evaluate('S.equip.weapon.locked')
+    await tap(page, '#gsbox [data-a=gsClose]')
     back = await page.evaluate(f'S.inv.find(i=>i.kind!=="shield"&&i.id!=="{first}").id')
     await card(page, back)
-    await page.click('#mcard [data-a=equip]')
+    await tap(page, '#gsbox [data-a=equip]')
     kept = await page.evaluate(f'S.inv.find(i=>i.id==="{first}").locked')
     ok = (r['epicLocked'] and r['commonLocked'] is False and r['overCap'] and disabled and padlock and after is True
           and disabled2 and eq is True and kept is True)
-    check('item lock: toggles on the card, survives reload, blocks salvage, kept through equip; Epics drop locked and fit a full bag',
+    check('item lock: toggles in Compare, survives reload, blocks salvage, kept through equip; Epics drop locked and fit a full bag',
           ok and not errors, errors or dict(r=r, disabled=disabled, padlock=padlock, after=after, disabled2=disabled2, eq=eq, kept=kept))
     await page.context.close()
 
@@ -758,111 +773,218 @@ async def test_gear_grid(browser):
     page, errors = await gear_page(browser)
     r = await page.evaluate("""()=>[...document.querySelectorAll('#panel .grid .tile[data-id]')].map(t=>{const it=findItem(t.dataset.id);
       return {id:t.dataset.id,up:!!t.querySelector('.tup'),lock:!!t.querySelector('.tlk'),il:t.querySelector('.til').textContent,
-       ilOk:t.querySelector('.til').textContent==='iL '+it.ilvl,rc:t.style.getPropertyValue('--rc')===RAR[it.rar].c,
-       border:getComputedStyle(t).getPropertyValue('--ew').trim(),fresh:!!t.querySelector('.tnew')};})""")
+       ilOk:t.querySelector('.til').textContent==='iL '+it.ilvl,rc:t.style.getPropertyValue('--rc')===RAR[it.rar].c,a:t.dataset.a,fresh:!!t.querySelector('.tnew')};})""")
     ids = sorted(t['id'] for t in r)
     markers = {t['id']: (t['up'], t['lock']) for t in r}
     want = {i: (i == 'UP', i in ('LOCK', 'E1')) for i in ids}
     tiles_ok = (ids == sorted(['LOCK', 'UP', 'C1', 'C2', 'C3', 'U1', 'U2', 'R1', 'E1']) and markers == want
-                and all(t['ilOk'] and t['rc'] and t['border'] == '2px' and not t['fresh'] for t in r))
-    # The doll: Helmet, Armour, Boots left of Leo; Weapon, Offhand, Ring right; empty slots say Empty; ▲ where the bag holds an upgrade
+                and all(t['ilOk'] and t['rc'] and t['a'] == 'cmp' and not t['fresh'] for t in r))
+    # The doll: Helmet, Armour, Boots left of Leo; Weapon, Offhand, Ring right; empty slots show a dim icon; ▲ where the bag holds an upgrade
     top = await page.evaluate("""()=>{const box=e=>e.getBoundingClientRect(),leo=box(document.querySelector('.leo')),T=s=>document.querySelector(`.dslot[data-slot=${s}]`);
-      const st=stats(),strip=[...document.querySelectorAll('.gstrip>span')].map(s=>s.innerText.replace(/\\s+/g,' '));
+      const st=stats(),y=s=>box(document.querySelector(s)).top;
       return {left:['helmet','armour','boots'].map(s=>box(T(s)).right<=leo.left&&T(s).closest('.dcol')===document.querySelectorAll('.dcol')[0]),
        right:['weapon','offhand','ring'].map(s=>box(T(s)).left>=leo.right&&T(s).closest('.dcol')===document.querySelectorAll('.dcol')[1]),
        labels:[...document.querySelectorAll('.dlab')].map(l=>l.textContent),
-       empty:['armour','helmet','boots','ring'].map(s=>T(s).querySelector('.tile.slot0')?.innerText),
-       worn:[T('weapon').querySelector('[data-id]').dataset.id,T('offhand').querySelector('[data-id]').dataset.id],ids:[S.equip.weapon.id,S.equip.offhand.id],
+       empty:['armour','helmet','boots','ring'].map(s=>{const t=T(s).querySelector('.tile.slot0');return !!t&&!!t.querySelector('svg')&&t.dataset.a==='slot'}),
+       slots:SLOTS.every(s=>T(s.id).querySelector('.tile').dataset.a==='slot'),
        il:T('weapon').querySelector('.til').textContent,ups:SLOTS.filter(s=>T(s.id).querySelector('.tup')).map(s=>s.id),
-       title:document.getElementById('sheettitle').textContent,power:document.getElementById('shpow').innerText,wantPower:'Power '+fmt(powerOf(st)),
-       strip,wantStrip:[fmt(dpsOf(st))+' DPS',fmt(st.hp)+' HP',pc(st.crit)+' CRIT',pc(st.block)+' BLOCK'],
-       bag:document.querySelector('.baghead').innerText.replace(/\\s+/g,' '),auto:!!document.querySelector('.baghead select[data-set=autoSalv]'),
-       sort:!!document.querySelector('.baghead select[data-set=bagSort]'),salv:!!document.querySelector('.baghead [data-a=salvMode]'),
+       power:document.getElementById('shpow').innerText,wantPower:'Power '+fmt(powerOf(st)),strip:!!document.querySelector('.gstrip'),
+       order:[y('.doll'),y('.gbtns'),y('.baghead'),y('#panel .grid')],
+       bag:document.querySelector('.baghead').innerText.replace(/\\s+/g,' '),auto:!!document.querySelector('.baghead [data-a=gsAuto]'),
+       sort:!!document.querySelector('.baghead [data-a=gsSort]'),salv:!!document.querySelector('.baghead [data-a=salvMode]'),
        best:!!document.querySelector('.gbtns [data-a=equipBest]'),stats:!!document.querySelector('.gbtns [data-a=gearView][data-k=stats]'),
-       chips:document.querySelectorAll('[data-a=filter]').length,last:document.querySelector('#panel .grid>:last-child').className,first:document.querySelector('#panel .grid .tile').dataset.id,
+       last:document.querySelector('#panel .grid>:last-child').className,first:document.querySelector('#panel .grid .tile').dataset.id,
        badge:document.getElementById('gbadge').textContent,green:document.getElementById('gbadge').classList.contains('okb'),badgeOn:!document.getElementById('gbadge').hidden}}""")
     top_ok = (all(top['left']) and all(top['right']) and top['labels'] == ['Helmet', 'Armour', 'Boots', 'Weapon', 'Offhand', 'Ring']
-              and top['empty'] == ['EMPTY'] * 4 and top['worn'] == top['ids'] and top['il'] == 'iL 40' and top['ups'] == ['weapon']
-              and top['title'] == 'Equipment' and top['power'] == top['wantPower'] and [x.upper() for x in top['strip']] == top['wantStrip']
+              and all(top['empty']) and top['slots'] and top['il'] == 'iL 40' and top['ups'] == ['weapon']
+              and top['power'] == top['wantPower'] and not top['strip'] and top['order'] == sorted(top['order'])
               and top['bag'].startswith('BAG 9 / 30') and top['auto'] and top['sort'] and top['salv'] and top['best'] and top['stats']
-              and top['chips'] == 0 and 'buyt' in top['last'] and top['first'] == 'UP' and top['badge'] == '1' and top['green'] and top['badgeOn'])
-    await page.select_option('[data-set=bagSort]', 'ilvl')
-    await page.wait_for_timeout(100)
+              and 'buyt' in top['last'] and top['first'] == 'UP' and top['badge'] == '1' and top['green'] and top['badgeOn'])
+    # Sort & filter sheet: Item level sorts the bag; a slot filter and a rarity filter hide items ("n hidden"); all kept in the save
+    await tap(page, '.baghead [data-a=gsSort]')
+    await tap(page, '#gsbox [data-a=bagSort][data-k=ilvl]')
     order = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile[data-id]')].map(t=>findItem(t.dataset.id).ilvl)")
-    # Auto-salvage from the bag header is the same setting as in Settings
-    await page.select_option('.baghead [data-set=autoSalv]', '1')
-    await page.wait_for_timeout(100)
-    auto = await page.evaluate("[S.autoSalv,document.querySelector('.baghead .asel>span').textContent]")
+    await tap(page, '#gsbox [data-a=bagSlot][data-k=offhand]')
+    await tap(page, '#gsbox [data-a=bagRar][data-k="0"]')
+    filt = await page.evaluate("""({ids:[...document.querySelectorAll('#panel .grid .tile[data-id]')].map(t=>t.dataset.id),note:document.querySelector('#panel .scroll>p.small')?.textContent,
+      saved:[S.bagSort,S.bagSlot,S.bagRar.join()]})""")
+    await tap(page, '#gsbox [data-a=bagSlot][data-k=all]')
+    await tap(page, '#gsbox [data-a=bagRar][data-k="0"]')
+    await tap(page, '#gsbox [data-a=gsBack]')
+    closed = await page.evaluate(GS)
+    # Auto-salvage sheet: rarity switches and the item level filter, also reached from Settings
+    await tap(page, '.baghead [data-a=gsAuto]')
+    await tap(page, '#gsbox [data-a=asR][data-k="0"]')
+    await tap(page, '#gsbox [data-a=asL][data-k="5"]')
+    auto = await page.evaluate("[S.autoSalvR,S.autoSalvL,autoLabel(),document.querySelector('#gsbox [data-a=asR][data-k=\"0\"]').getAttribute('aria-checked')]")
+    await tap(page, '#gsbox [data-a=gsClose]')
     # Two-handed weapon: the shield stays in the offhand, dimmed, "2H held"; no upgrades in the bag: no badge
     await page.evaluate("S.equip.weapon=makeItem('greatsword',95,3);S.inv=S.inv.filter(i=>i.id!=='UP');dirty();")
     await page.wait_for_timeout(250)
-    held = await page.evaluate("(t=>t&&[t.innerText,t.dataset.id===S.equip.offhand.id,getComputedStyle(t.querySelector('.pxi,svg')).filter])(document.querySelector('.dslot[data-slot=offhand] .tile.held'))")
+    held = await page.evaluate("(t=>t&&[t.innerText,getComputedStyle(t.querySelector('.pxi,svg')).filter])(document.querySelector('.dslot[data-slot=offhand] .tile.held'))")
     no_badge = not await page.is_visible('#gbadge')
-    ok = tiles_ok and top_ok and order == sorted(order, reverse=True) and auto == [1, 'Auto: Commons'] and held and held[0] == '2H HELD' and held[1] and 'grayscale' in held[2] and no_badge
-    check('gear tab: the doll (Helmet, Armour, Boots left; Weapon, Offhand, Ring right; Empty; iL; ▲ per slot), Power in the header, the DPS · HP · Crit · Block strip, '
-          'Equip best and Stats, bag header with auto-salvage, sort and Salvage, buy tile last; bag tiles with rarity frame, ▲, padlock and "iL n"; a shield is "2H held" with a two-hander',
-          ok and not errors, errors or dict(r=r, top=top, order=order, auto=auto, held=held, no_badge=no_badge))
+    filt_ok = (sorted(filt['ids']) == ['R1', 'U2'] and filt['note'] == '7 items hidden by Sort & filter' and filt['saved'] == ['ilvl', 'offhand', 'false,true,true,true'])
+    ok = (tiles_ok and top_ok and order == sorted(order, reverse=True) and filt_ok and closed is None
+          and auto == [[True, False, False, False], 5, 'Common · 5+ below', 'true'] and held and held[0] == '2H HELD' and 'grayscale' in held[1] and no_badge)
+    check('gear tab: no stat strip, Power in the header; doll, Equip best | Stats, bag header, bag in that order; slots open the slot panel, tiles open Compare; '
+          'Sort & filter (Item level, slot and rarity filters, "n hidden") and Auto-salvage sheets work and save; "2H held" with a two-hander',
+          ok and not errors, errors or dict(top={k:v for k,v in top.items() if k!='left' and k!='right'}, order=order, filt=filt, closed=closed, auto=auto, held=held, no_badge=no_badge))
     await page.context.close()
 
 
-async def test_item_card(browser):
+async def test_slot_panel(browser):
     page, errors = await gear_page(browser)
-    await page.evaluate("S.inv.push(Object.assign(makeItem('helmet',40,2),{id:'HEL'}));dirty();")
+    await page.evaluate("S.inv.push(Object.assign(makeItem('helmet',40,2),{id:'HEL'}));S.bagSort='best';dirty();")
+    await tap(page, '.dslot[data-slot=weapon] .tile')
+    await page.wait_for_selector('#gsbox[data-v=slot]')
+    w = await page.evaluate("""(()=>{const rows=[...document.querySelectorAll('#gsbox .irowb')];
+      const want=S.inv.filter(i=>i.slot==='weapon').map(i=>[i.id,compare(i).dPower]).sort((a,b)=>b[1]-a[1]);
+      return {ids:rows.map(r=>r.dataset.id),want:want.map(x=>x[0]),d:rows.map(r=>[r.querySelector('.rp b').className,r.querySelector('.rp b').textContent]),
+       wantD:want.map(([,d])=>{d=Math.round(d);return d>0?['up','+'+fmt(d)+' ▲']:d<0?['down','−'+fmt(-d)+' ▼']:['zero','0']}),
+       eq:document.querySelector('#gsbox .eqcard').innerText,head:document.querySelector('#gsbox .gsh h2').textContent,
+       cnt:document.querySelector('#gsbox .gsrow .sgrp').textContent,glow:!!document.querySelector('.dslot[data-slot=weapon].glow'),
+       title:document.querySelector('#gsbox .irowb[data-id=UP] .rn').innerText.replace(/\\s+/g,' ')}})()""")
+    await tap(page, '#gsbox [data-a=gsClose]')
+    await tap(page, '.dslot[data-slot=helmet] .tile')
+    await page.wait_for_selector('#gsbox[data-v=slot]')
+    h = await page.evaluate("({eq:document.querySelector('#gsbox .eqcard').innerText,ids:[...document.querySelectorAll('#gsbox .irowb')].map(r=>r.dataset.id)})")
+    # a row opens Compare with "‹ Helmet"; Equip goes back to the slot panel, list refreshed
+    await tap(page, '#gsbox .irowb[data-id=HEL]')
+    back = await page.evaluate("document.querySelector('#gsbox .gback').innerText.trim()")
+    await tap(page, '#gsbox [data-a=equip]')
+    after = await page.evaluate(f"({{v:{GS},eq:S.equip.helmet?.id,ids:[...document.querySelectorAll('#gsbox .irowb')].map(r=>r.dataset.id),eqc:document.querySelector('#gsbox .eqcard').innerText}})")
+    ok = (w['ids'] == w['want'] and len(w['ids']) == 6 and w['d'] == w['wantD'] and 'equipped' in w['eq'].lower() and 'Rare hammer' in w['eq'] and w['head'] == 'Weapon'
+          and w['cnt'] == 'In your bag · 6' and w['glow'] and w['title'].startswith('Rare greatsword iL 90')
+          and 'Nothing equipped' in h['eq'] and h['ids'] == ['HEL'] and back.lower() == 'helmet'
+          and after['v'] == 'slot' and after['eq'] == 'HEL' and after['ids'] == [] and 'Rare helmet' in after['eqc'])
+    check('slot panel: the slot glows; Equipped card (or "Nothing equipped"); "In your bag · n" lists exactly the items for that slot (both weapon types), '
+          'sorted by Power change with +N ▲ / −N ▼ / 0; a row opens Compare ("‹ Helmet"), Equip returns to the refreshed panel', ok and not errors, errors or dict(w=w, h=h, back=back, after=after))
+    await page.context.close()
+
+
+async def test_compare(browser):
+    page, errors = await gear_page(browser)
     await card(page, 'UP')
-    txt = await page.inner_text('#mcard')
-    look = await page.evaluate("""(()=>{const it=findItem('UP'),c=compare(it),q=s=>document.querySelector('#mcard '+s),rows=[...document.querySelectorAll('#mcard .istats .irow')].map(r=>[...r.children].map(x=>x.textContent));
-      return {pow:q('.ipow b').textContent,cls:q('.ipow b').className,want:'+'+fmt(Math.round(c.dPower))+' ▲',up:c.score>UPGRADE_MIN,rows,
-       wantMain:['Main · Damage','+'+fmt(it.main*WEP.greatsword.mult),'+'+fmt(it.main*WEP.greatsword.mult-S.equip.weapon.main*WEP.blunt.mult)],
-       dcls:[...document.querySelectorAll('#mcard .istats .d')].map(d=>d.className),lines:document.querySelectorAll('#mcard .irow.line').length,n:Object.keys(it.aff).length,
-       scroll:!!q('.irow.scrl'),h2:q('h2').textContent}})()""")
-    border = await page.evaluate("document.querySelector('#modal .mwrap').classList.contains('prize')")
-    up_ok = (look['h2'] == 'Rare greatsword' and 'Item level 90' in txt and look['pow'] == look['want'] and look['cls'] == 'up' and look['up']
-             and look['rows'][0] == look['wantMain'] and look['rows'][1][0] == 'Substat · Attack speed' and look['dcls'] == ['d up', 'd up']
-             and look['lines'] == look['n'] == 3 and look['scroll'] and 'Scroll line · empty' in txt
-             and 'vs equipped: Rare hammer, iL 40' in txt and 'Your shield is unused with this weapon' in txt
-             and await page.is_visible('#mcard [data-a=equip]') and border)
+    c = await page.evaluate("""(()=>{const it=findItem('UP'),s0=stats(),s1=stats({...S.equip,weapon:it}),p0=Math.round(powerOf(s0)),p1=Math.round(powerOf(s1)),q=s=>document.querySelector('#gsbox '+s);
+      const changed=CMP_STATS.filter(([k,n,f])=>f(cmpVal(k,s0))!==f(cmpVal(k,s1))).map(x=>x[0]);
+      return {head:q('.gsh h2').textContent,back:q('.gback').innerText.trim(),cards:[...document.querySelectorAll('#gsbox .ccard')].map(x=>x.innerText.replace(/\\s+/g,' ')),
+       pow:[q('.cpow .o').textContent,q('.cpow .n').textContent,q('.cpow .d').textContent],want:[fmt(p0),fmt(p1),'+'+fmt(p1-p0)],up:q('.cpow').classList.contains('up'),
+       rows:[...document.querySelectorAll('#gsbox .crow')].map(r=>r.dataset.k),changed,txt:document.getElementById('gsbox').innerText}})()""")
+    ok1 = (c['head'] == 'Compare' and c['back'].lower() == 'bag' and c['cards'][0].startswith('EQUIPPED') and 'Rare hammer' in c['cards'][0] and c['cards'][1].startswith('NEW')
+           and 'Rare greatsword' in c['cards'][1] and c['pow'] == c['want'] and c['up'] and c['rows'] == c['changed'] and 'dps' in c['rows'] and 'tough' in c['rows'])
+    # Salvage: +gold, the item is gone, the sheet closes (opened from the bag)
     gold0, val = await page.evaluate("[S.gold,(it=>salvageGold(it.ilvl,it.rar))(findItem('UP'))]")
-    salv_txt = await page.inner_text('#mcard [data-a=salv]')
-    await page.click('#mcard [data-a=salv]')
+    salv_txt = await page.inner_text('#gsbox [data-a=salv]')
+    await tap(page, '#gsbox [data-a=salv]')
     await page.wait_for_timeout(100)
-    salv = await page.evaluate("({gone:!findItem('UP'),gold:S.gold,open:document.getElementById('modal').classList.contains('show')})")
-    salv_ok = salv['gone'] and abs(salv['gold'] - gold0 - val) < 1e-9 and not salv['open'] and salv_txt == f"SALVAGE +{await page.evaluate(f'fmt({val})')} G"
-    # A worse item: Power in red with a minus, red changes
-    await card(page, 'C1')
-    loss = await page.evaluate("""(()=>{const c=compare(findItem('C1'));return {pow:document.querySelector('#mcard .ipow b').textContent,cls:document.querySelector('#mcard .ipow b').className,
-      want:'−'+fmt(Math.abs(Math.round(c.dPower))),d:[...document.querySelectorAll('#mcard .istats .d')].map(d=>d.className)}})()""")
-    await page.click('#mcard [data-a=closeModal]')
-    loss_ok = loss['pow'] == loss['want'] and loss['cls'] == 'down' and loss['d'][0] == 'd down'
-    # An item for an empty slot: "+N (empty slot)", its whole value counts as the change, "vs equipped: empty slot"
+    salv = await page.evaluate(f"({{gone:!findItem('UP'),gold:S.gold,v:{GS}}})")
+    salv_ok = salv['gone'] and abs(salv['gold'] - gold0 - val) < 1e-9 and salv['v'] is None and salv_txt == f"SALVAGE +{await page.evaluate(f'fmt({val})')} G"
+    # An empty slot: "Empty" on the left; ✕ closes everything
+    await page.evaluate("S.inv.push(Object.assign(makeItem('helmet',40,2),{id:'HEL'}));dirty();")
     await card(page, 'HEL')
-    empty = await page.evaluate("""(()=>{const it=findItem('HEL'),c=compare(it);return {txt:document.querySelector('#mcard .ipow').innerText,want:'+'+fmt(Math.round(c.dPower)),
-      vs:document.querySelector('#mcard .ivs').textContent,main:[...document.querySelectorAll('#mcard .istats .irow')][0].innerText.replace(/\\s+/g,' '),wantMain:'Main · Max HP +'+fmt(it.main)+' +'+fmt(it.main)}})()""")
-    await page.click('#mcard [data-a=closeModal]')
-    empty_ok = empty['want'] in empty['txt'] and '(empty slot)' in empty['txt'] and empty['vs'] == 'vs equipped: empty slot' and empty['main'] == empty['wantMain']
+    empty = await page.evaluate("document.querySelector('#gsbox .ccard.eq').innerText.replace(/\\s+/g,' ')")
+    await tap(page, '#gsbox [data-a=gsClose]')
+    shut = await page.evaluate(GS)
+    # Equip from the bag: worn, the old one back in the bag, the weapon slot panel is shown
     await card(page, 'U1')
-    await page.click('#mcard [data-a=equip]')
-    await page.wait_for_timeout(100)
-    eq = await page.evaluate("({w:S.equip.weapon.id,open:document.getElementById('modal').classList.contains('show'),"
-                             "old:S.inv.some(i=>i.kind==='blunt'&&i.ilvl===40)})")
-    eq_ok = eq['w'] == 'U1' and not eq['open'] and eq['old']
-    # Equipped item (opened from the doll): Lock only (no Equip, no Salvage, no Power line), tagged Equipped
-    await page.click('.dslot[data-slot=weapon] .tile')
-    await page.wait_for_selector('#modal.show')
-    etxt = await page.inner_text('#mcard')
-    btns = await page.evaluate("[...document.querySelectorAll('#mcard [data-a]')].map(b=>b.dataset.a)")
-    await page.click('#mcard [data-a=lock]')
-    locked = await page.evaluate("S.equip.weapon.locked")
-    await page.click('#mcard [data-a=closeModal]')
-    eq_card = btns == ['closeModal', 'lock'] and 'Equipped' in etxt and 'Power if equipped' not in etxt and locked is True
-    # The card closes itself when its item leaves the bag (e.g. salvaged by other means)
-    await card(page, 'C2')
-    await page.evaluate("S.inv=S.inv.filter(i=>i.id!=='C2')")
-    await page.wait_for_timeout(300)
-    closes = not await page.is_visible('#modal.show')
-    ok = up_ok and salv_ok and loss_ok and empty_ok and eq_ok and eq_card and closes
-    check('item card: "Rare greatsword", Power if equipped (green +N ▲, red −N, +N for an empty slot) equal to compare().dPower, main stat and substat with green/red changes, '
-          'bonus lines, the dashed scroll line, "vs equipped", the shield note; Salvage +gold and Equip work; equipped items show Lock only; closes when its item is gone', ok and not errors,
-          errors or dict(txt=txt, look=look, border=border, salv=salv, salv_txt=salv_txt, loss=loss, empty=empty, eq=eq, etxt=etxt, btns=btns, locked=locked, closes=closes))
+    await tap(page, '#gsbox [data-a=equip]')
+    eq = await page.evaluate(f"({{w:S.equip.weapon.id,v:{GS},old:S.inv.some(i=>i.kind==='blunt'&&i.ilvl===40)}})")
+    gone = await page.evaluate("""(()=>{const t=document.body.innerText+document.getElementById('gsbox').innerText;
+      return ['Scroll line','vs equipped','comes back into use','is unused with this weapon'].filter(x=>t.includes(x))})()""")
+    ok = ok1 and salv_ok and 'empty' in empty.lower() and shut is None and eq['w'] == 'U1' and eq['v'] == 'slot' and eq['old'] and not gone
+    check('Compare: Equipped and New side by side ("Empty" for an empty slot), Power old → new ±change from powerOf before/after, only the stat totals that change; '
+          'Salvage +gold and Equip work; ✕ closes; no scroll line, "vs equipped" or shield notes', ok and not errors,
+          errors or dict(c=c, salv=salv, salv_txt=salv_txt, empty=empty, shut=shut, eq=eq, gone=gone))
+    await page.context.close()
+
+
+async def test_no_select(browser):
+    page, errors = await gear_page(browser)
+    nsel = "document.querySelectorAll('select,option').length"
+    found = [await page.evaluate(nsel)]
+    for open_, close in (('[data-a=settings]', '[data-a=closeSettings]'), ('.baghead [data-a=gsSort]', '#gsbox [data-a=gsClose]'), ('.baghead [data-a=gsAuto]', '#gsbox [data-a=gsClose]')):
+        await tap(page, open_)
+        found.append(await page.evaluate(nsel))
+        await tap(page, close)
+    t = await page.evaluate("""(()=>{const t=document.querySelector('#panel .grid .tile[data-id=R1]'),cs=getComputedStyle(t),b=getComputedStyle(t,'::before'),a=getComputedStyle(t,'::after');
+      return {ew:cs.getPropertyValue('--ew').trim(),cut:cs.getPropertyValue('--cut').trim(),fill:a.backgroundImage,bg:cs.backgroundColor,edge:b.backgroundImage}})()""")
+    ok = (found == [0, 0, 0, 0] and t['ew'] == '1px' and t['cut'] == '7px' and 'radial-gradient' in t['fill']
+          and t['bg'] in ('rgba(0, 0, 0, 0)', 'transparent') and 'linear-gradient' in t['edge'])
+    check('no <select> anywhere (gear tab, Settings, Sort & filter, Auto-salvage); tiles: 1px rarity edge fading out, 7px cut corners, a radial rarity glow on a dark fill, no solid rarity fill',
+          ok and not errors, errors or dict(found=found, t=t))
+    await page.context.close()
+
+
+async def test_gear_sizes(browser):
+    # phone 390x844: at least 4.5 rows of bag tiles visible under the doll; PC 1280x800: two columns, 7 tiles per row at 62px, the panel at most 900px wide
+    res = {}
+    for w, h in ((390, 844), (1280, 800)):
+        ctx = await browser.new_context(viewport={'width': w, 'height': h})
+        page = await ctx.new_page()
+        errs = []
+        page.on('pageerror', lambda e: errs.append(str(e)))
+        await page.goto(GAME)
+        await booted(page)
+        await page.evaluate(LAYOUT_FILL)
+        await page.evaluate("S.inv.length=0;for(let k=0;k<40;k++)S.inv.push(makeItem(['greatsword','blunt','shield'][k%3],20,k%4));S.bagRows=BAG.maxRows;dirty();")
+        await tap(page, '[data-tab=gear]')
+        await page.wait_for_timeout(150)
+        res[w] = await page.evaluate("""(()=>{const sc=document.querySelector('#panel .scroll').getBoundingClientRect(),t=[...document.querySelectorAll('#panel .grid .tile')],
+          g=getComputedStyle(document.querySelector('#panel .grid')),side=document.querySelector('.side').getBoundingClientRect(),
+          L=document.querySelector('.gleft').getBoundingClientRect(),Rr=document.querySelector('.gright').getBoundingClientRect();
+          return {rows:sc.height/(t[0].getBoundingClientRect().height+parseFloat(g.rowGap)),cols:g.gridTemplateColumns.split(' ').length,tw:t[0].getBoundingClientRect().width,
+           side:side.width,two:L.right<=Rr.left,x:!!document.querySelector('.ghead [data-a=gearClose]')&&getComputedStyle(document.querySelector('.ghead')).display!=='none'}})()""")
+        res[w]['errs'] = errs
+        await ctx.close()
+    p, d = res[390], res[1280]
+    check('gear sizes: 390x844 shows at least 4.5 rows of 5 bag tiles (64-70px); 1280x800 has the doll left and the bag right, 7 tiles per row at 62px, the panel at most 900px with an ✕',
+          p['rows'] >= 4.5 and p['cols'] == 5 and 64 <= p['tw'] <= 70 and not p['x'] and d['cols'] == 7 and d['tw'] == 62 and d['side'] <= 900 and d['two'] and d['x']
+          and not p['errs'] and not d['errs'], res)
+
+
+async def test_auto_salvage_rules(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("""(()=>{S.inv=[];S.gold=0;S.equip.boots=makeItem('boots',30,1);S.autoSalvR=[true,true,false,false];S.autoSalvL=0;
+      const mk=(il,rar)=>makeItem('boots',il,rar),o={};
+      o.low=!giveItem(mk(5,0));o.rare=giveItem(mk(5,2));o.up=giveItem(mk(60,1));// a Rare is not switched on; an upgrade is always kept
+      S.autoSalvL=10;o.near=giveItem(mk(25,0));o.far=!giveItem(mk(15,0));// only 10+ levels below the boots you wear
+      S.equip.ring=null;o.empty=giveItem(makeItem('ring',1,0));// nothing worn in that slot: kept
+      S.autoSalvR=[false,false,false,true];o.epic=!giveItem(Object.assign(mk(1,3)));o.gold=S.gold>0;return o;})()""")
+    check('auto-salvage: only the rarities switched on; the level filter compares with the item you wear in that slot (empty slot: kept); upgrades are never salvaged',
+          all(r.values()) and not errors, (r, errors))
+    await page.context.close()
+
+
+async def test_save_v17_and_run_stats(browser):
+    old = as_v16(save_v5(20, 12, now()))
+    old['autoSalv'] = 2
+    page, errors = await open_game(browser, seed(old) + STILL)
+    m = await page.evaluate(f"({{v:S.v,r:S.autoSalvR,a:'autoSalv' in S,l:S.autoSalvL,sort:S.bagSort,slot:S.bagSlot,rar:S.bagRar,rs:S.runStats,best:S.best,b:JSON.parse(localStorage.getItem('{BACKUP}'))}})")
+    check('v16 → v17: Auto-salvage "Commons and Uncommons" becomes the Common and Uncommon switches; Sort & filter defaults; run stats start empty; progress kept, the v16 save backed up',
+          m['v'] == SAVE_V == 17 and m['r'] == [True, True, False, False] and not m['a'] and m['l'] == 0 and m['sort'] == 'best' and m['slot'] == 'all' and m['rar'] == [True] * 4
+          and m['rs']['bossT'] == {} and m['rs']['deaths'] == {} and m['best'] == 20 and m['b'] and m['b']['v'] == 16 and not errors, (m, errors))
+    # a first boss kill records the play time; a death counts for its chapter (a boss timeout is not a death)
+    t = await page.evaluate("""(()=>{S.runStats.playT=1234.4;cleared(S.best+1);const first=S.runStats.bossT[3];S.runStats.playT=2000.4;S.best=28;cleared(29);
+      S.runStats.playT=3000;cleared(29);const o={first,b3:S.runStats.bossT[3],b4:S.runStats.bossT[4]};S.chapter=3;R.death=true;endStage();R.timeUp=true;endStage();o.d=JSON.parse(JSON.stringify(S.runStats.deaths));return o;})()""")
+    # the run stats text
+    txt = await page.evaluate("""(()=>{S.equip.helmet=makeItem('helmet',20,2);return runStatsText()})()""")
+    lines = txt.split('\n')
+    v = await page.evaluate('VERSION')
+    ok = (t['first'] is None and t['b3'] == 2000 and t['b4'] is None and t['d'] == {'3': 1} and len(txt) < 2000 and len(lines) == 8
+          and lines[0].startswith(f'Space IDLE v{v} · save v17 · played ') and lines[1].startswith('Best: ') and 'Weapon: ' in lines[2] and lines[3].startswith('Power ')
+          and lines[4].startswith('Gear: ') and lines[4].count(' · ') == 5 and 'H Rare iL20' in lines[4] and lines[5] == 'Boss times (min): 3:33'
+          and lines[6].startswith('Deaths: total 1') and 'Gold/min last 10 min: ' in lines[7])
+    check('run stats: the first kill of a chapter boss records the play time, deaths count per chapter; the text has version, save, best, weapon, Power, 6 gear slots, boss times, deaths and gold/min in under 2,000 characters',
+          ok and not errors, (t, txt, errors))
+    # Settings › Copy run stats: copied with a toast; without a clipboard, a sheet with the text selected
+    await page.evaluate("navigator.clipboard.writeText=t=>{window.__clip=t;return Promise.resolve()};copyRunStats()")
+    await page.wait_for_timeout(50)
+    c = await page.evaluate("({clip:window.__clip,toast:document.getElementById('toasts').innerText})")
+    await page.evaluate("navigator.clipboard.writeText=()=>Promise.reject(new Error('no'));copyRunStats()")
+    await page.wait_for_timeout(50)
+    f = await page.evaluate("(()=>{const a=document.getElementById('runout');return {shown:document.getElementById('modal').classList.contains('show'),text:a&&a.value,sel:a&&a.selectionEnd-a.selectionStart}})()")
+    check('run stats: Copy run stats puts the text on the clipboard and toasts "Run stats copied"; if copying fails, a sheet shows the text, selected',
+          c['clip'] == txt and 'Run stats copied' in c['toast'] and f['shown'] and f['text'] == txt and f['sel'] == len(txt), (c, f))
     await page.context.close()
 
 
@@ -1028,12 +1150,13 @@ async def test_equip_hp(browser):
     await page.evaluate("S.inv.push(Object.assign(makeItem('armour',90,3),{id:'BIG',locked:false}),Object.assign(makeItem('armour',1,0),{id:'SMALL'}));R.hero.hp=50;dirty();")
     max0 = await page.evaluate('stats().hp')
     await card(page, 'BIG')
-    await page.click('#mcard [data-a=equip]')
+    await tap(page, '#gsbox [data-a=equip]')
+    await tap(page, '#gsbox [data-a=gsClose]')
     up = await page.evaluate('({hp:R.hero.hp,max:stats().hp})')
     # Full HP with the big armour, then an armour with far less HP: current HP is capped at the new max
     await page.evaluate('R.hero.hp=stats().hp')
     await card(page, 'SMALL')
-    await page.click('#mcard [data-a=equip]')
+    await tap(page, '#gsbox [data-a=equip]')
     down = await page.evaluate('({hp:R.hero.hp,max:stats().hp})')
     ok = up['hp'] == 50 and up['max'] > max0 and down['max'] < up['max'] and abs(down['hp'] - down['max']) < 1e-9
     check('equipping keeps current HP (no heal from a higher-HP item) and caps it at a lower max',
@@ -1047,7 +1170,7 @@ async def test_new_ring(browser):
     await page.wait_for_timeout(100)
     rings = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id).sort()")
     await card(page, 'N1')
-    await page.click('#mcard [data-a=closeModal]')
+    await tap(page, '#gsbox [data-a=gsClose]')
     await page.wait_for_timeout(100)
     rings2 = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id)")
     await page.evaluate('saveGame()')
@@ -1057,7 +1180,7 @@ async def test_new_ring(browser):
     await page.wait_for_timeout(150)
     rings3 = await page.evaluate("[...document.querySelectorAll('#panel .tile .tnew')].map(t=>t.closest('.tile').dataset.id)")
     ok = rings == ['N1', 'N2'] and rings2 == ['N2'] and saved == {'n1': None, 'n2': True} and rings3 == ['N2']
-    check('new items: NEW pill on new drops only, cleared by opening the card, kept across a reload',
+    check('new items: NEW pill on new drops only, cleared by opening it in Compare, kept across a reload',
           ok and not errors, errors or dict(rings=rings, rings2=rings2, saved=saved, rings3=rings3))
     await page.context.close()
 
@@ -1166,7 +1289,7 @@ async def test_bag_expand(browser):
     check("bag: can't buy without the gold or past 80 slots", dis and poor == {'gold': 7999, 'rows': 1} and not mx['btn']
           and mx['bar'] == 'BAG 8 / 80' and mx['cap'] == 80 and past == {'gold': 1e12, 'rows': 10}, dict(dis=dis, poor=poor, mx=mx, past=past))
     # Full bag at the new size: the 36th non-Epic drop is salvaged, the 35th fits; full count turns red
-    f = await page.evaluate('''()=>{S.bagRows=1;S.autoSalv=0;S.inv=[];for(let k=0;k<34;k++)S.inv.push(makeItem('blunt',1,0));
+    f = await page.evaluate('''()=>{S.bagRows=1;S.autoSalvR=[false,false,false,false];S.inv=[];for(let k=0;k<34;k++)S.inv.push(makeItem('blunt',1,0));
       const a=giveItem(makeItem('blunt',1,1)),g=S.gold,b=giveItem(makeItem('blunt',1,1));dirty();return {a,b,n:S.inv.length,paid:S.gold>g};}''')
     await page.wait_for_timeout(150)
     red = await page.is_visible('.baghead .bagn.full')
@@ -1191,7 +1314,7 @@ async def test_v8_migrates_to_v9(browser):
 
 # Loot beams: stop the game loop's own updates (no random kills or drops), then step update() by hand
 LOOT_SETUP = """()=>{window.U=update;update=()=>{};R.enemies=[];R.spawnT=999;R.pending=null;R.loot=[];R.fx=[];
-  S.autoSalv=0;S.inv=[];window.step=s=>{for(let t=0;t<s-1e-9;t+=0.05)U(0.05);};
+  S.autoSalvR=[false,false,false,false];S.inv=[];window.step=s=>{for(let t=0;t<s-1e-9;t+=0.05)U(0.05);};
   window.drop=(rar,n)=>{rollRarity=()=>rar;dropItem(5,false,40,60,n);};}"""
 
 
@@ -1223,8 +1346,8 @@ async def test_loot_beams(browser):
     check('loot: found toasts sit at the top of the arena, below the boss banner or the combat strip HP',
           (g1, g2, g3) == (6, 6, 6), dict(g1=g1, g2=g2, g3=g3))
     await page.evaluate('step(1.2);R.fx=[];')
-    sv = await page.evaluate("""()=>{S.autoSalv=2;const g=S.gold,n=S.inv.length;drop(1);const l=R.loot[0],o={c:l.c,paid:S.gold>g,kept:S.inv.length>n};
-      step(0.5);const t=R.fx.find(f=>f.k==='t');o.text=t&&t.t;o.tc=t&&t.c;o.ring=R.fx.some(f=>f.k==='r');S.autoSalv=0;return o;}""")
+    sv = await page.evaluate("""()=>{for(const s of SLOTS)S.equip[s.id]=makeItem(SLOT[s.id].kinds[0],90,3);S.autoSalvR=[true,true,false,false];const g=S.gold,n=S.inv.length;drop(1);const l=R.loot[0],o={c:l.c,paid:S.gold>g,kept:S.inv.length>n};
+      step(0.5);const t=R.fx.find(f=>f.k==='t');o.text=t&&t.t;o.tc=t&&t.c;o.ring=R.fx.some(f=>f.k==='r');S.autoSalvR=[false,false,false,false];return o;}""")
     check('loot: an auto-salvaged drop flies a grey orb that turns into gold "+X g" text',
           sv['c'] == '#8a8f99' and sv['paid'] and not sv['kept'] and (sv['text'] or '').startswith('+') and sv['text'].endswith(' g')
           and sv['tc'] == '#ffd257' and not sv['ring'], sv)
@@ -1258,32 +1381,28 @@ async def test_cleanup1(browser):
       const one=id=>tiles.find(t=>t.dataset.id===id);const r=one('R1'),up=one('UP'),lk=one('LOCK');
       return {pal:RAR.map(r=>[r.c,r.t]),bg:cs(r).getPropertyValue('--fill').trim(),border:cs(r).getPropertyValue('--edge-c').trim(),strip:!!q(r,'.tstrip'),icon:cs(r).color,
         il:cs(q(r,'.til')).color,upPos:[cs(q(up,'.tup')).left,cs(q(up,'.tup')).top,cs(q(up,'.tup')).color],ilPos:[cs(q(r,'.til')).left,cs(q(r,'.til')).bottom],lock:cs(q(lk,'.tlk')).color,
-        nw:!!q(r,'.tnew'),nwText:q(r,'.tnew')&&q(r,'.tnew').textContent,nwTop:q(r,'.tnew')&&q(r,'.tnew').getBoundingClientRect().top<r.getBoundingClientRect().top,
+        nw:!!q(r,'.tnew'),nwText:q(r,'.tnew')&&q(r,'.tnew').textContent,nwBR:q(r,'.tnew')&&(p=>{const b=r.getBoundingClientRect();return p.right>=b.right-12&&p.bottom>=b.bottom-12})(q(r,'.tnew').getBoundingClientRect()),
         others:tiles.filter(t=>t!==r&&q(t,'.tnew')).length};}""")
     T = await tok(page, 'ink', 'ok')
     rgb = lambda h: 'rgb(%d, %d, %d)' % tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
     check('reskin: rarity colours (frame / readable name) from the UI kit',
           t['pal'] == [['#a8a196', '#cfc9bf'], ['#4fb86c', '#8fdca2'], ['#3d8fe0', '#8fc0f2'], ['#9a63ea', '#c7a6f7']], t['pal'])
-    check('reskin: tiles with a rarity edge and a faint rarity tint, no bottom strip; light "iL n" bottom-left and padlock, green ▲ top-left (v0.5.0 mockup)',
-          t['bg'].startswith('color-mix(in srgb,#3d8fe0 12%') and t['border'] == '#3d8fe0' and not t['strip'] and t['icon'] == rgb('#3d8fe0')
+    check('reskin: tiles with a rarity edge fading to 25% and a radial rarity glow, no bottom strip; light "iL n" bottom-left and padlock, green ▲ top-left (v0.5.0 mockup)',
+          t['bg'].startswith('radial-gradient(circle,color-mix(in srgb,#3d8fe0 20%') and t['border'].startswith('linear-gradient(180deg,#3d8fe0,color-mix(in srgb,#3d8fe0 25%') and not t['strip'] and t['icon'] == rgb('#3d8fe0')
           and t['il'] == T['ink'] and t['upPos'][:2] == ['5px', '3px'] and t['ilPos'] == ['5px', '3px'] and t['upPos'][2] == T['ok'] and t['lock'] == T['ink'], (t, T))
-    check('cleanup: a gold NEW pill sticks out of an unseen tile, only there', t['nw'] and t['nwText'] == 'NEW' and t['nwTop'] and t['others'] == 0, t)
+    check('cleanup: a gold NEW pill in the bottom-right corner of an unseen tile, only there', t['nw'] and t['nwText'] == 'NEW' and t['nwBR'] and t['others'] == 0, t)
     await card(page, 'R1')
-    c = await page.evaluate("""()=>({x:!!document.querySelector('#mcard .cardx[data-a=closeModal]'),link:!!document.querySelector('#mcard .btn.link'),
-      name:getComputedStyle(document.querySelector('#mcard h2')).color,top:getComputedStyle(document.querySelector('#modal .mwrap')).getPropertyValue('--edge-c').trim(),
-      xr:document.querySelector('#mcard .cardx').getBoundingClientRect().right,cr:document.getElementById('mcard').getBoundingClientRect().right,
-      xh:document.querySelector('#mcard .cardx').getBoundingClientRect().height})""")
-    await page.click('#mcard .cardx')
-    await page.wait_for_timeout(100)
-    closed = not await page.is_visible('#modal.show')
+    c = await page.evaluate("""()=>{const x=document.querySelector('#gsbox .gsh .xbtn[data-a=gsClose]').getBoundingClientRect(),b=document.getElementById('gsbox').getBoundingClientRect();
+      return {name:getComputedStyle(document.querySelector('#gsbox .ccard.nw b')).color,xr:x.right,cr:b.right,xh:x.height}}""")
+    await tap(page, '#gsbox [data-a=gsClose]')
+    closed = await page.evaluate(GS) is None
     gone = await page.evaluate("!document.querySelector('#panel .tile[data-id=R1] .tnew')")
     await card(page, 'C1')
-    await page.mouse.click(5, 5)  # tap outside the card
+    await page.mouse.click(5, 5)  # tap outside the sheet
     await page.wait_for_timeout(100)
-    outside = not await page.is_visible('#modal.show')
-    check('cleanup: item card has an ✕ top-right (no Close link), name in the light colour, rarity edge on a Rare; ✕ and a tap outside close it; NEW goes once opened',
-          c['x'] and not c['link'] and c['name'] == 'rgb(143, 192, 242)' and c['top'].startswith('linear-gradient(180deg,#3d8fe0') and c['cr'] - c['xr'] < 20
-          and c['xh'] >= 40 and closed and outside and gone, dict(c=c, closed=closed, outside=outside, gone=gone))
+    outside = await page.evaluate(GS) is None
+    check('cleanup: Compare has an ✕ top-right, the item name in its light rarity colour; ✕ and a tap outside close it; NEW goes once opened',
+          c['name'] == 'rgb(143, 192, 242)' and c['cr'] - c['xr'] < 20 and c['xh'] >= 40 and closed and outside and gone, dict(c=c, closed=closed, outside=outside, gone=gone))
     # Toast: item name in its light rarity colour
     tc = await page.evaluate("""()=>{rollRarity=()=>3;dropItem(5,false,40,60);const b=document.querySelector('#ltoasts .toast:last-child b');
       return {name:b&&b.textContent,color:b&&getComputedStyle(b).color,text:document.querySelector('#ltoasts .toast:last-child').textContent};}""")
@@ -1535,19 +1654,18 @@ async def test_settings_and_help(browser):
     rows = await page.evaluate("[...document.querySelectorAll('#settings .slist .srow')].filter(r=>!r.closest('[hidden]')).map(r=>r.querySelector('.sn').textContent+(r.querySelector('.sic svg')?'*':''))")
     sav = await page.evaluate("({s:document.getElementById('sync').textContent,a:document.getElementById('syncago').textContent,"
                               "dev:!document.getElementById('devonly').hidden,sw:document.getElementById('soundsw').getAttribute('aria-checked')})")
-    check('settings: icon rows How to play / What\'s new / Sound / Volume / Screen effects / Auto-salvage, then the save status card',
-          rows == ['How to play*', "What's new*", 'Sound*', 'Volume*', 'Screen effects*', 'Auto-salvage*'] and sav['s'] == 'Saved on this device only'
+    check('settings: icon rows How to play / What\'s new / Sound / Volume / Screen effects / Auto-salvage / Copy run stats, then the save status card',
+          rows == ['How to play*', "What's new*", 'Sound*', 'Volume*', 'Screen effects*', 'Auto-salvage*', 'Copy run stats*'] and sav['s'] == 'Saved on this device only'
           and sav['a'].startswith('Saved ') and sav['a'].endswith(('ago', 'just now')) and sav['dev'] and sav['sw'] == 'true', (rows, sav))
 
-    await page.select_option('#autosalv', '1')
-    auto = await page.evaluate("({v:S.autoSalv,t:document.getElementById('autosalvv').textContent})")
+    auto = await page.evaluate("S.autoSalvR=[true,false,false,false];syncSettings();({v:S.autoSalvR[0],t:document.getElementById('autosalvv').textContent})")
     await page.click('#soundsw')
     snd = await page.evaluate("({s:S.sound,a:document.getElementById('soundsw').getAttribute('aria-checked')})")
     await reload(page)
     await page.click('[data-a=settings]')
     kept = await page.evaluate("({s:S.sound,a:document.getElementById('soundsw').getAttribute('aria-checked'),t:document.getElementById('autosalvv').textContent})")
     check('settings: Auto-salvage shows and changes its value; the Sound switch is saved across a reload',
-          auto == {'v': 1, 't': 'Commons'} and snd == {'s': False, 'a': 'false'} and kept == {'s': False, 'a': 'false', 't': 'Commons'}, (auto, snd, kept))
+          auto == {'v': True, 't': 'Common'} and snd == {'s': False, 'a': 'false'} and kept == {'s': False, 'a': 'false', 't': 'Common'}, (auto, snd, kept))
 
     await page.click('#settings [data-a=help]')
     await page.wait_for_timeout(80)
@@ -1573,7 +1691,8 @@ async def test_settings_and_help(browser):
     await page.context.close()
 
 
-OFFLINE_RUN = """([rar,salvOn])=>{update=()=>{};S.best=14;S.level=10;S.xp=0;S.autoSalv=salvOn?3:0;S.inv=[];S.bagRows=BAG.maxRows;rollRarity=()=>rar;
+OFFLINE_RUN = """([rar,salvOn])=>{update=()=>{};S.best=14;S.level=10;S.xp=0;S.autoSalvR=[0,1,2,3].map(i=>salvOn&&i<3);S.inv=[];S.bagRows=BAG.maxRows;rollRarity=()=>rar;
+  if(salvOn)for(const s of SLOTS)S.equip[s.id]=makeItem(SLOT[s.id].kinds[0],90,3);// worn gear far above the drops: none is an upgrade
   const i=S.best,st=stats(),sec=5*3600,dps=st.dmg*st.aps*(1+st.crit*(st.critMult-1))*OFFLINE_EFF;
   const kills=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_TPS)*sec),n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
   const g0=S.gold,lv0=S.level,m0=S.mastery[S.equip.weapon.kind].lvl,sv=n*salvageGold(i,rar);
@@ -1609,7 +1728,7 @@ OFFLINE_BEFORE = [[10401, 21, 2176, 14, 174, 32, "b0 a0 b0 h0 b0 s0 r0 s0 g1 g0 
 
 async def test_offline_same(browser):
     page, errors = await open_game(browser, STILL)
-    r = await page.evaluate("""()=>[[10,5],[0.2,9]].map(([val,h])=>{S=newState();update=()=>{};S.best=24;S.level=14;S.autoSalv=0;S.bagRows=BAG.maxRows;S.inv=[];S.equip.weapon.main=val;seedRnd(8);applyOffline(h*3600);
+    r = await page.evaluate("""()=>[[10,5],[0.2,9]].map(([val,h])=>{S=newState();update=()=>{};S.best=24;S.level=14;S.autoSalvR=[false,false,false,false];S.bagRows=BAG.maxRows;S.inv=[];S.equip.weapon.main=val;seedRnd(8);applyOffline(h*3600);
       return [Math.round(S.gold),S.level,Math.round(S.xp),S.mastery.greatsword.lvl,Math.round(S.mastery.greatsword.xp),S.inv.length,S.inv.map(i=>i.kind[0]+i.rar).join(' '),Math.round(S.inv.reduce((a,i)=>a+i.main,0))]})""")
     check('offline: the same save and time away gives exactly the gold, XP and drop count of v0.4.994 (kinds by slot weight since v0.5.0)', r == OFFLINE_BEFORE and not errors, (r, errors))
     await page.context.close()
@@ -1836,24 +1955,17 @@ async def test_reskin(browser):
         frame:C(document.getElementById('frame')).startsWith('polygon')}})()""")
     check('holo: panels have cut corners on their background layers only, so badges and glows are not cut off; the arena itself is cut',
           cut['n'] > 15 and cut['whole'] and cut['layers'] and cut['frame'], cut)
-    await page.evaluate("""S.inv=[makeItem('greatsword',5,3),makeItem('shield',5,0)];S.inv[0].id='EP';S.inv[1].id='CO';dirty();""")
     LOOK = """(()=>{const w=document.querySelector('#modal .mwrap'),c=getComputedStyle(w);return {prize:w.classList.contains('prize'),rr:c.getPropertyValue('--rr').trim(),
       glow:c.filter.includes('drop-shadow'),sweep:getComputedStyle(w,'::after').animationName}})()"""
     cards = {}
-    for i in ('EP', 'CO'):
-        await page.evaluate(f"openCard('{i}')")
-        await page.wait_for_timeout(100)
-        cards[i] = await page.evaluate(LOOK)
-        await page.evaluate('closeCard()')
     await page.evaluate("S.lastSave=Date.now();applyOffline(3600)")
     cards['offline'] = await page.evaluate(LOOK)
     await page.evaluate("toast(' found!',true,'Epic Shield',RAR[3].t)")
     found = await page.evaluate("document.querySelector('#ltoasts .toast').classList.contains('prize')")
     await page.evaluate("toast('Hello')")
     plain = await page.evaluate("!document.querySelector('#toasts .toast:last-child').classList.contains('prize')")
-    check('holo: an Epic card glows in its rarity colour with a scan sweep, the offline summary in gold, a Common card stays plain; found toasts glow',
-          cards['EP'] == {'prize': True, 'rr': '#9a63ea', 'glow': True, 'sweep': 'sweep'} and cards['CO'] == {'prize': False, 'rr': '', 'glow': False, 'sweep': 'none'}
-          and cards['offline'] == {'prize': True, 'rr': '#ffd257', 'glow': True, 'sweep': 'sweep'} and found and plain and not errors, (cards, found, plain, errors))
+    check('holo: the offline summary glows in gold with a scan sweep; found toasts glow, others stay plain',
+          cards['offline'] == {'prize': True, 'rr': '#ffd257', 'glow': True, 'sweep': 'sweep'} and found and plain and not errors, (cards, found, plain, errors))
     await page.context.close()
 
 
@@ -1967,13 +2079,13 @@ async def test_pixel_icons(browser):
     page, errors = await gear_page(browser)
     await page.evaluate("for(const k of ['armour','helmet','boots','ring'])S.inv.push(makeItem(k,5,1));dirty();")
     await page.wait_for_timeout(150)
-    r = await page.evaluate("""[...document.querySelectorAll('#panel .tile img')].map(i=>[i.getAttribute('src').split('icon_')[1],i.width,i.height,getComputedStyle(i).imageRendering,
+    r = await page.evaluate("""[...document.querySelectorAll('#panel .tile[data-id] img')].map(i=>[i.getAttribute('src').split('icon_')[1],i.width,i.height,getComputedStyle(i).imageRendering,
       findItem(i.closest('.tile').dataset.id).kind])""")
     name = {'greatsword': 'greatsword.png', 'blunt': 'hammer.png', 'shield': 'shield.png', 'armour': 'armour.png', 'helmet': 'helmet.png', 'boots': 'boots.png', 'ring': 'ring.png'}
     ok = len(r) >= 13 and {x[4] for x in r} == set(name) and all(x[0] == name[x[4]] and x[1] == x[2] == 32 and x[3] == 'pixelated' for x in r)
     await card(page, 'E1')
-    big = await page.evaluate("(()=>{const i=document.querySelector('#mcard .tile img'),a=i.getBoundingClientRect(),b=i.parentNode.getBoundingClientRect();return [a.width,a.height,a.left>=b.left&&a.right<=b.right]})()")
-    check('icons: pixel icons for all 7 kinds at 32px in tiles and 64px on the item card, inside their frames', ok and big == [64, 64, True] and not errors, (r, big, errors))
+    big = await page.evaluate("(()=>{const i=document.querySelector('#gsbox .ccard.nw .tile img'),a=i.getBoundingClientRect(),b=i.parentNode.getBoundingClientRect();return [a.width,a.height,a.left>=b.left&&a.right<=b.right]})()")
+    check('icons: pixel icons for all 7 kinds at 32px in tiles and 48px in Compare, inside their frames', ok and big == [48, 48, True] and not errors, (r, big, errors))
     await page.context.close()
 
 
@@ -3091,7 +3203,7 @@ async def test_champion(browser):
           and near(r['stats'][0], 12) and near(r['stats'][1], 1.2) and r['stats'][2] == 24 and near(r['stats'][3], 1.3) and r['stats'][4] == 'brute'
           and r['look']['bar'] and r['look']['champ'] and r['look']['name'] == 'Champion' and r['look']['time'] == '0:16' and not errors, (r, errors))
     # Win: the stage clears, exactly one item (rarity rolled twice), 12 grunts' gold and XP
-    r = await page.evaluate("""()=>{const o={};S.autoPush=true;S.best=99;S.autoSalv=0;setIdx(34);R.champ={t:0,e:null};update(.05);const c=R.champ.e,g=S.gold,n=S.inv.length;let luck=null;
+    r = await page.evaluate("""()=>{const o={};S.autoPush=true;S.best=99;S.autoSalvR=[false,false,false,false];setIdx(34);R.champ={t:0,e:null};update(.05);const c=R.champ.e,g=S.gold,n=S.inv.length;let luck=null;
       const d=dropItem;dropItem=(i,boss,...a)=>{luck=boss;d(i,boss,...a);};const st=stats();kill(c,{});dropItem=d;o.gold=(S.gold-g)/(goldFor(34)*st.goldM);o.items=S.inv.length-n;o.luck=luck;
       o.clear=R.clear;endStage();o.next=stageIdx();return o}""")
     check('champion: a win clears the stage, drops exactly one item (rarity rolled twice) and pays 12 grunts of gold',
@@ -3145,8 +3257,8 @@ async def test_v15_saves_migrate(browser):
             hp:stats().hp,hpOld:(100+S.equip.offhand.main*!twoHanded())*(1+HERO_HP_PER_LVL*(S.level-1))*(1+(S.equip.weapon.aff.hp||0)+(S.equip.offhand.aff.hp||0)*!twoHanded())}}}})()""")
         two = w == 'greatsword'
         b = r['b'] and {k: v for k, v in r['b'].items() if k != 'lastSave'}
-        check(f'v15 → v16 ({w}): the untouched v15 save is kept as the backup; the game is now v16 and saves as v16',
-              b == {k: v for k, v in old.items() if k != 'lastSave'} and r['v'] == 16 and r['saved'] == 16 and not errors, (r['v'], r['saved'], errors))
+        check(f'v15 → v16 ({w}): the untouched v15 save is kept as the backup; the game is now on the current format and saves in it',
+              b == {k: v for k, v in old.items() if k != 'lastSave'} and r['v'] == SAVE_V and r['saved'] == SAVE_V and not errors, (r['v'], r['saved'], errors))
         check(f'v15 → v16 ({w}): no "shield" slot; the offhand holds the old shield, the weapon and every bag item keep their stats (val → main, block → sub)'
               + ('; the two-hander has no HP and one new weapon-pool line' if two else ''),
               set(r['keys']) == {'weapon', 'offhand', 'armour', 'helmet', 'boots', 'ring'} and same_equip(r['equip'], old['equip'])
@@ -3233,12 +3345,11 @@ async def test_power_and_equip_best(browser):
     r = await page.evaluate("""(()=>{const o={head:document.getElementById('shpow').textContent,want:'Power '+fmt(powerOf(stats())),
       up:[...document.querySelectorAll('#panel .grid .tile[data-id]')].map(t=>[!!t.querySelector('.tup'),compare(S.inv.find(i=>i.id===t.dataset.id)).score>UPGRADE_MIN]),
       dpf:fmt(Math.abs(Math.round(compare(__h2).dPower))),dp:compare(__h2).dPower};return o;})()""")
-    await card(page, await page.evaluate("__h2.id"))
-    cardv = await page.evaluate("document.querySelector('#modal .ipow .v').textContent")
-    check('power: the Gear header shows Power = fmt(powerOf(stats())); a bag tile has ▲ exactly when its Power ratio is above UPGRADE_MIN; the card\'s "Power if equipped" is compare().dPower',
-          r['head'] == r['want'] and r['up'] and all(a == b for a, b in r['up']) and any(a for a, _ in r['up']) and r['dp'] > 0 and cardv.startswith('+' + r['dpf']) and '▲' in cardv and not errors,
+    cardv = await page.evaluate("R.gs=[{v:'cmp',id:__h2.id}];renderGs();document.querySelector('#gsbox .cpow .d').textContent")
+    check('power: the Gear header shows Power = fmt(powerOf(stats())); a bag tile has ▲ exactly when its Power ratio is above UPGRADE_MIN; Compare\'s Power change is compare().dPower',
+          r['head'] == r['want'] and r['up'] and all(a == b for a, b in r['up']) and any(a for a, _ in r['up']) and r['dp'] > 0 and cardv == '+' + r['dpf'] and not errors,
           (r, cardv, errors))
-    await page.evaluate(CLEAR_MODALS)
+    await page.evaluate("R.gs=null;renderGs()")
     w0 = await page.evaluate("({kind:S.equip.weapon.kind,off:S.equip.offhand.id,p0:powerOf(stats()),gains:[__h1,__h2,__h0].map(h=>compare(h).dPower)})")
     await page.click('[data-a=equipBest]')
     await page.evaluate("renderPanel()")
@@ -3260,7 +3371,7 @@ async def test_drop_kinds(browser):
     """v0.5.0: over 10,000 seeded drops the kinds follow the slot weights (±2%); the drop chance is unchanged."""
     page, errors = await open_game(browser, STILL)
     r = await page.evaluate("""(()=>{seedRnd(21);const c={};for(let k=0;k<10000;k++){const x=rollKind();c[x]=(c[x]||0)+1;}
-      S.inv=[];S.autoSalv=0;let n=0;const m0=makeItem;makeItem=(...a)=>{n++;return m0(...a);};dropItem(10,false,100,100);makeItem=m0;
+      S.inv=[];S.autoSalvR=[false,false,false,false];let n=0;const m0=makeItem;makeItem=(...a)=>{n++;return m0(...a);};dropItem(10,false,100,100);makeItem=m0;
       return {c,chance:DROP_CHANCE,items:n,bag:S.inv.length,dpr:DPR_MAX};})()""")
     tot = 25 + 15 * 5
     want = {'greatsword': 12.5 / tot, 'blunt': 12.5 / tot, **{k: 15 / tot for k in ('shield', 'armour', 'helmet', 'boots', 'ring')}}
@@ -3302,7 +3413,7 @@ async def test_save_backup(browser):
           and after['kept'] == old and after['saved'] == 25 and 'Previous save restored' in after['toast'] and not errors, (row, ask, after, dialogs, errors))
     await page.context.close()
     # A current save makes no backup, and the row stays hidden; a v13 save gets the build stamp on its next save
-    cur = dict(as_v16(old), build='0.4.999', picks={'greatsword': {}, 'shield': {}, 'blunt': {}})
+    cur = dict(as_v16(old), v=SAVE_V, build='0.4.999', picks={'greatsword': {}, 'shield': {}, 'blunt': {}})
     page, errors = await open_game(browser, seed(cur))
     await page.evaluate("document.getElementById('modal').classList.remove('show')")
     await page.click('[data-a=settings]')
@@ -3419,22 +3530,27 @@ async def test_map_zoom(browser):
     wheel = "(d,ctrl)=>{const e=new WheelEvent('wheel',{deltaY:d,ctrlKey:!!ctrl,bubbles:true,cancelable:true,clientX:200,clientY:400});document.getElementById('mplanet').dispatchEvent(e);return e.defaultPrevented}"
     await settle(page, "performance.now()>MAP_ZOOM_MS+200")  # the wheel's cooldown counts from time 0, so a very fast run waits it out
     p1 = await page.evaluate(f"({wheel})(120)"); seq.append(await lv())
-    await page.wait_for_timeout(450)
+    await page.wait_for_timeout(650)
     await page.evaluate(f"({wheel})(-120)"); seq.append(await lv())
     pinch = """(a,b,c)=>{const el=document.getElementById('map'),P=(t,id,x)=>el.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:x,clientY:400,bubbles:true,isPrimary:id===1}));
       P('pointerdown',1,a);P('pointerdown',2,b);P('pointermove',2,(a+b)/2+(c-(a+b)/2));P('pointermove',2,c);P('pointerup',1,a);P('pointerup',2,c);}"""
     await page.evaluate(f"({pinch})(100,300,130)"); seq.append(await lv())
     await page.evaluate(f"({pinch})(180,200,320)"); seq.append(await lv())
     await page.evaluate("mapZoomOut()")
-    # both taps in one go: two separate clicks can drift past the double-tap window on a busy machine
-    await page.evaluate("""(()=>{const b=()=>document.querySelector('.mwld[data-w="0"]');b().click();b().click();})()"""); seq.append(await lv())
-    check('map zoom: − / + buttons, System, the mouse wheel, a pinch (in and out) and a double-tap on a world switch between planet and Solar System',
+    await page.evaluate("""document.querySelector('.mwld[data-w="0"]').click()"""); seq.append(await lv())
+    check('map zoom: − / + buttons, System, the mouse wheel, a pinch (in and out) and one tap on an unlocked world switch between planet and Solar System',
           seq == ['system/sys', 'planet', 'system/sys', 'planet', 'system/sys', 'planet', 'system/sys', 'planet', 'planet'] and p1, seq)
+    org = await page.evaluate("""(()=>{mapZoomOut();const b=document.querySelector('.mwld[data-w="0"]').getBoundingClientRect(),m=document.getElementById('mapin').getBoundingClientRect();
+      const o=getComputedStyle(document.getElementById('msystem')).transformOrigin.split(' ').map(parseFloat);return [Math.abs(o[0]-(b.left+b.width/2-m.left)),Math.abs(o[1]-(b.top+b.height/2-m.top))]})()""")
+    lock = await page.evaluate("""(()=>{const w=reachedW()+1,b=document.querySelector(`.mwld[data-w="${w}"]`);b.click();
+      return {lv:M.level,shake:b.classList.contains('shake')||document.querySelector(`.mwld[data-w="${w}"]`).classList.contains('shake'),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent),name:WORLDS[w].name}})()""")
+    check('map zoom: the dive is centred on the tapped planet; a locked planet stays in the Solar System, shakes and toasts "Reach <planet> first"',
+          max(org) < 3 and lock['lv'] == 'system' and lock['shake'] and f"Reach {lock['name']} first" in lock['toast'], (org, lock))
     t = await page.evaluate("""(()=>{const d=()=>getComputedStyle(document.getElementById('mplanet')).transitionDuration;S.fx=true;renderMap();const on=d();S.fx=false;renderMap();
       return {on,off:d(),calm:document.getElementById('map').classList.contains('calm')}})()""")
     blocked = await page.evaluate(f"""({{meta:document.querySelector('meta[name=viewport]').content,touch:getComputedStyle(document.getElementById('map')).touchAction,ctrl:({wheel})(-50,true)}})""")
-    check('map zoom: a 250 ms scale and fade between levels, none with Screen effects off (calmFx); the page itself never zooms (no user scaling, touch-action:none, ctrl+wheel caught)',
-          '0.25s' in t['on'] and set(t['off'].split(', ')) == {'0s'} and t['calm'] and 'user-scalable=no' in blocked['meta'] and blocked['touch'] == 'none'
+    check('map zoom: a 400 ms scale and fade between levels, none with Screen effects off (calmFx); the page itself never zooms (no user scaling, touch-action:none, ctrl+wheel caught)',
+          '0.4s' in t['on'] and set(t['off'].split(', ')) == {'0s'} and t['calm'] and 'user-scalable=no' in blocked['meta'] and blocked['touch'] == 'none'
           and blocked['ctrl'] and not errors, (t, blocked, errors))
     await page.context.close()
 
@@ -3453,21 +3569,18 @@ async def test_map_system(browser):
     CARD = "(()=>{const c=document.querySelector('.mapcard.world');return {t:c.textContent,view:!!c.querySelector('[data-a=mapView]'),stat:c.querySelector('.mstat').textContent}})()"
     await page.click('.mwld[data-w="1"]')
     mars = await page.evaluate(CARD)
-    await page.wait_for_timeout(350)
-    await page.click('.mwld[data-w="0"]')
-    earth = await page.evaluate(CARD)
-    await page.evaluate("S.test=true;renderMap();")
+    earth = await page.evaluate("mapZoom('system',0);" + CARD)
+    await page.click('.mapcard.world [data-a=mapView]')
+    ev = await page.evaluate("M.level")
+    await page.evaluate("S.test=true;mapZoom('system',0);")
     await page.click('.mwld[data-w="2"]')
     ceres = await page.evaluate(CARD)
-    await page.wait_for_timeout(350)
     await page.click('.mwld[data-w="1"]')
-    mars_t = await page.evaluate(CARD)
-    await page.click('.mapcard.world [data-a=mapView]')
     lv = await page.evaluate("[M.level,document.getElementById('maptitle').textContent]")
-    check('solar system cards: a locked world says how to land there and has no View; View only on a reached world with a surface (Ceres: "Surface map arrives with its chapters"); View zooms in',
+    check('solar system cards: a locked world says how to land there and has no View; View only on a reached world with a surface (Ceres: "Surface map arrives with its chapters"); View zooms in; in test mode one tap lands on Mars',
           'Chapters 6–10 · Red dunes, Valles Marineris, Polar ice cap, Olympus Mons, Phobos' in mars['t'] and 'Beat the Earth world boss (5-10) to land here.' in mars['t']
           and not mars['view'] and mars['stat'] == 'Locked' and earth['view'] and earth['stat'] == 'Current' and not ceres['view'] and 'Surface map arrives with its chapters' in ceres['t']
-          and mars_t['view'] and lv == ['planet', 'Mars'] and not errors, (mars, earth, ceres, mars_t, lv, errors))
+          and ev == 'planet' and lv == ['planet', 'Mars'] and not errors, (mars, earth, ceres, ev, lv, errors))
     await page.context.close()
 
 
@@ -3599,7 +3712,7 @@ async def test_salvage_curve(browser):
 
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_threat, test_director, test_events, test_boss_spawns, test_offline_same, test_boss_balance, test_layout, test_settings,
-         test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
+         test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_slot_panel, test_compare, test_no_select, test_gear_sizes, test_auto_salvage_rules, test_save_v17_and_run_stats,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
          test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts,

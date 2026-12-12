@@ -203,7 +203,8 @@ function damageHero(e){const h=R.hero,st=stats(),P=PICK;
  if(h.hp>0&&h.hp<st.hp*P.secondwind.below&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*P.secondwind.heal;R.swCd=P.secondwind.cd;fxText(h.x,h.y-HERO_TXT_Y-10,'Second Wind',FX_COL.heal,true);}
  if(h.hp<=0)R.death=true;}
 
-function update(dt){if(R.hold){R.hold=false;endStage();}const h=R.hero,st=stats();
+// Run stats: play time counts fight time while the game runs (never offline time)
+function update(dt){S.runStats.playT+=dt;sampleGold();if(R.hold){R.hold=false;endStage();}const h=R.hero,st=stats();
  if(isBoss()&&!R.bossSpawned){spawnEnemy(true);R.bossSpawned=true;R.bossT=BOSS_TIME_S;bossArrives(R.enemies[R.enemies.length-1]);}
  // Boss timer runs on game time; when it hits 0 with the boss alive the attempt fails like a death.
  else if(R.bossSpawned&&!R.clear&&R.enemies.some(e=>e.boss&&!e.dead)&&(R.bossT-=dt)<=0){R.bossT=0;R.timeUp=true;}
@@ -249,14 +250,14 @@ function update(dt){if(R.hold){R.hold=false;endStage();}const h=R.hero,st=stats(
  endStage();}
 // Stage i is beaten: remember the best one; a new chapter just opened gets its banner on arrival (see feel.js).
 // Only the next stage in line counts: a stage reached by a test-mode jump never raises your best.
-function cleared(i){if(i!==S.best+1)return;S.best=i;if((i+1)%STAGES_PER_CHAPTER===0)R.newCh=chap(i)+2;}
+function cleared(i){if(i!==S.best+1)return;S.best=i;if((i+1)%STAGES_PER_CHAPTER===0){R.newCh=chap(i)+2;S.runStats.bossT[chap(i)+1]=Math.round(S.runStats.playT);}}// run stats: play time at each chapter boss's first kill
 // How the stage ends, if it does: checked after every tick.
 function endStage(){
  // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.
  // A champion that outlasted its timer (R.champUp): stage 5 starts over, no step back. A death on the same tick goes on as a death.
  if(R.champUp&&!R.death&&!R.clear){R.champUp=false;R.tally.champFail++;play('fall');toast('Time\'s up! The champion held its ground. Stage 5 starts over.');resetStage();dirty();return;}
  if(R.death&&R.champ?.e&&!R.champ.e.dead)R.tally.champFail++;
- if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;play('fall');R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx();
+ if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;play('fall');if(!up){const d=S.runStats.deaths;d[S.chapter]=(d[S.chapter]||0)+1;}R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx();
   if(up)toast(`Time's up! The ${chapterLabel(S.chapter)} boss survived.`);
   // a fall on a new stage steps back one; a test-mode jump past it just restarts
   if(i>S.best&&!(S.test&&i>S.best+1)){const back=Math.max(0,i-1);if(!up)toast(`You fell at ${stageLabel(i)}. Back to ${stageLabel(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}

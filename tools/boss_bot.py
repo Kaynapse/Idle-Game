@@ -36,7 +36,7 @@ const _toast=toast;toast=m=>{lastMsg=m;};
 const salvOf=it=>typeof salvageGold==='function'?salvageGold(it.ilvl,it.rar):salvageVal(it);
 const salvage=it=>{const g=salvOf(it);S.gold+=g;__salv+=g;};
 const _give=giveItem;giveItem=it=>{const g=S.gold,kept=_give(it);__salv+=S.gold-g;return kept;};
-S.autoSalv=1;
+S.autoSalvR=[true,false,false,false];
 // --weapon: start with that weapon, then use only that type (and shields, if it leaves a hand free); armour, helmets, boots and rings always
 const ONLY=window.__weapon||null;
 if(ONLY&&S.equip.weapon.kind!==ONLY){const i=S.inv.findIndex(x=>x.kind===ONLY),it=i<0?makeItem(ONLY,0,0):S.inv[i];if(i>=0)S.inv[i]=S.equip.weapon;S.equip.weapon=it;}

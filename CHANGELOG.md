@@ -4,6 +4,16 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.5.1 (2026-12-12)
+
+- **Build:** Gear tab redone: the DPS / HP / Crit strip is gone (Power stays in the header); the bag grid takes the rest of the screen and scrolls inside itself (4.5+ rows at 390×844). Tiles: 1px rarity edge fading to 25%, 7px cut corners, a radial rarity glow on a dark fill.
+- **Build:** Slot panel: tapping a slot lists what you wear and every bag item for that slot, sorted by Power change (+N ▲ / −N ▼ / 0). Compare replaces the item card: Equipped and New side by side, Power old → new, and only the stat totals that change (DPS and toughness included); Equip, Lock and Salvage.
+- **Build:** Sort & filter and Auto-salvage sheets (no dropdowns left). Sort: upgrades first, rarity, item level, slot; filter by slot and rarity (saved). Auto-salvage: a switch per rarity and an item level filter (any, 5+ or 10+ below the item you wear); upgrades are never auto-salvaged.
+- **Build:** From 900px wide the gear tab is a 900px two-column dialog over the arena (doll left, bag right with 7 columns); the sheets become a centred 420px dialog.
+- **Build:** Map: one tap on a planet in the Solar System zooms into it (0.4 s, centred on the planet); a locked planet shakes and says "Reach <planet> first". Double-tap is gone.
+- **Build:** Settings › Copy run stats: version, best stage, weapon and mastery, Power and its buckets, gear, boss times, deaths, gold per minute and screen size as plain text.
+- **Code:** Save v17: `autoSalvR`, `autoSalvL`, `bagSort`, `bagSlot`, `bagRar` and `runStats` (play time, play time at each chapter's first boss kill, deaths per chapter); the old Auto-salvage level migrates to the rarity switches.
+
 ## v0.5.0 (2026-12-12)
 
 - **Build:** Six equipment slots: weapon, offhand, armour, helmet, boots and ring, all open from the start (`SLOTS` in config.js). A new game gets the starter greatsword and shield; the 4 new slots start empty. With a two-hander the shield stays in the offhand, dimmed as "2H held", and counts for nothing.

@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.5.0';
+const GAME_NAME='Space IDLE', VERSION='0.5.1';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -248,8 +248,8 @@ const MAP={
  mars:{surface:'mars_surface',nodes:[[70,250],[170,262],[120,118],[226,160],[320,36]],orbit:{r:66,a:320}},
  belt:{orbit:{r:85,a:60}},jupiter:{orbit:{r:105,a:150}},saturn:{orbit:{r:124,a:255}},
  uranus:{orbit:{r:144,a:20}},neptune:{orbit:{r:163,a:115}},pluto:{orbit:{r:183,a:290}}};
-// MAP_ZOOM_MS: the planet ⇄ Solar System change; MAP_TAPS: taps on the version line in Settings that show the Testing group; MAP_DOUBLE_MS: double-tap window
-const MAP_ORBIT_Y=0.92,MAP_ZOOM_MS=250,MAP_TAPS=5,MAP_DOUBLE_MS=300;
+// MAP_ZOOM_MS: the planet ⇄ Solar System change; MAP_TAPS: taps on the version line in Settings that show the Testing group
+const MAP_ORBIT_Y=0.92,MAP_ZOOM_MS=400,MAP_TAPS=5;
 // Chapter 1 = Earth 1, 6 = Mars 1, 40 = Pluto 5; later chapters stay on Pluto 5 for now. own = the place has its own scene.
 function worldOf(ch){const i=Math.min(ch,WORLDS.length*CHAPTERS_PER_WORLD)-1,world=WORLDS[Math.floor(i/CHAPTERS_PER_WORLD)],n=i%CHAPTERS_PER_WORLD+1,scene=world.scenes?.[n-1];
  return{world,n,place:world.places[n-1],own:!!scene,scene:scene||ARENA_FALLBACK.scenes[(ch+1)%2]};}
@@ -338,6 +338,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.5.1',["Gear tab redone: a bigger bag, and tapping a slot lists every item that fits, best first","Tap an item to compare it side by side with what you wear, with your new stats","New Sort & filter and Auto-salvage sheets; Auto-salvage can now skip items close to your level","On a PC the gear tab opens wide, with the bag next to Leo","Map: tap a planet to land on it. Settings: Copy run stats, to share your run"]],
  ['0.5.0',["Equipment update, part 1: six slots. Leo can now wear armour, a helmet, boots and a ring","Every item has a main stat and a substat; armour reduces the damage you take","A Power number sums up how strong you are, and every item shows how much it would change it","Equip best puts on your strongest items in one tap","Stats moved to Gear › Stats","Two-handed weapons now roll an extra bonus line instead of extra HP"]],
  ['0.4.9991',["New: a map of the Solar System. Tap MAP to see your world, its chapters and every stage","Jump to any stage you've reached from the map","Zoom out to see all eight worlds and how far you've come"]],
  ['0.4.999',["Salvaging gear now pays as well late in the game as early on","Sunder, Guardbreaker and Executioner hit bosses harder","Your previous save is kept as a backup before each update (Settings → Restore previous save)"]],

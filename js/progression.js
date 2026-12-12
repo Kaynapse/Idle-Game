@@ -9,8 +9,11 @@ function addMastery(p,a){const m=S.mastery[p];m.xp+=a;
 function pendingPicks(){let n=0;for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])n++;return n;}
 function rollRarity(luck){let best=0;for(let k=0;k<(luck?2:1);k++){let r=Math.random()*100,acc=0;
  for(let j=0;j<RAR.length;j++){acc+=RAR[j].w;if(r<acc){best=Math.max(best,j);break;}}}return best;}
-// Auto-salvage (Rare and below at most) and a full bag turn drops into gold; an Epic always goes into the bag, even past the cap.
-function giveItem(it){if(it.rar<S.autoSalv||(S.inv.length>=invCap()&&it.rar<3)){S.gold+=salvageGold(it.ilvl,it.rar);return false;}it.fresh=true;S.inv.push(it);return true;}// fresh = new, until its card is opened
+// Auto-salvage: a new drop of a rarity that is switched on, and (with the item level filter) at least that many levels below what you
+// wear in its slot, is salvaged at once; an upgrade (▲) never is. A full bag turns drops into gold too; an Epic still goes in past the cap.
+function autoSalvHit(it){if(!S.autoSalvR[it.rar])return false;const L=S.autoSalvL,cur=S.equip[it.slot];
+ if(L&&!(cur&&it.ilvl<=cur.ilvl-L))return false;return compare(it).score<=UPGRADE_MIN;}
+function giveItem(it){if(autoSalvHit(it)||(S.inv.length>=invCap()&&it.rar<3)){S.gold+=salvageGold(it.ilvl,it.rar);return false;}it.fresh=true;S.inv.push(it);return true;}// fresh = new, until its card is opened
 function dropItem(i,boss,x,y,n){const it=makeItem(rollKind(),i,rollRarity(boss));
  const kept=giveItem(it);if(kept&&it.rar>=2)toast(' found!',true,`${RAR[it.rar].n} ${KIND_NAME[it.kind]}`,RAR[it.rar].t);lootFx(it,kept,x,y,n);if(panelShown()&&tab==='gear')dirty();}
 
@@ -34,3 +37,24 @@ function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
   <button class="btn gold collect" data-a="closeModal">Collect</button>`,'scard offline','var(--gold)');
  R.hero.hp=stats().hp;resetStage();dirty();}
 
+
+// ================= RUN STATS =================
+// Settings › Copy run stats: a plain-text summary of this run for sharing balance feedback. Reading it changes nothing in the save.
+// Gold per minute comes from a sample of gold earned (gold + what was spent) taken once a minute while the page is open.
+function sampleGold(){const t=S.runStats.playT;if(t-(R.gT??-60)<60)return;R.gT=t;(R.gl=R.gl||[]).push([t,S.gold+(R.spent||0)]);if(R.gl.length>11)R.gl.shift();}
+const hm=s=>`${Math.floor(s/3600)}h${String(Math.floor(s%3600/60)).padStart(2,'0')}m`;
+function runStatsText(){const rs=S.runStats,st=stats(),w=S.equip.weapon,best=Math.max(0,S.best),top=chap(best)+1,chs=[...Array(top)].map((_,i)=>i+1);
+ const picks=p=>msFor(p).filter(ms=>S.picks[p][ms]).map(ms=>MUT[p][ms].find(o=>o[0]===S.picks[p][ms])[1]);
+ const mut=[...picks(w.kind),...(twoHanded()?[]:picks('shield'))];
+ const pb=powerBuckets(),lg=pb.buckets.map(b=>Math.max(0,Math.log(b.mult))),sum=lg.reduce((a,b)=>a+b,0)||1;
+ const RS=['Com','Unc','Rare','Epic'],gear=SLOTS.map(s=>{const it=S.equip[s.id],n=it?Object.keys(it.aff||{}).length:0;
+  return `${s.n[0]} ${it?`${RS[it.rar]} iL${it.ilvl}${n?'+'+n:''}`:'empty'}`;}).join(' · ');
+ const g=R.gl||[],gm=g.length>1?(g[g.length-1][1]-g[0][1])/((g[g.length-1][0]-g[0][0])/60):null;
+ return [`${GAME_NAME} v${VERSION} · save v${S.v} · played ${hm(rs.playT)}`,
+  `Best: ${stageLabel(best)} (idx ${best}) · Now: ${stageLabel(stageIdx())}`,
+  `Weapon: ${WEP[w.kind].n}${twoHanded()?'':' + shield'} · Mastery: ${mut.join(', ')||'none'}`,
+  `Power ${Math.round(powerOf(st)).toLocaleString('en-US')} · ${pb.buckets.map((b,i)=>`${BUCKETS.find(x=>x.id===b.id).n.toLowerCase()} ${Math.round(lg[i]/sum*100)}%`).join(' / ')}`,
+  `Gear: ${gear}`,
+  `Boss times (min): ${chs.filter(c=>rs.bossT[c]!=null).map(c=>`${c}:${Math.round(rs.bossT[c]/60)}`).join(' ')||'none yet'}`,
+  `Deaths: total ${Object.values(rs.deaths).reduce((a,b)=>a+b,0)} · per chapter ${chs.map(c=>`${c}:${rs.deaths[c]||0}`).join(' ')}`,
+  `Gold/min last 10 min: ${gm==null?'n/a':fmt(Math.max(0,gm))} · Screen ${innerWidth}x${innerHeight} @${+devicePixelRatio.toFixed(2)}x`].join('\n').slice(0,2000);}

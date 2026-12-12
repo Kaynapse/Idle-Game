@@ -4,7 +4,7 @@
 // ================= MAP =================
 // Opened with the MAP button, over everything; the fight keeps running underneath. Built when opened or when something on it changes,
 // never redrawn per frame. Two zoom levels: 'planet' (M.world's surface) and 'system' (all eight worlds; M.sel = the world whose card shows).
-const M={on:false,level:'planet',world:0,sel:0,sheet:null,tap:{w:-1,t:0},taps:0,origin:[0,0]};
+const M={on:false,level:'planet',world:0,sel:0,sheet:null,taps:0,origin:[0,0]};
 const WORLD_STAGES=CHAPTERS_PER_WORLD*STAGES_PER_CHAPTER;
 const worldIdx=i=>Math.min(WORLDS.length-1,Math.floor(Math.max(0,i)/WORLD_STAGES));// stage index → world
 const reachedW=()=>worldIdx(S.best+1);// the furthest world your progress has opened
@@ -51,7 +51,7 @@ function renderMap(){if(!M.on)return;const map=$('map'),sys=M.level==='system';
   :`${chapRange(w)} · ${done} of ${WORLD_STAGES} stages`;
  $('mapbar').style.width=Math.min(100,done/(sys?ALL_STAGES:WORLD_STAGES)*100)+'%';
  $('mapsysb').hidden=sys;
- $('mapfoot').innerHTML=sys?worldCard(M.sel)+'<p class="maphint">Tap a world to see it · double-tap or pinch to zoom in</p>'
+ $('mapfoot').innerHTML=sys?worldCard(M.sel)+'<p class="maphint">Tap a world to land on it · pinch to zoom</p>'
   :'<p class="maphint">Tap a chapter to pick a stage · pinch or scroll to zoom out</p>'+nextCard();
  $('mapin-btn').disabled=sys?!(canView(M.sel)||canView(worldIdx(stageIdx()))):true;$('mapout-btn').disabled=sys;
  const A=mapArea();
@@ -123,9 +123,10 @@ function mapAction(el){const a=el.dataset.a;
  else if(a==='mapSheetClose'){M.sheet=null;renderSheet();}
  else if(a==='mapNext')mapZoom('system',+el.dataset.w);
  else if(a==='mapView')mapZoom('planet',+el.dataset.w);
- else if(a==='mapWorld'){const w=+el.dataset.w,now=performance.now();
-  if(M.tap.w===w&&now-M.tap.t<MAP_DOUBLE_MS){M.tap.w=-1;mapZoom('planet',w);return;}// double-tap: zoom into it
-  M.tap={w,t:now};M.sel=w;renderMap();}
+ else if(a==='mapWorld'){const w=+el.dataset.w;
+  if(canView(w)){mapZoom('planet',w);return;}// one tap dives into the world, centred on it
+  M.sel=w;renderMap();// the card says how to get there
+  if(w>reachedW()&&!S.test){document.querySelector(`.mwld[data-w="${w}"]`).classList.add('shake');toast(`Reach ${WORLDS[w].name} first`);}}
  else if(a==='mapGo'){const i=+el.dataset.i;if(i>reachIdx())return;setIdx(i);closeMap();toast(`Moved to ${stageLabel(i)}`);saveGame();dirty();}}
 
 // Pinch (two pointers), mouse wheel or trackpad switch zoom levels; the page itself never zooms (touch-action:none on the map)

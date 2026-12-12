@@ -6,17 +6,31 @@ let wipeArmed=0;
 function onAction(el){const a=el.dataset.a;
  if(a.startsWith('map')){mapAction(el);return;}// map.js
  if(a==='test'){toggleTest();saveGame();return;}
- if(a==='train'){const k=el.dataset.k,t=TRAIN[k],c=trainCost(k,S.training[k]);if(S.gold>=c&&!(t.max&&S.training[k]>=t.max)){S.gold-=c;S.training[k]++;play('buy');}}
+ if(a==='train'){const k=el.dataset.k,t=TRAIN[k],c=trainCost(k,S.training[k]);if(S.gold>=c&&!(t.max&&S.training[k]>=t.max)){S.gold-=c;R.spent=(R.spent||0)+c;S.training[k]++;play('buy');}}
  else if(a==='pick'){const {p,ms,id}=el.dataset;if(mutState(p,+ms,id)!=='avail')return;S.picks[p][ms]=id;play('mutation');toast('Mutation chosen: '+MUT[p][ms].find(x=>x[0]===id)[1]);}
  else if(a==='mut'){R.mutSel={p:el.dataset.p,ms:+el.dataset.ms,id:el.dataset.id};dirty();return;}
  else if(a==='resetPicks'){S.picks[el.dataset.p]={};R.mutSel=null;toast(PATHS[el.dataset.p].n+' picks reset');}
- else if(a==='equip'){const it=S.inv.find(x=>x.id===el.dataset.id);if(!it)return;wear(it);closeCard();}// swapping never heals
+ else if(a==='equip'){const it=S.inv.find(x=>x.id===el.dataset.id);if(!it)return;wear(it);R.gs=[{v:'slot',k:it.slot}];}// swapping never heals; back to the slot panel
  else if(a==='equipBest'){const r=equipBest();toast(r.n?`Equipped ${r.n} item${r.n>1?'s':''} (+${fmt(Math.round(r.gain))} Power)`:'Already wearing your best');}
  else if(a==='gearView'){R.gearView=el.dataset.k||null;showTabs();return;}
- else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageGold(S.inv[i].ilvl,S.inv[i].rar);S.inv.splice(i,1);}closeCard();}
- else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);if(R.card===it.id)openCard(it.id);}}
- else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;S.bagRows++;play('buy');toast(`Bag expanded to ${invCap()} slots`);}
- else if(a==='card'){openCard(el.dataset.id);return;}
+ else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageGold(S.inv[i].ilvl,S.inv[i].rar);S.inv.splice(i,1);}}// Compare closes itself once its item is gone (renderGs)
+ else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);}}
+ else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;R.spent=(R.spent||0)+c;S.bagRows++;play('buy');toast(`Bag expanded to ${invCap()} slots`);}
+ // Gear sheets (ui.js renderGs): slot panel, Compare, Sort & filter, Auto-salvage
+ else if(a==='gearClose'){tab='hero';showTabs();return;}// wide screens: back to the fight
+ else if(a==='slot'){R.gs=[{v:'slot',k:el.dataset.k}];dirty();return;}
+ else if(a==='cmp'){const it=findItem(el.dataset.id);if(!it)return;if(it.fresh){delete it.fresh;saveGame();}const v={v:'cmp',id:it.id,from:el.dataset.from||'bag'};
+  R.gs=v.from==='slot'&&R.gs?[...R.gs,v]:[v];dirty();return;}
+ else if(a==='gsBack'){R.gs?.pop();dirty();return;}
+ else if(a==='gsClose'){R.gs=null;dirty();return;}
+ else if(a==='gsSort'){R.gs=[...(R.gs||[]),{v:'sort'}];dirty();return;}
+ else if(a==='gsAuto'){$('settings').classList.remove('show');R.gs=[{v:'auto'}];dirty();return;}
+ else if(a==='bagSort'){S.bagSort=el.dataset.k;}
+ else if(a==='bagSlot'){S.bagSlot=el.dataset.k;}
+ else if(a==='bagRar'){const i=+el.dataset.k;S.bagRar[i]=!S.bagRar[i];}
+ else if(a==='asR'){const i=+el.dataset.k;S.autoSalvR[i]=!S.autoSalvR[i];toast(S.autoSalvR.some(Boolean)?'Auto-salvage: '+autoLabel():'Auto-salvage off');}
+ else if(a==='asL'){S.autoSalvL=+el.dataset.k;}
+ else if(a==='runStats'){copyRunStats();return;}
  else if(a==='stat'){R.statOpen=R.statOpen===el.dataset.k?null:el.dataset.k;dirty();return;}// one breakdown open at a time
  // Salvage mode: tap tiles or quick chips to select, then the red button salvages right away (it is the confirmation)
  else if(a==='salvMode'){R.salv=new Set();showTabs();return;}
@@ -49,13 +63,10 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='deviceOk'){deviceOnlySeen();$('modal').classList.remove('show');return;}
  else if(a==='update'){applyUpdate();return;}
  else if(a==='install'){installApp();return;}
- else if(a==='closeModal'){closeCard();R.codeSave=null;$('modal').classList.remove('show');return;}
+ else if(a==='closeModal'){R.codeSave=null;$('modal').classList.remove('show');return;}
  saveGame();dirty();}
-document.addEventListener('click',e=>{if(e.target.id==='modal'&&R.card){closeCard();return;}// a tap outside the item card closes it
+document.addEventListener('click',e=>{if(e.target.id==='gsheet'){R.gs=null;dirty();return;}// a tap outside a gear sheet closes it
  const el=e.target.closest('[data-a]');if(el){if(!['train','buyBag','pick'].includes(el.dataset.a))play('tap');onAction(el);}});// those three have their own sound
-document.addEventListener('change',e=>{const el=e.target.closest('[data-set]');if(!el)return;
- if(el.dataset.set==='bagSort')R.bagSort=el.value;else if(el.dataset.set==='autoSalv'){S.autoSalv=+el.value;syncSettings();saveGame();toast(S.autoSalv?'Auto-salvage on for new drops':'Auto-salvage off');}
- dirty();});
 for(const t of document.querySelectorAll('.tab[data-tab]'))t.addEventListener('click',()=>{play('tap');
  if(!WIDE_MQ.matches)panelOpen=!(panelOpen&&tab===t.dataset.tab);tab=t.dataset.tab;showTabs();});
 // Volume slider: live while dragging, with a short preview sound (rate-limited); saved when let go

@@ -5,7 +5,7 @@
 let last=Date.now(),saveT=0,uiT=0;
 function frame(){const now=Date.now();let dt=(now-last)/1000;last=now;
  if(dt>30){applyOffline(dt);dt=0;}// tab was in the background: treat as offline time
- advance(Math.min(dt,0.25));
+ dt=Math.min(dt,0.25);advance(dt);
  draw();
  if((uiT+=1)%2===0)updateHud();
  if(isDirty)renderPanel();

@@ -12,8 +12,9 @@ function makeItem(kind,ilvl,rar){const sl=SLOT[slotOf(kind)];
 function rollKind(){let r=Math.random()*SLOTS.reduce((a,s)=>a+s.drop,0);const sl=SLOTS.find(s=>(r-=s.drop)<0)||SLOTS[SLOTS.length-1];return sl.kinds[Math.random()*sl.kinds.length|0];}
 const plain=it=>(it.aff={},it);// the starter greatsword is plain Common, without the two-hander's extra line
 const emptySlots=()=>Object.fromEntries(SLOTS.map(s=>[s.id,null]));
-const SAVE_V=16;// the save format; older saves are backed up (save.js) and migrated in withDefaults()
-function newState(){return{v:SAVE_V,build:VERSION,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,test:false,
+const SAVE_V=17;// the save format; older saves are backed up (save.js) and migrated in withDefaults()
+function newState(){return{v:SAVE_V,build:VERSION,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalvR:[false,false,false,false],autoSalvL:0,bagSort:'best',bagSlot:'all',bagRar:[true,true,true,true],bagRows:0,test:false,
+ runStats:{playT:0,bossT:{},deaths:{}},
  mastery:{greatsword:{lvl:0,xp:0},shield:{lvl:0,xp:0},blunt:{lvl:0,xp:0}},picks:{greatsword:{},shield:{},blunt:{}},
  bossDay:{d:'',c:{}},equip:{...emptySlots(),weapon:plain(makeItem('greatsword',0,0)),offhand:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
 // The gear of a new game with average rolls: what "without gear" (Gear › Stats) and powerBuckets() compare against.
@@ -52,6 +53,9 @@ function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined
   const eq=x.equip;eq.offhand=eq.shield;delete eq.shield;fix(eq.weapon);fix(eq.offhand);x.inv.forEach(fix);
   for(const s of SLOTS)if(eq[s.id]===undefined){const it=makeItem(s.kinds[0],Math.max(0,x.best??0),0);it.aff={};eq[s.id]=it;}
   x.v=16;}
+ if(x.v<17){// v0.5.1 gear rework: auto-salvage becomes one switch per rarity plus an item level filter (the old "up to" level turns on the
+  // rarities below it); bag sort and filters and run stats are filled in above (run stats start empty)
+  const a=x.autoSalv||0;x.autoSalvR=RAR.map((r,i)=>i<a);delete x.autoSalv;x.v=17;}
  for(const k in d.training)if(x.training[k]===undefined)x.training[k]=0;
  return x;}
 S=S?withDefaults(S):newState();
