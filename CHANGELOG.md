@@ -4,6 +4,12 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.5.2 (2026-12-12)
+
+- **Build:** Combat screen: the skills row (3 empty skill slots and the Auto-push button) and the previous / next stage arrows are removed; the arena takes the freed height. The Map is the only way to change stage.
+- **Build:** Auto-push is a 44px toggle icon on the stage panel: cyan when on, dim when off, labelled "Auto-push: on / off". Saved as before.
+- **Build:** Salvage selection: no outer red outline; a selected tile gets a 1px red edge, a dark red tint and a small ✓ inside its top-right corner. Nothing draws outside the tile.
+
 ## v0.5.1 (2026-12-12)
 
 - **Build:** Gear tab redone: the DPS / HP / Crit strip is gone (Power stays in the header); the bag grid takes the rest of the screen and scrolls inside itself (4.5+ rows at 390×844). Tiles: 1px rarity edge fading to 25%, 7px cut corners, a radial rarity glow on a dark fill.

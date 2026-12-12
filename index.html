@@ -24,8 +24,11 @@
     <button class="iconb" data-a="settings" aria-label="Settings"><i class="dot gold ndot" id="ndot" hidden></i><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9.8 2.6L14.2 2.6L14.0 5.3L15.3 5.8L17.1 3.9L20.1 6.9L18.2 8.7L18.7 10.0L21.4 9.8L21.4 14.2L18.7 14.0L18.2 15.3L20.1 17.1L17.1 20.1L15.3 18.2L14.0 18.7L14.2 21.4L9.8 21.4L10.0 18.7L8.7 18.2L6.9 20.1L3.9 17.1L5.8 15.3L5.3 14.0L2.6 14.2L2.6 9.8L5.3 10.0L5.8 8.7L3.9 6.9L6.9 3.9L8.7 5.8L10.0 5.3z"/><circle cx="12" cy="12" r="3"/></svg></span></button>
   </div>
   <div class="stage" id="stagerow">
-    <div class="strow"><h1 id="stagelbl">Earth 1</h1><span class="sttxt" id="stnum">Stage 1/10</span></div>
-    <div class="strow"><div class="bar st" id="stwrap"><i id="stbar"></i></div><span class="sttxt" id="sttxt">0/20</span></div>
+    <div class="stmain">
+    <div class="strow"><h1 id="stagelbl">Earth 1</h1></div>
+    <div class="strow"><div class="bar st" id="stwrap"><i id="stbar"></i></div><span class="sttxt" id="stnum">Stage 1/10</span><span class="sttxt" id="sttxt">0/20</span></div>
+    </div>
+    <button class="pushb on" id="push" aria-pressed="true" aria-label="Auto-push: on" title="Auto-push: on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg></button>
   </div>
   <div class="frame" id="frame"><canvas id="cv"></canvas>
     <i class="redge" id="redge"></i>
@@ -42,16 +45,6 @@
     <button class="mapb" id="mapb" data-a="mapOpen" aria-label="Map"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M6.8 14.3C3.2 16.4 1.5 18.3 2.1 19.3c.9 1.6 6.6-.3 12.6-3.8s10.3-7.6 9.4-9.2c-.6-1-3-.7-6.3.5"/></svg><span>Map</span></button>
   </div>
   <div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" class="heart"><path d="M12 20l-8-8V7l3-3h2l3 3 3-3h2l3 3v5z"/></svg><span class="hpnum" id="hptxt">HP</span></div>
-  <div class="ctl" id="ctlrow">
-    <button class="btn arrow" id="prev" aria-label="Previous stage"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="slots">
-      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></div>
-      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></div>
-      <div class="slot skill" aria-label="Skill slot, coming later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="6" y="11" width="12" height="9"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></div>
-      <button class="slot push on" id="push" aria-label="Auto-push">AUTO<br>PUSH</button>
-    </div>
-    <button class="btn arrow" id="next" aria-label="Next stage"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-  </div>
  </div>
  <div class="side" id="side">
   <div class="sheet" id="sheet">

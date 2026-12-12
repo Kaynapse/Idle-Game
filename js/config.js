@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.5.1';
+const GAME_NAME='Space IDLE', VERSION='0.5.2';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -338,6 +338,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.5.2',["A bigger arena: the empty skills row and the stage arrows are gone; use the Map to change stage","Auto-push is now a small toggle on the stage panel (cyan when on)","Salvage: selected items get a red edge and a ✓ inside the tile"]],
  ['0.5.1',["Gear tab redone: a bigger bag, and tapping a slot lists every item that fits, best first","Tap an item to compare it side by side with what you wear, with your new stats","New Sort & filter and Auto-salvage sheets; Auto-salvage can now skip items close to your level","On a PC the gear tab opens wide, with the bag next to Leo","Map: tap a planet to land on it. Settings: Copy run stats, to share your run"]],
  ['0.5.0',["Equipment update, part 1: six slots. Leo can now wear armour, a helmet, boots and a ring","Every item has a main stat and a substat; armour reduces the damage you take","A Power number sums up how strong you are, and every item shows how much it would change it","Equip best puts on your strongest items in one tap","Stats moved to Gear › Stats","Two-handed weapons now roll an extra bonus line instead of extra HP"]],
  ['0.4.9991',["New: a map of the Solar System. Tap MAP to see your world, its chapters and every stage","Jump to any stage you've reached from the map","Zoom out to see all eight worlds and how far you've come"]],

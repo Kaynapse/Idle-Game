@@ -73,8 +73,6 @@ for(const t of document.querySelectorAll('.tab[data-tab]'))t.addEventListener('c
 $('volume').addEventListener('input',e=>{S.volume=+e.target.value/100;$('volv').textContent=e.target.value+'%';play('clear');});
 $('volume').addEventListener('change',()=>saveGame());
 $('push').addEventListener('click',()=>{play('tap');S.autoPush=!S.autoPush;saveGame();});
-$('prev').addEventListener('click',()=>{play('tap');if(stageIdx()>0){setIdx(stageIdx()-1);dirty();}});
-$('next').addEventListener('click',()=>{play('tap');if(stageIdx()<reachIdx()){setIdx(stageIdx()+1);dirty();}});
 
 // Sheet: tap the combat strip to return to the fight; swipe down to close. A swipe may start on the strip, the handle,
 // the header, or the list once it is scrolled to the top (so scrolling a long list never closes it by accident).

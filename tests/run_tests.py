@@ -260,11 +260,11 @@ async def test_boss_banner(browser):
 
 async def test_hud(browser):
     page, errors = await open_game(browser)
-    r = await page.evaluate("""()=>({skills:[...document.querySelectorAll('.slot.skill')].map(e=>e.getAttribute('aria-label')+(e.querySelector('svg')?' +icon':'')),
+    r = await page.evaluate("""()=>{const f=document.getElementById('frame').getBoundingClientRect(),hp=document.getElementById('hpwrap').getBoundingClientRect(),b=document.getElementById('push').getBoundingClientRect(),st=document.getElementById('stagerow').getBoundingClientRect();
+      return {gone:document.querySelectorAll('#ctlrow,.slot,.skill,#prev,#next,.btn.arrow').length,gap:hp.top-f.bottom,
       locked:[...document.querySelectorAll('.tab.locked')].map(e=>e.textContent.trim()),
-      slotH:Math.min(...[...document.querySelectorAll('.slot,#prev,#next')].map(e=>e.getBoundingClientRect().height)),
       tabH:Math.min(...[...document.querySelectorAll('.tab')].map(e=>e.getBoundingClientRect().height)),
-      push:document.getElementById('push').classList.contains('on')})""")
+      push:document.getElementById('push').classList.contains('on'),pushIn:b.left>=st.left&&b.right<=st.right&&b.top>=st.top&&b.bottom<=st.bottom,pushH:b.height,pushW:b.width}}""")
     closed = not await page.is_visible('#panel')
     await page.click('[data-tab=gear]')
     await page.wait_for_timeout(400)
@@ -275,9 +275,9 @@ async def test_hud(browser):
     # damage numbers: never more than FX_TEXT_MAX at once, each gone after FX_TEXT_LIFE
     fx = await page.evaluate("""()=>{update=()=>{};R.fx=[];for(let k=0;k<20;k++)fxText(100,100,String(k),'#fff');
       const T=R.fx.filter(f=>f.k==='t');return {n:T.length,last:T[T.length-1].t,life:T[0].life,max:FX_TEXT_MAX,cfg:FX_TEXT_LIFE};}""")
-    ok = (r['skills'] == ['Skill slot, coming later +icon'] * 3 and r['locked'] == ['Soon', 'Soon'] and r['slotH'] >= 52 and r['tabH'] >= 44
-          and r['push'] and closed and opened and shut and fx['n'] == fx['max'] == 6 and fx['last'] == '19' and fx['life'] == fx['cfg'] == 0.6)
-    check('HUD: 3 skill slots, Auto-push slot, 2 locked nav slots; tabs open and close the panel; max 6 damage numbers',
+    ok = (r['gone'] == 0 and r['gap'] < 12 and r['locked'] == ['Soon', 'Soon'] and r['tabH'] >= 44
+          and r['push'] and r['pushIn'] and r['pushH'] >= 44 and r['pushW'] >= 44 and closed and opened and shut and fx['n'] == fx['max'] == 6 and fx['last'] == '19' and fx['life'] == fx['cfg'] == 0.6)
+    check('HUD: no skills row and no stage arrows (the arena reaches down to the HP bar); the Auto-push toggle sits on the stage panel; 2 locked nav slots; tabs open and close the panel; max 6 damage numbers',
           ok and not errors, errors or dict(r=r, closed=closed, opened=opened, shut=shut, fx=fx))
     await page.context.close()
 
@@ -985,6 +985,39 @@ async def test_save_v17_and_run_stats(browser):
     f = await page.evaluate("(()=>{const a=document.getElementById('runout');return {shown:document.getElementById('modal').classList.contains('show'),text:a&&a.value,sel:a&&a.selectionEnd-a.selectionStart}})()")
     check('run stats: Copy run stats puts the text on the clipboard and toasts "Run stats copied"; if copying fails, a sheet shows the text, selected',
           c['clip'] == txt and 'Run stats copied' in c['toast'] and f['shown'] and f['text'] == txt and f['sel'] == len(txt), (c, f))
+    await page.context.close()
+
+
+async def test_autopush_toggle(browser):
+    page, errors = await open_game(browser, web=True)
+    st = lambda: page.evaluate("(b=>({on:S.autoPush,cls:b.classList.contains('on'),pressed:b.getAttribute('aria-pressed'),label:b.getAttribute('aria-label'),c:getComputedStyle(b).color}))(document.getElementById('push'))")
+    await page.wait_for_timeout(150)
+    a = await st()
+    await page.click('#push')
+    await page.wait_for_timeout(150)
+    b = await st()
+    await reload(page)
+    await page.wait_for_timeout(150)
+    c = await st()
+    accent = (await tok(page, 'accent'))['accent']
+    ok = (a['on'] and a['cls'] and a['pressed'] == 'true' and a['label'] == 'Auto-push: on' and a['c'] == accent
+          and not b['on'] and not b['cls'] and b['pressed'] == 'false' and b['label'].startswith('Auto-push: off') and b['c'] != accent and c == b)
+    check('auto-push: the stage panel toggle is cyan when on, dim when off; a tap flips it and it is saved across a reload', ok and not errors, errors or (a, b, c))
+    await page.context.close()
+
+
+async def test_salvage_selection(browser):
+    page, errors = await gear_page(browser)
+    await tap(page, '[data-a=salvMode]')
+    await tap(page, '#panel .tile[data-id=C1]')
+    r = await page.evaluate("""(()=>{const t=document.querySelector('#panel .tile[data-id=C1]'),b=t.getBoundingClientRect(),cs=getComputedStyle(t),out=[...t.querySelectorAll('*')].filter(e=>{const q=e.getBoundingClientRect();
+      return q.left<b.left-.5||q.right>b.right+.5||q.top<b.top-.5||q.bottom>b.bottom+.5}).length;
+      return {sel:t.classList.contains('sel'),tck:!!t.querySelector('.tck'),out,outline:cs.outlineStyle,ew:cs.getPropertyValue('--ew').trim(),edge:cs.getPropertyValue('--edge-c').trim(),
+       shadow:cs.boxShadow,tint:getComputedStyle(t,'::after').backgroundImage,blood:getComputedStyle(document.documentElement).getPropertyValue('--blood').trim()}})()""")
+    ok = (r['sel'] and r['tck'] and r['out'] == 0 and r['outline'] == 'none' and r['ew'] == '1px' and r['edge'] == r['blood'])
+    ok = ok and r['shadow'] == 'none' and 'linear-gradient' in r['tint']
+    check('salvage: a selected tile keeps its own box (✓ inside the top-right corner, nothing outside), a 1px red edge and a dark red tint, no outline',
+          ok and not errors, errors or r)
     await page.context.close()
 
 
@@ -3599,17 +3632,18 @@ async def test_map_test_mode(browser):
     await page.evaluate("openMap();M.sheet=33;renderSheet();")
     gos = await page.evaluate("document.querySelectorAll('#mapsheet .mgo').length")
     await page.click('[data-a=mapGo][data-i="337"]')
-    j = await page.evaluate("({idx:stageIdx(),best:S.best,next:!document.getElementById('next').disabled})")
-    await page.click('#next')
+    j = await page.evaluate("({idx:stageIdx(),best:S.best})")
+    await page.evaluate("openMap();M.sheet=33;renderSheet();")
+    await page.click('[data-a=mapGo][data-i="338"]')
     j2 = await page.evaluate("(()=>{const i=stageIdx();R.clear=true;endStage();return {i,best:S.best,after:stageIdx()}})()")
     await reload(page)
     kept = await page.evaluate(CLEAR_MODALS + "({t:S.test,badge:!document.getElementById('testb').hidden,grp:(syncSettings(),!document.getElementById('testgrp').hidden)})")
-    off = await page.evaluate("(()=>{const i=stageIdx();toggleTest();updateHud();return {same:stageIdx()===i,next:document.getElementById('next').disabled,best:S.best,badge:document.getElementById('testb').hidden}})()")
+    off = await page.evaluate("(()=>{const i=stageIdx();toggleTest();updateHud();return {same:stageIdx()===i,best:S.best,badge:document.getElementById('testb').hidden}})()")
     check('test mode: the Testing group is hidden until the version line is tapped 5 times; the switch turns it on and an amber TEST badge shows in the top bar',
           hid and shown and on == {'t': True, 'sw': 'true', 'badge': True, 'badgeTxt': 'Test'}, (hid, shown, on))
-    check('test mode: every stage on the map has Go; a jump and the › arrow go past your best without raising it, even after clearing a stage there; kept across a reload; off leaves you where you are',
-          gos == 10 and j == {'idx': 337, 'best': 5, 'next': True} and j2['i'] == 338 and j2['best'] == 5 and j2['after'] == 339 and kept == {'t': True, 'badge': True, 'grp': True}
-          and off['same'] and off['next'] and off['best'] == 5 and off['badge'] and not errors, (gos, j, j2, kept, off, errors))
+    check('test mode: every stage on the map has Go; jumps from the map go past your best without raising it, even after clearing a stage there; kept across a reload; off leaves you where you are',
+          gos == 10 and j == {'idx': 337, 'best': 5} and j2['i'] == 338 and j2['best'] == 5 and j2['after'] == 339 and kept == {'t': True, 'badge': True, 'grp': True}
+          and off['same'] and off['best'] == 5 and off['badge'] and not errors, (gos, j, j2, kept, off, errors))
     await page.context.close()
     ctx = await browser.new_context(viewport={'width': 400, 'height': 900})
     page = await ctx.new_page()
@@ -3712,7 +3746,7 @@ async def test_salvage_curve(browser):
 
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_threat, test_director, test_events, test_boss_spawns, test_offline_same, test_boss_balance, test_layout, test_settings,
-         test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_slot_panel, test_compare, test_no_select, test_gear_sizes, test_auto_salvage_rules, test_save_v17_and_run_stats,
+         test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_slot_panel, test_compare, test_no_select, test_gear_sizes, test_auto_salvage_rules, test_save_v17_and_run_stats, test_autopush_toggle, test_salvage_selection,
          test_salvage_mode, test_stats_tiles, test_training_cards, test_equip_hp, test_new_ring, test_whats_new, test_v7_migrates_to_v8,
          test_bag_expand, test_v8_migrates_to_v9, test_loot_beams,
          test_cleanup1, test_mastery_tree, test_settings_and_help, test_offline_summary, test_cleanup3_layout, test_v9_migrates_to_v10, test_sound_play, test_sound_table, test_sound_hooks, test_sound_missing, test_volume_setting, test_v10_migrates_to_v11, test_device_only_warning, test_save_code, test_cloud_save, test_data_reference, test_reskin, test_layout_without_fonts,

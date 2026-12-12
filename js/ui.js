@@ -76,7 +76,7 @@ const tileBox=(it,cls='',s=32)=>`<span class="tile ${cls}" style="--rc:${RAR[it.
 function tile(it,salv){const up=isUpgrade(it),sel=salv&&R.salv.has(it.id),off=salv&&it.locked;
  const lab=`${itemName(it)}, iLvl ${it.ilvl}${up?', upgrade':''}${it.locked?', locked':''}${it.fresh?', new':''}${sel?', selected':''}`;
  return `<button class="tile${sel?' sel':''}" style="--rc:${RAR[it.rar].c}" data-a="${salv?'salvSel':'cmp'}" data-id="${it.id}" aria-label="${lab}"${off?' disabled':''}${salv?` aria-pressed="${sel}"`:''}>
-  ${tileIn(it,up)}${sel?'<span class="tck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span>':''}</button>`;}
+  ${tileIn(it,up)}${sel?'<span class="tck"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span>':''}</button>`;}
 // Item stat values as shown (weapon damage includes the weapon type's multiplier)
 const pct1=x=>trim1(x*100)+'%';
 const STAT_ROW={dmg:['Damage',it=>it.main*WEP[it.kind].mult,x=>'+'+fmt(x),'Dmg'],hpFlat:['Max HP',it=>it.main,x=>'+'+fmt(x),'HP'],cdmg:['Crit damage',it=>it.main,x=>'+'+pct1(x),'Crit dmg'],
@@ -281,9 +281,9 @@ function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidd
  if(bs)$('sttxt').textContent=i>S.best?'First kill: full loot':`Full loot left: ${Math.max(0,BOSS_DAILY-bossUsed(i))}`;
  else{const p=Math.min(1,R.threat/STAGE_THREAT+1e-9)*100;$('stbar').style.width=p+'%';$('sttxt').textContent=Math.floor(p)+'%';}
  updateStrip(st,bs||cs);$('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
- if($('push').classList.contains('on')!==S.autoPush||!$('push').innerHTML){$('push').classList.toggle('on',S.autoPush);$('push').innerHTML=S.autoPush?'AUTO<br>PUSH':'FARM-<br>ING';
-  $('push').setAttribute('aria-label',S.autoPush?'Auto-push on':'Farming: repeats this stage');}
- $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=reachIdx();if($('testb').hidden===!!S.test)$('testb').hidden=!S.test;
+ if($('push').classList.contains('on')!==S.autoPush){const b=$('push'),t=S.autoPush?'Auto-push: on':'Auto-push: off (farming this stage)';// the stage panel's toggle: cyan on, dim off
+  b.classList.toggle('on',S.autoPush);b.setAttribute('aria-pressed',String(S.autoPush));b.setAttribute('aria-label',t);b.title=t;}
+ if($('testb').hidden===!!S.test)$('testb').hidden=!S.test;
  const pp=pendingPicks();$('mbadge').hidden=!pp;$('mbadge').textContent=pp;
  $('ndot').hidden=$('ndot2').hidden=!notesUnread();
  // Gear badge: green count of upgrades; with none, a gold ▲ when a bag row is affordable
