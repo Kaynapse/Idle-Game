@@ -13,7 +13,8 @@ without regen; picks that hit an area don't count here), and how much each bucke
 the growth (log scale); LOW / HIGH = far from its planned share. Mastery counts stat picks and combat
 picks (measured in the fights since the last boss), so ttk and ttd, which leave combat picks out, differ.
 Each full hour: stage, best, level, DPS, champion attempts, wins and fails and elites killed that hour, gold income per minute
-(last 10 min) and the next training costs.
+(last 10 min), gold earned and spent that hour (the bot spends only on training) with salvage's share of what it earned, and
+the next training costs. A full bag is salvaged for gold (everything but upgrades and Rares and better, the newest 20 kept).
 Target since v0.4.3: first attempts take ~25-45s, ttk and ttd in the same range, a few tries at most.
 
 --weapon  plays one weapon type only (blunt = hammer + shield) and salvages what it can't use.
@@ -29,8 +30,12 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 REPO=Path(__file__).resolve().parent.parent
 BOT=r"""
-window.__log=[];window.__t=0;window.__spent=0;let farmT=0,cur=null,lastMsg='';
+window.__log=[];window.__t=0;window.__spent=0;window.__salv=0;let farmT=0,cur=null,lastMsg='';
 const _toast=toast;toast=m=>{lastMsg=m;};
+// Gold from salvage (auto-salvage, full bag, and what the bot salvages itself), counted apart from kill gold
+const salvOf=it=>typeof salvageGold==='function'?salvageGold(it.ilvl,it.rar):salvageVal(it);
+const salvage=it=>{const g=salvOf(it);S.gold+=g;__salv+=g;};
+const _give=giveItem;giveItem=it=>{const g=S.gold,kept=_give(it);__salv+=S.gold-g;return kept;};
 S.autoSalv=1;
 // --weapon: start with that weapon, then use only that type (and shields, if it leaves a hand free)
 const ONLY=window.__weapon||null;
@@ -45,14 +50,14 @@ function bucketReport(i){const p=powerBuckets(),cm=combatMult(),par=parRatio(sta
   return {id:b.id,n:c.n,plan:c.plan,mult,share,flag:share<BUCKET_LOW*c.plan?'LOW':share>BUCKET_HIGH*c.plan?'HIGH':'',...(m?{stat:b.mult,combat:cm}:{})};})};}
 const reported=new Set();
 function botTick(){
- for(const it of S.inv.filter(x=>!usable(x))){S.gold+=salvageVal(it);S.inv.splice(S.inv.indexOf(it),1);}
+ for(const it of S.inv.filter(x=>!usable(x))){salvage(it);S.inv.splice(S.inv.indexOf(it),1);}
  // training: buy cheapest affordable repeatedly
  for(let g=0;g<50;g++){let best=null,bc=1e300;for(const k in TRAIN){const t=TRAIN[k],l=S.training[k];if(t.max&&l>=t.max)continue;const c=trainCost(k,l);if(c<bc){bc=c;best=k;}}
   if(best&&S.gold>=bc){S.gold-=bc;__spent+=bc;S.training[best]++;}else break;}
  // equip best upgrade
  let bi=-1,bs=1.005;S.inv.forEach((it,i)=>{const s=compare(it).score;if(s>bs){bs=s;bi=i;}});
  if(bi>=0){const it=S.inv[bi],slot=it.kind==='shield'?'shield':'weapon';S.inv[bi]=S.equip[slot];S.equip[slot]=it;}
- if(S.inv.length>=invCap()-2)S.inv=S.inv.filter(x=>compare(x).score>1.005||x.rar>=2).slice(-20);
+ if(S.inv.length>=invCap()-2){const keep=S.inv.filter(x=>compare(x).score>1.005||x.rar>=2).slice(-20);for(const it of S.inv)if(!keep.includes(it))salvage(it);S.inv=keep;}// a full bag: salvage the rest
  // mutation picks: first option
  for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])S.picks[p][ms]=MUT[p][ms][0][0];
  // re-push after farming 120s
@@ -65,7 +70,7 @@ function botTick(){
   cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
    ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};
   if(!reported.has(i)){reported.add(i);cur.report=bucketReport(i);}}}}
-window.__snap=()=>({falls:R.fails||0,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,tally:{...R.tally},
+window.__snap=()=>({falls:R.fails||0,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,spent:__spent,salv:__salv,tally:{...R.tally},
  train:Object.keys(TRAIN).map(k=>{const t=TRAIN[k],l=S.training[k];return [t.n,l,t.max&&l>=t.max?null:Math.round(trainCost(k,l))];})});
 window.__run=secs=>{const end=__t+secs;let acc=0;while(__t<end){update(0.05);__t+=0.05;acc+=0.05;if(acc>=1){acc=0;botTick();}}
  return {t:__t,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level};};
@@ -103,7 +108,10 @@ async def main():
             sn=await pg.evaluate("__snap()");earned.append(sn['earned'])
             if (k+1)%60==0:
                 sn['h']=(k+1)//60;sn['gpm']=(earned[-1]-earned[-11])/10;sn['gpm60']=(earned[-1]-earned[-61])/60
-                sn['hour']={x:sn['tally'][x]-(snaps[-1]['tally'][x] if snaps else 0) for x in sn['tally']};snaps.append(sn)  # champions and elites this hour
+                sn['hour']={x:sn['tally'][x]-(snaps[-1]['tally'][x] if snaps else 0) for x in sn['tally']}  # champions and elites this hour
+                prev=snaps[-1] if snaps else {'earned':0,'spent':0,'salv':0}
+                g=sn['earned']-prev['earned'];sn['gold']={'earned':g,'spent':sn['spent']-prev['spent'],'salvage':sn['salv']-prev['salv'],'salvShare':(sn['salv']-prev['salv'])/max(1e-9,g)}
+                snaps.append(sn)
         log=await pg.evaluate("__log");seen=await pg.evaluate("__seen");caps=await pg.evaluate("CAPS");gap=await pg.evaluate("GAP_STAGES");await b.close()
     shutil.rmtree(tmp,ignore_errors=True)
     summary(log);hourly(snaps);shares(log)
@@ -118,7 +126,7 @@ def hourly(snaps):
     for s in snaps:
         c=s['hour']
         print(f"{s['h']}h: stage {s['stage']} best {s['best']} lvl {s['lvl']} dps {s['dps']} | champions {c['champ']} ({c['champWin']} won, {c['champFail']} failed), "
-              f"elites {c['elites']} | gold {s['gpm']:.0f}/min | "
+              f"elites {c['elites']} | gold {s['gpm']:.0f}/min; this hour earned {s['gold']['earned']:,.0f}, spent {s['gold']['spent']:,.0f} (training), salvage {s['gold']['salvShare']:.0%} of income | "
               +', '.join(f"{n} L{l} " + (f"{c} ({c/max(1,s['gpm']):.1f}min)" if c is not None else 'max') for n,l,c in s['train']))
 def summary(log):
     seen={}

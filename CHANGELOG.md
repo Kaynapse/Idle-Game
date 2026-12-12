@@ -4,6 +4,15 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.999 (2026-12-12)
+
+- **Tuning:** Salvage gold follows the kill-gold curve: `salvageGold = 5 × 1.10^iLvl × SALVAGE_RAR` (×1 / 1.3 / 1.7 / 2.3 by rarity, as before) instead of 5 × 1.08^iLvl. The same at item level 0, ×2.5 at item level 50, ×6.3 at 100. With every drop salvaged it is 18% of income at stage index 10, 14% at 50 and 13% at 100 (was 17% falling to 3%); later roles drop fewer items per gold, which the constant can't even out.
+- **Tuning:** Sunder +15% → +35%. Guardbreaker every 5th attack ×3 → ×4. Executioner: bosses and elites under 35% → 50% HP take +80% → +150% (normal enemies still die under 25%); its text now says elites.
+- **Build:** Save backup: before a save from an older format is migrated (on this device, or loaded from the cloud), the untouched save is kept under its own key with its format, build and date; only the latest is kept. Settings › "Restore previous save (version, date)" asks first, then loads it (it migrates again). Saves now record the game version that saved them.
+- **Design:** Save v14 (adds the build stamp).
+- **Code:** Pair targets add Hunter champion kill speed ≥ 1.25× its Horde partner's (`PAIR_TARGETS.champ`). Still failing after tuning, at the top of their ranges: Sunder's champion target at Earth 3, Earth 4 and Mars 2 (×0.80–0.83), Executioner (boss ×0.82, champion ×0.81), Guardbreaker's boss target (×0.81–0.82); Guardbreaker every 4th ×4 would pass but drops Blood Frenzy's progress ratio to ×0.68–0.70, so it stops at every 5th ×4.
+- **Code:** The balance bot reports gold earned and spent per hour and salvage's share of income (hourly lines, `--json`, build_compare), and salvages a full bag for gold instead of dropping the items. New `tools/perf_check.py`: frame times of a busy Mars 2 fight at 390×844, dpr 3, CPU throttled ×4, with the cost of each part of a frame.
+
 ## v0.4.998 (2026-12-12)
 
 - **Build:** Elites: ×6 HP (×10 from stage index 70), ×1.5 damage, ×1.4 size, ×0.9 speed, stuns last half as long. They fill the meter, pay gold and XP and roll drops ×6 (×10), and their drops roll rarity twice and keep the better. A ring aura in the world's accent colour and an "ELITE" tag; the meter flashes when one dies. Giant Slayer, Executioner and the 1.5 s kill rule treat them as bosses.

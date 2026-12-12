@@ -19,16 +19,16 @@ READ = r"""(()=>{
  const item=(k,il,r)=>makeItem(k,il,r);
  const out={
   formulas:{enemyHp:enemyHp.toString(),enemyDmg:enemyDmg.toString(),goldFor:goldFor.toString(),xpFor:xpFor.toString(),
-   itemGrowth:itemGrowth.toString(),xpNeed:xpNeed.toString(),mNeed:mNeed.toString(),trainCost:trainCost.toString()},
+   itemGrowth:itemGrowth.toString(),salvageGold:salvageGold.toString(),xpNeed:xpNeed.toString(),mNeed:mNeed.toString(),trainCost:trainCost.toString()},
   consts:{STAGES_PER_CHAPTER,STAGE_THREAT,BOSS_TIME_S,DROP_CHANCE,CLEAVE_R,BOSS_DAILY,
-   OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_TPS,TWO_HAND_HP,HERO_HP_PER_LVL},
+   OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_TPS,TWO_HAND_HP,HERO_HP_PER_LVL,SALVAGE_RAR},
   stages:[...Array(10)].map((_,c)=>[c*10,c*10+9].map(i=>({i,hp:enemyHp(i),dmg:enemyDmg(i),gold:goldFor(i),xp:xpFor(i)}))),
   worlds:WORLDS.map((w,i)=>({n:w.long||w.name,label:w.name,from:i*CHAPTERS_PER_WORLD+1,places:w.places,scenes:!!w.scenes})),acts:ENEMY_PALETTE_ACTS,
   buckets:BUCKETS,flags:[BUCKET_LOW,BUCKET_HIGH],caps:CAPS,par:{f:[['Offence',parOff],['Defence',parDef]].map(([n,f])=>[n,f.toString()]),
    PAR,rows:[0,10,20,50,100].map(i=>[i,parOff(i),parDef(i)])},
   roles:Object.fromEntries(Object.entries(ENEMY_ROLES).map(([k,r])=>[k,{...r,threat:threatOf({role:k})}])),director:{...DIRECTOR,target:DIRECTOR.target.toString()},events:EVENTS,boss:BOSS,rar:RAR,aff:AFF,pool:AFF_POOL,wep:WEP,bag:BAG,milestones:MILESTONES,
   items:[0,10,20,30,40,50,60,70,80,90].map(il=>({il,growth:itemGrowth(il),wep:item('greatsword',il,0).val,twoHp:item('greatsword',il,0).hp,
-   shield:item('shield',il,0).val,salv:salvageVal({ilvl:il,rar:0})})),
+   shield:item('shield',il,0).val,salv:salvageGold(il,0)})),
   block:RAR.map((_,r)=>item('shield',0,r).block),
   train:Object.entries(TRAIN).map(([k,t])=>({k,...t,costs:[...Array(10)].map((_,l)=>trainCost(k,l))})),
   xpNeed:[1,5,10,15,20,25,30,35,40,45,50,55,60].map(l=>[l,xpNeed(l)]),
@@ -163,7 +163,8 @@ def render(d):
     add(f'- Item level (iLvl) = idx of the stage it dropped on. Growth: `{f["itemGrowth"]}`.')
     add('- Each item rolls its main value between 0.9× and 1.1× of the table (Common shown; other rarities multiply it). '
         'Weapon base × the weapon\'s damage multiplier = its damage per hit before other bonuses.')
-    add(f'- Two-handed weapons also carry {pct(c["TWO_HAND_HP"])} of a same-level shield\'s HP.\n')
+    add(f'- Two-handed weapons also carry {pct(c["TWO_HAND_HP"])} of a same-level shield\'s HP.')
+    add(f'- Salvage gold: `{f["salvageGold"]}`, on the same curve as kill gold; SALVAGE_RAR = {c["SALVAGE_RAR"]} by rarity.\n')
     rows = [[x['il'], num(x['growth']), num(x['wep']), num(x['twoHp']), num(x['shield']), num(x['salv'])] for x in d['items']]
     add(table(['iLvl', 'Growth', 'Weapon base', 'Two-hander HP', 'Shield HP', 'Salvage (gold)'], rows))
 

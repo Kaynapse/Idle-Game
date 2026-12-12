@@ -44,6 +44,14 @@ async def main():
     one=lambda x:f'{x:,.1f}'
     for k,name in (('champ','champion attempts/h'),('champWin','  won/h'),('champFail','  failed/h'),('elites','elites killed/h')):
         row(name,[r['tally'][k]/float(hours) for r in A],[r['tally'][k]/float(hours) for r in B],one,rng=True)
+    pct=lambda x:f'{x:.0%}'
+    for h in range(1,int(float(hours))+1):  # gold earned and spent, and salvage's share of income, in each hour
+        at_h=lambda R:[s['gold'] for r in R for s in r['hourly'] if s['h']==h]
+        ga,gb=at_h(A),at_h(B)
+        if not ga or not gb:continue
+        row(f'hour {h}: gold earned',[g['earned'] for g in ga],[g['earned'] for g in gb],n)
+        row(f'  spent (training)',[g['spent'] for g in ga],[g['spent'] for g in gb],n)
+        row(f'  salvage share',[g['salvShare'] for g in ga],[g['salvShare'] for g in gb],pct,points=True)
     if common:
         i=max(common);a,b=[x[i] for x in at[:runs]],[x[i] for x in at[runs:]]
         rows.append([f'At boss {a[0]["stage"]}:','','',''])

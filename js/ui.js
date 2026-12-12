@@ -86,7 +86,7 @@ function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(
   <div class="istats">${base}</div>${aff?`<div class="iaff">${aff}</div>`:''}${cmp}${note}
   <div class="iacts">${eq?'':`<button class="btn gold" data-a="equip" data-id="${it.id}">Equip</button>`}
   <button class="btn lockb" data-a="lock" data-id="${it.id}" aria-pressed="${!!it.locked}" aria-label="${it.locked?'Unlock item':'Lock item'}">${lockSvg(it.locked,18)}</button>
-  ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage ${fmt(salvageVal(it))} g</button>`}</div>`;}
+  ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage ${fmt(salvageGold(it.ilvl,it.rar))} g</button>`}</div>`;}
 function closeCard(){if(R.card){R.card=null;$('modal').classList.remove('show');}}
 function openCard(id){const it=findItem(id);if(!it)return;if(it.fresh){delete it.fresh;saveGame();dirty();}
  showModal(cardHtml(it),'icard',it.rar>=2?RAR[it.rar].c:'');R.card=id;}// Rare and Epic are reward moments
@@ -99,7 +99,7 @@ function showNotes(){S.seenNotes=PATCH_NOTES[0][0];saveGame();
 const SALV_CHIPS=[['c','Commons',it=>it.rar===0],['u','Uncommons',it=>it.rar===1],['r','Rares',it=>it.rar===2],['n','Not upgrades',()=>true]];
 const salvGroup=k=>{const f=SALV_CHIPS.find(c=>c[0]===k)[2];return S.inv.filter(it=>!it.locked&&!isUpgrade(it)&&f(it));};
 const salvChipOn=k=>{const g=salvGroup(k);return g.length>0&&g.every(it=>R.salv.has(it.id));};
-function salvPicked(){const list=S.inv.filter(it=>R.salv.has(it.id)&&!it.locked);return{list,gold:list.reduce((a,it)=>a+salvageVal(it),0)};}
+function salvPicked(){const list=S.inv.filter(it=>R.salv.has(it.id)&&!it.locked);return{list,gold:list.reduce((a,it)=>a+salvageGold(it.ilvl,it.rar),0)};}
 // Sub-tabs (chips at the top of a panel); which one is open per tab is remembered while the page is open (not saved).
 const SUBS={hero:[['training','Training'],['stats','Stats']],mastery:Object.keys(PATHS).map(p=>[p,PATHS[p].n])};
 const activePath=()=>S.equip.weapon.kind;
@@ -194,6 +194,7 @@ function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'
 function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textContent=$('autosalv').selectedOptions[0].text;
  $('soundsw').setAttribute('aria-checked',String(!!S.sound));$('fxsw').setAttribute('aria-checked',String(!!S.fx));const v=Math.round(S.volume*100);$('volume').value=v;$('volv').textContent=v+'%';
  $('volume').disabled=!S.sound;$('volrow').classList.toggle('off',!S.sound);saveAgo();
+ const b=getBackup();$('restorerow').hidden=!b;if(b)$('restorelab').textContent=`Restore previous save (${backupLabel(b)})`;
  $('version').textContent=`${GAME_NAME} v${VERSION} · Warrior only`;}
 function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidden=!R.update||!!R.intro;if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';

@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.998';
+const GAME_NAME='Space IDLE', VERSION='0.4.999';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -66,8 +66,8 @@ const PATHS={greatsword:{n:'Greatsword',src:'From greatsword damage'},shield:{n:
 // What every mastery pick does: all its numbers (fractions: 0.3 = 30%). The pick texts below are built from them.
 // Kill-based picks (Momentum, Bloodthirst, Blood Frenzy) also count boss hits: every BOSS_HIT_KILL_S seconds of hitting a boss counts as one kill.
 const PICK={cleave:{pct:.15},focus:{after:.5,dmg:.8},momentum:{aspd:.03,dur:4,max:5},giant:{boss:.4,high:.7,at:.5},lifeKill:{heal:.03},bleed:{pct:1,dur:3,max:3},
- ironwill:{cut:.2,near:3},secondwind:{below:.3,heal:.2,cd:30},frenzy:{dmg:.04,max:.5},guardbreak:{every:5,mult:3,stun:.3},whirl:{every:10,pct:1.5,r:90},exec:{below:.25,boss:.35,dmg:.8},
- quake:{pct:.4,r:60},sunder:{dmg:.15,dur:3},stun:{chance:.2,dur:1},punish:{every:4,stun:.5,dmg:.6},shockwave:{every:4,pct:.75},crusher:{every:4,mult:4},
+ ironwill:{cut:.2,near:3},secondwind:{below:.3,heal:.2,cd:30},frenzy:{dmg:.04,max:.5},guardbreak:{every:5,mult:4,stun:.3},whirl:{every:10,pct:1.5,r:90},exec:{below:.25,boss:.5,dmg:1.5},
+ quake:{pct:.4,r:60},sunder:{dmg:.35,dur:3},stun:{chance:.2,dur:1},punish:{every:4,stun:.5,dmg:.6},shockwave:{every:4,pct:.75},crusher:{every:4,mult:4},
  shBlock:{block:.1},shHp:{hp:.25},bash:{stun:1.5,dmg:.2},thorns:{pct:.4},bulwark:{every:5,pct:1,r:90},fortress:{every:10,dur:2}};
 const BOSS_HIT_KILL_S=1.5;
 const pctTxt=v=>Math.round(v*100)+'%',TIMES=m=>({2:'double',3:'triple',4:'quadruple'})[m]||`×${m}`,ORDINAL=n=>n+(n===2?'nd':n===3?'rd':'th');
@@ -89,7 +89,7 @@ const MUT={
   25:[['frenzy','Blood Frenzy',`${KILL_OR_BOSS}: +${pctTxt(PICK.frenzy.dmg)} damage until the stage ends, up to +${pctTxt(PICK.frenzy.max)}.`,'<path d="M12 22.5c4.3 0 7.5-3.2 7.5-7.5 0-5.3-4.3-6.4-4.3-11.8-3.2 2.1-4.3 5.3-4.3 7.5-1-1-2.1-2.1-2.1-4.3-2.1 2.1-4.3 5.3-4.3 8.6 0 4.3 3.2 7.5 7.5 7.5z" fill="currentColor"/>'],
    ['guardbreak','Guardbreaker',`Every ${ORDINAL(PICK.guardbreak.every)} attack deals ${TIMES(PICK.guardbreak.mult)} damage and stuns ${PICK.guardbreak.stun}s.`,'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M13.5 5l-3 6.5h4l-3 7" fill="none"/>']],
   30:[['whirl','Whirlwind',`Every ${ORDINAL(PICK.whirl.every)} attack hits all nearby enemies for ${pctTxt(PICK.whirl.pct)}.`,'<path d="M2.5 3.5h19l-3 4.5h-13z" fill="currentColor"/><path d="M6.5 9.5h12l-2.5 4h-7.5z" fill="currentColor"/><path d="M9.5 15h7l-2 3.5h-3.5z" fill="currentColor"/><path d="M11.5 20h3l-1 2.3h-1.4z" fill="currentColor"/>'],
-   ['exec','Executioner',`Hits kill normal enemies under ${pctTxt(PICK.exec.below)} HP; bosses under ${pctTxt(PICK.exec.boss)} HP take +${pctTxt(PICK.exec.dmg)}.`,'<rect x="10" y="2.5" width="3.2" height="19.5" rx="1" fill="currentColor"/><path d="M13.2 3.5c4.3.3 7.3 3 7.3 6.8s-3 6.5-7.3 6.8z" fill="currentColor"/>']]},
+   ['exec','Executioner',`Hits kill normal enemies under ${pctTxt(PICK.exec.below)} HP; bosses and elites under ${pctTxt(PICK.exec.boss)} HP take +${pctTxt(PICK.exec.dmg)}.`,'<rect x="10" y="2.5" width="3.2" height="19.5" rx="1" fill="currentColor"/><path d="M13.2 3.5c4.3.3 7.3 3 7.3 6.8s-3 6.5-7.3 6.8z" fill="currentColor"/>']]},
  shield:{5:[['shBlock','Guard',`+${pctTxt(PICK.shBlock.block)} block chance.`,'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none"/>'],
    ['shHp','Stalwart',`+${pctTxt(PICK.shHp.hp)} max HP.`,'<path d="M12 21s-8.2-5-8.2-11A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 20.2 10c0 6-8.2 11-8.2 11z" fill="currentColor"/><path d="M12 10v7M8.5 13.5h7" fill="none" stroke-width="2.2"/>']],
   15:[['bash','Shield Bash',`Blocking stuns the attacker for ${PICK.bash.stun}s; it takes +${pctTxt(PICK.bash.dmg)} damage while stunned.`,'<path d="M9.5 3.5l6.5 2.4v5.2c0 4.2-2.9 6.7-6.5 7.7-3.6-1-6.5-3.5-6.5-7.7V5.9z" fill="currentColor"/><path d="M19 7l3-1.5M19.5 11.5H23M19 16l3 1.5" fill="none" stroke-width="4.6"/><path d="M19 7l3-1.5M19.5 11.5H23M19 16l3 1.5" fill="none" stroke="currentColor" stroke-width="2"/>'],
@@ -242,6 +242,9 @@ const HERO_HP_PER_LVL=0.05;// +5% max HP per player level
 // Enemies grow faster than gear, with a jump every chapter: power from levels, training and mastery fills the gap.
 const chap=i=>Math.floor(i/STAGES_PER_CHAPTER);
 const enemyHp=i=>12*1.11**i*1.4**chap(i), enemyDmg=i=>1.6*1.08**i*1.35**chap(i), goldFor=i=>1.10**i, xpFor=i=>1.10**i;
+// Salvage gold follows the same curve as kill gold, so it stays about 15% of income at every stage (measured with every drop
+// salvaged: 18% at stage index 10, 14% at 50, 13% at 100; later roles drop fewer items per gold). SALVAGE_RAR: × by rarity.
+const SALVAGE_K=5, SALVAGE_RAR=[1,1.3,1.7,2.3], salvageGold=(ilvl,rar)=>SALVAGE_K*1.10**ilvl*SALVAGE_RAR[rar];
 const itemGrowth=il=>1.08**il, xpNeed=l=>30*1.25**(l-1), mNeed=l=>100*1.15**l;
 // p = effect per level (0.1 = +10%), shown on the Training card as the total so far
 const TRAIN={str:{n:'Strength',d:'+10% damage per level',p:0.1,c0:15,g:1.6},vit:{n:'Vitality',d:'+10% max HP per level',p:0.1,c0:15,g:1.6},
@@ -266,11 +269,11 @@ const GAP_STAGES=5;// the best stage of any two weapons should be at most this f
 // Build sweep (tools/build_sweep.py): a build is DOMINANT above 1.3 times and DEAD below 0.7 times the median progress, if it's also SWEEP_MIN stages away from it
 const SWEEP_HIGH=1.3, SWEEP_LOW=0.7, SWEEP_MIN=0.5;
 // Mastery pairs: each weapon milestone lists its Horde pick (packs) first and its Hunter pick (bosses) second. The sweep checks, wherever both are open:
-// Horde progress >= horde x Hunter's; Hunter boss kill speed >= 1/boss x Horde's; Hunter chapter time (8 normal stages + the champion + the boss,
+// Horde progress >= horde x Hunter's; Hunter boss kill speed >= 1/boss x Horde's, champion kill speed >= 1/champ x; Hunter chapter time (8 normal stages + the champion + the boss,
 // median) <= chapter x Horde's, and no more walled builds (boss not dead within BOSS_BENCH_S, or champion not within CHAMPION.time) than Horde.
 // Defensive pairs (all of Shield, and the milestones in PAIR_DEFENCE) only need their progress within defence of each other.
 // BOSS_BENCH_S: the sweep's boss and champion benchmarks fight it alone for at most this long.
-const PAIR_TARGETS={horde:1, boss:0.8, chapter:1.33, defence:[0.75,1.33]}, PAIR_DEFENCE={greatsword:[20],blunt:[15]}, BOSS_BENCH_S=60;
+const PAIR_TARGETS={horde:1, boss:0.8, champ:0.8, chapter:1.33, defence:[0.75,1.33]}, PAIR_DEFENCE={greatsword:[20],blunt:[15]}, BOSS_BENCH_S=60;
 // Systems that open later list their unlock here, so the sweep tests builds at that point: {n:'Forge',stage:30} (stage index) or {n:'Skills',level:20} (player level)
 const UNLOCKS=[];
 // Par: the hero a boss fight at stage index i is tuned for. 1.0 = kills the boss alone in PAR.killS
@@ -312,6 +315,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.999',["Salvaging gear now pays as well late in the game as early on","Sunder, Guardbreaker and Executioner hit bosses harder","Your previous save is kept as a backup before each update (Settings → Restore previous save)"]],
  ['0.4.998',["New: elite enemies: bigger, tougher, glowing, and they drop better loot","New: a champion guards stage 5 of every chapter. Beat it within 20 seconds","Bleed damage now shows as numbers","Stages take a bit longer to fill","Enemies no longer flash red markers before they arrive"]],
  ['0.4.997',["Every mastery milestone is now a real choice: one pick for clearing packs, one for bosses","New picks: Focus, Giant Slayer (Greatsword) and Shockwave (Hammer); Earthquake now comes at Hammer level 5","Bleed stacks up to 3 times; Guardbreaker and Executioner hit bosses harder","The Hammer hits 14% harder","Changed picks were reset: choose again at the highlighted milestones"]],
  ['0.4.996',["Fixed: the arena could turn black with smeared trails on phones after switching apps"]],

@@ -15,7 +15,7 @@ from playwright.async_api import async_playwright
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 now = lambda: int(time.time() * 1000)  # for a save's lastSave: one from over a minute ago opens the offline summary, which covers the buttons
-SAVE_V = 13  # current save format: migration tests expect old saves to end up here
+SAVE_V = 14  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
@@ -736,7 +736,7 @@ async def test_item_card(browser):
     up_ok = ('Upgrade' in txt and 'Two-handed · iLvl 90' in txt and 'DPS' in txt and 'Toughness' in txt
              and 'Your shield is unused with this weapon.' in txt and 'Bonus HP' in txt
              and await page.is_visible('#mcard [data-a=equip]') and border)
-    gold0, val = await page.evaluate("[S.gold,salvageVal(findItem('UP'))]")
+    gold0, val = await page.evaluate("[S.gold,(it=>salvageGold(it.ilvl,it.rar))(findItem('UP'))]")
     await page.click('#mcard [data-a=salv]')
     await page.wait_for_timeout(100)
     salv = await page.evaluate("({gone:!findItem('UP'),gold:S.gold,open:document.getElementById('modal').classList.contains('show')})")
@@ -796,7 +796,7 @@ async def test_salvage_mode(browser):
     picked = await sel()
     look = await page.evaluate('''()=>{const t=document.querySelector('#panel .tile[data-id="UP"]'),cs=getComputedStyle(t);
       return {sel:t.classList.contains('sel'),bw:cs.outlineWidth,check:!!t.querySelector('.tck')};}''')
-    want = await page.evaluate("()=>{const l=S.inv.filter(i=>R.salv.has(i.id));return {n:l.length,g:l.reduce((a,i)=>a+salvageVal(i),0)}}")
+    want = await page.evaluate("()=>{const l=S.inv.filter(i=>R.salv.has(i.id));return {n:l.length,g:l.reduce((a,i)=>a+salvageGold(i.ilvl,i.rar),0)}}")
     want_txt = await page.evaluate(f"fmt({want['g']})")
     btn = await page.inner_text('[data-a=salvDo]')
     # Cancel changes nothing
@@ -1476,7 +1476,7 @@ async def test_settings_and_help(browser):
 OFFLINE_RUN = """([rar,salvOn])=>{update=()=>{};S.best=14;S.level=10;S.xp=0;S.autoSalv=salvOn?3:0;S.inv=[];S.bagRows=BAG.maxRows;rollRarity=()=>rar;
   const i=S.best,st=stats(),sec=5*3600,dps=st.dmg*st.aps*(1+st.crit*(st.critMult-1))*OFFLINE_EFF;
   const kills=Math.floor(Math.min(dps/enemyHp(i),OFFLINE_MAX_TPS)*sec),n=Math.min(Math.round(kills*DROP_CHANCE*st.dropM),60);
-  const g0=S.gold,lv0=S.level,m0=S.mastery[S.equip.weapon.kind].lvl,sv=n*salvageVal(makeItem('blunt',i,rar));
+  const g0=S.gold,lv0=S.level,m0=S.mastery[S.equip.weapon.kind].lvl,sv=n*salvageGold(i,rar);
   applyOffline(sec);const tiles=[...document.querySelectorAll('#mcard .stile')].map(t=>[t.querySelector('.sv').textContent,t.querySelector('.sl').textContent]);
   return {tiles,chips:[...document.querySelectorAll('#mcard .rchip')].map(c=>c.textContent),head:document.querySelector('#mcard .offt').textContent,
    line:document.querySelector('#mcard .offh .small').textContent,items:document.querySelector('#mcard .offitems .sgrp').textContent,
@@ -2604,6 +2604,28 @@ async def test_balance_bot(browser):
           and abs(sum(b['share'] for b in rep['buckets']) - 1) < 1e-9 and 'of par (off' in text and 'share' in text, (p.returncode, text[-800:]))
 
 
+async def test_bot_gold(browser):
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / 'bot.json'
+        p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/boss_bot.py'), '1', '--weapon', 'greatsword', '--json', str(out),
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        text = (await p.communicate())[0].decode('utf-8', 'replace')
+        r = json.loads(out.read_text(encoding='utf-8')) if out.exists() else {}
+    g = (r.get('hourly') or [{}])[0].get('gold', {})
+    check('balance bot: each hour it reports gold earned and spent (training) and salvage\'s share of income, in the hourly line and the JSON',
+          p.returncode == 0 and g.get('earned', 0) > 0 and 0 < g.get('spent', 0) <= g['earned'] * 1.5 and 0 < g.get('salvShare', 0) < 0.5
+          and 'spent' in text and 'of income' in text, (p.returncode, g, text[-600:]))
+
+
+async def test_perf_check(browser):
+    p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/perf_check.py'), '--seconds', '1', '--throttle', '1',
+                                             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    text = (await p.communicate())[0].decode('utf-8', 'replace')
+    check('perf check: tools/perf_check.py builds the busy Mars 2 scene at 390x844 dpr 3 and prints frame times against the targets and the cost of each part',
+          p.returncode == 0 and 'dpr 3' in text and re.search(r'Scene: (2\d|3\d) enemies', text) and 'average' in text and '95th percentile' in text
+          and 'enemies (sprites)' in text and 'Empty page' in text and 'Page errors' not in text, text[-900:])
+
+
 async def test_par(browser):
     page, errors = await open_game(browser)
     r = await page.evaluate("""()=>{const hero=(i,o={})=>({dmg:parOff(i),aps:1,crit:0,critMult:2,hp:parDef(i),block:0,regen:0,...o});
@@ -2738,7 +2760,7 @@ async def test_picks(browser):
         check(f"picks: Guardbreaker deals ×{GB['mult']} on every {GB['every']}th attack and stuns {GB['stun']} s ({'boss' if boss else 'normal enemy'})", ok and abs(stuns - GB['stun']) < 1e-9, (stuns, [x['d'] / r['dmg'] for x in m]))
     # Executioner: a boss under its threshold takes more from main attacks; a normal enemy under its threshold dies to the next hit
     X = P['exec']
-    r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{boss:true,hp:3e3,left:.35}],secs:30})")
+    r = await page.evaluate("pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{boss:true,hp:3e3,left:.6}],secs:30})")
     n = await page.evaluate("(()=>{const o=pickFight({weapon:'greatsword',picks:{greatsword:{30:'exec'}},foes:[{hp:1e6,left:.1}],secs:1});return {...o,dead:R.enemies.length===0||R.enemies[0].dead}})()")
     m = main(r)
     check(f"picks: Executioner adds {X['dmg']:.0%} to main attacks on a boss under {X['boss']:.0%} HP (none above), and kills a normal enemy under {X['below']:.0%}",
@@ -2790,7 +2812,7 @@ async def test_v12_migrates_to_v13(browser):
     await page.wait_for_timeout(150)
     rows = await page.evaluate("[...document.querySelectorAll('.mrow')].map(r=>r.dataset.ms+':'+r.className.replace('mrow ',''))")
     check('v12 save migrates to v13: removed picks (Swiftness, Heavy Edge, Knockback) and Earthquake at 30 are cleared, the rest kept, one toast',
-          st['v'] == SAVE_V == 13 and st['picks'] == {'greatsword': {'15': 'bleed', '20': 'ironwill'}, 'shield': {'5': 'shHp', '15': 'thorns', '30': 'bulwark'}, 'blunt': {'15': 'stun'}}
+          st['v'] == SAVE_V and st['picks'] == {'greatsword': {'15': 'bleed', '20': 'ironwill'}, 'shield': {'5': 'shHp', '15': 'thorns', '30': 'bulwark'}, 'blunt': {'15': 'stun'}}
           and st['fx'] is False and st['best'] == 25 and st['rows'] == 1 and not st['reset']
           and st['toast'].count('Mastery changed: choose your picks again at the highlighted milestones.') == 1
           and rows[:3] == ['5:ready', '10:ready', '15:done'] and not errors, (st, rows, errors))
@@ -2799,7 +2821,7 @@ async def test_v12_migrates_to_v13(browser):
     keep.update({'v': 12, 'seenNotes': '0.4.995', 'picks': {'greatsword': {'5': 'cleave'}, 'shield': {}, 'blunt': {'5': 'sunder'}}})
     page, errors = await open_game(browser, seed(keep))
     st = await page.evaluate("({v:S.v,picks:S.picks,toast:document.getElementById('toasts').innerText})")
-    check('v12 save without removed picks: nothing cleared, no toast', st['v'] == 13 and st['picks']['greatsword'] == {'5': 'cleave'} and st['picks']['blunt'] == {'5': 'sunder'}
+    check('v12 save without removed picks: nothing cleared, no toast', st['v'] == SAVE_V and st['picks']['greatsword'] == {'5': 'cleave'} and st['picks']['blunt'] == {'5': 'sunder'}
           and 'Mastery changed' not in st['toast'] and not errors, (st, errors))
     await page.context.close()
 
@@ -2991,6 +3013,100 @@ async def test_bleed_ticks(browser):
     await page.context.close()
 
 
+BACKUP = KEY + '_backup'
+
+
+async def test_save_backup(browser):
+    """Section 6 of v0.4.999: an older save is backed up untouched before it migrates; Settings can restore it (and it migrates again)."""
+    old = save_v5(25, 20, now() - 60e3, gold=777)
+    old.update({'v': 12, 'seenNotes': '0.4.995', 'bagRows': 1, 'picks': {'greatsword': {'5': 'gsSpeed', '15': 'bleed'}, 'shield': {}, 'blunt': {}},
+                'mastery': {'greatsword': {'lvl': 20, 'xp': 0}, 'shield': {'lvl': 0, 'xp': 0}, 'blunt': {'lvl': 0, 'xp': 0}}})
+    page, errors = await open_game(browser, seed(old))
+    b = await page.evaluate(f"JSON.parse(localStorage.getItem('{BACKUP}'))")
+    st = await page.evaluate("({v:S.v,build:S.build,picks:S.picks.greatsword})")
+    check('backup: loading a v12 save keeps the untouched save as the backup (v12, no build, dated) before it migrates to v14',
+          b and b['save'] == old and b['v'] == 12 and b['build'] is None and abs(b['date'] - now()) < 60e3
+          and st['v'] == SAVE_V and st['picks'] == {'15': 'bleed'} and not errors, (b and {k: b[k] for k in ('v', 'build', 'date')}, st, errors))
+    # Settings shows the row; restoring asks first (the game's own popup), then loads it, migrates it again and keeps the backup
+    await page.evaluate("S.gold=5;S.best=40;S.picks.greatsword={5:'cleave'};saveGame();update=()=>{};document.getElementById('modal').classList.remove('show');")
+    await page.click('[data-a=settings]')
+    row = await page.evaluate("({shown:!document.getElementById('restorerow').hidden,text:document.getElementById('restorelab').textContent})")
+    dialogs = []
+    page.on('dialog', lambda d: (dialogs.append(d.message), asyncio.ensure_future(d.dismiss())))
+    await page.click('#restorerow [data-a=restoreAsk]')
+    ask = await page.evaluate("({modal:document.getElementById('modal').classList.contains('show'),text:document.getElementById('mcard').innerText,gold:S.gold})")
+    await page.click('[data-a=restoreDo]')
+    after = await page.evaluate(f"({{v:S.v,gold:S.gold,best:S.best,picks:S.picks.greatsword,rows:S.bagRows,kept:JSON.parse(localStorage.getItem('{BACKUP}')).save,"
+                                f"saved:JSON.parse(localStorage.getItem('{KEY}')).best,toast:document.getElementById('toasts').innerText}})")
+    check('backup: Settings › "Restore previous save (v0.4.998 or earlier, date)"; a confirm popup first; restoring loads it, migrates it again and keeps the backup',
+          row['shown'] and row['text'].startswith('Restore previous save (v0.4.998 or earlier, ') and ask['modal'] and 'Restore previous save?' in ask['text'] and ask['gold'] == 5
+          and not dialogs and after['v'] == SAVE_V and after['gold'] == 777 and after['best'] == 25 and after['picks'] == {'15': 'bleed'} and after['rows'] == 1
+          and after['kept'] == old and after['saved'] == 25 and 'Previous save restored' in after['toast'] and not errors, (row, ask, after, dialogs, errors))
+    await page.context.close()
+    # A current save makes no backup, and the row stays hidden; a v13 save gets the build stamp on its next save
+    cur = dict(old, v=SAVE_V, build='0.4.999', picks={'greatsword': {}, 'shield': {}, 'blunt': {}})
+    page, errors = await open_game(browser, seed(cur))
+    await page.evaluate("document.getElementById('modal').classList.remove('show')")
+    await page.click('[data-a=settings]')
+    none = await page.evaluate(f"({{b:localStorage.getItem('{BACKUP}'),row:document.getElementById('restorerow').hidden}})")
+    await page.context.close()
+    v13 = dict(old, v=13, picks={'greatsword': {}, 'shield': {}, 'blunt': {}})
+    page, errors2 = await open_game(browser, seed(v13))
+    t = await page.evaluate(f"(()=>{{const b=JSON.parse(localStorage.getItem('{BACKUP}'));saveGame();return {{bv:b.v,v:S.v,build:JSON.parse(localStorage.getItem('{KEY}')).build,ver:VERSION}}}})()")
+    # Only the latest backup is kept
+    one = await page.evaluate(f"""(()=>{{backupSave({{v:11,level:3}});backupSave({{v:12,level:9}});backupSave({{v:SAVE_V,level:50}});
+      return {{n:Object.keys(localStorage).filter(k=>k.includes('backup')).length,level:JSON.parse(localStorage.getItem('{BACKUP}')).save.level}}}})()""")
+    check('backup: a current save makes no backup (no row); a v13 save is backed up and saved again as v14 with the build that saved it; only the latest backup is kept',
+          none['b'] is None and none['row'] and t['bv'] == 13 and t['v'] == SAVE_V and t['build'] == t['ver'] and one == {'n': 1, 'level': 9} and not errors and not errors2,
+          (none, t, one, errors, errors2))
+    await page.context.close()
+    # Cloud: an older cloud save is backed up before it migrates
+    init = CLOUD_MOCK + f"window.__cloud={{json:{json.dumps(json.dumps(old))},lastSave:{old['lastSave']}}};"
+    page, errors = await open_game(browser, init)
+    await page.wait_for_function("window.__sets.length", timeout=5000)
+    c = await page.evaluate(f"({{b:JSON.parse(localStorage.getItem('{BACKUP}')),v:S.v,best:S.best}})")
+    check('backup: an older cloud save loaded on a fresh device is backed up untouched before it migrates',
+          c['b'] and c['b']['save'] == old and c['b']['v'] == 12 and c['v'] == SAVE_V and c['best'] == 25 and not errors, (c['b'] and c['b']['v'], c['v'], errors))
+    await page.context.close()
+
+
+async def test_hunter_tuning(browser):
+    """v0.4.999: Sunder, Guardbreaker and Executioner do what their texts say, with the tuned numbers (seeded fights)."""
+    page, errors = await open_game(browser, STILL + PICK_FIGHT)
+    P = await page.evaluate("PICK")
+    txt = await page.evaluate("Object.fromEntries(Object.values(MUT).flatMap(m=>Object.values(m).flat()).filter(o=>['sunder','guardbreak','exec'].includes(o[0])).map(o=>[o[0],o[2]]))")
+    check('hunter tuning: Sunder +35% for 3 s, Guardbreaker every 5th attack ×4 (0.3 s stun), Executioner bosses and elites under 50% take +150% (normal execute still 25%), and the texts say so',
+          P['sunder'] == {'dmg': 0.35, 'dur': 3} and P['guardbreak'] == {'every': 5, 'mult': 4, 'stun': 0.3} and P['exec'] == {'below': 0.25, 'boss': 0.5, 'dmg': 1.5}
+          and txt['sunder'] == 'Hit enemies take +35% damage for 3s.' and txt['guardbreak'] == 'Every 5th attack deals quadruple damage and stuns 0.3s.'
+          and txt['exec'] == 'Hits kill normal enemies under 25% HP; bosses and elites under 50% HP take +150%.', (P['sunder'], P['guardbreak'], P['exec'], txt))
+    # Seeded: the damage of each hit against a boss, with and without the pick
+    r = await page.evaluate("""(()=>{const run=(w,picks,left)=>{seedRnd(7);return pickFight({weapon:w,picks,foes:[{boss:true,hp:1e6,left}],secs:6,rnd:0.99})};
+      const main=o=>o.log.filter(x=>x.src==='main'&&x.i===0).map(x=>x.d);
+      const s0=run('blunt',{},1),s1=run('blunt',{blunt:{5:'sunder'}},1),g0=run('greatsword',{},1),g1=run('greatsword',{greatsword:{25:'guardbreak'}},1),
+        e0=run('greatsword',{},.49),e1=run('greatsword',{greatsword:{30:'exec'}},.49),e2=run('greatsword',{greatsword:{30:'exec'}},.9);
+      return {s:[main(s0),main(s1)],g:[main(g0),main(g1)],e:[main(e0),main(e1),main(e2)],dmg:[s0.dmg,g0.dmg]}})()""")
+    s0, s1 = r['s']; g0, g1 = r['g']; e0, e1, e2 = r['e']
+    sun = len(s1) > 3 and abs(s1[0] - s0[0]) < 1e-6 * s0[0] and all(abs(b / a - 1.35) < 1e-6 for a, b in zip(s0[1:], s1[1:]))
+    gb = len(g1) >= 6 and all(abs(b / a - (4 if (k + 1) % 5 == 0 else 1)) < 1e-6 for k, (a, b) in enumerate(zip(g0, g1)))
+    ex = len(e1) > 3 and all(abs(b / a - 2.5) < 1e-6 for a, b in zip(e0, e1)) and abs(e2[0] / r['dmg'][1] - 1) < 1e-9
+    check('hunter tuning (seeded): Sunder\'s target takes ×1.35 after the first hit; every 5th Guardbreaker hit is ×4; Executioner\'s boss under 50% takes ×2.5, above it nothing extra',
+          sun and gb and ex and not errors, (s0[:3], s1[:3], g0[:6], g1[:6], e0[:2], e1[:2], e2[:1], r['dmg']))
+    await page.context.close()
+
+
+async def test_salvage_curve(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("""[1,50,100].flatMap(il=>[0,1,2,3].map(rar=>[il,rar,salvageGold(il,rar)]))""")
+    k, rr = await page.evaluate("[SALVAGE_K,SALVAGE_RAR]")
+    gone = await page.evaluate("typeof salvageVal")
+    src = '\n'.join(read(f) for f in ('js/progression.js', 'js/combat.js', 'js/ui.js', 'js/input.js', 'js/state.js'))
+    card = await page.evaluate("(()=>{const it=makeItem('blunt',50,2);S.inv.push(it);return [salvageGold(50,2),it.ilvl,it.rar]})()")
+    check('salvage: salvageGold = SALVAGE_K × 1.10^iLvl × SALVAGE_RAR (today\'s rarity ×1/1.3/1.7/2.3) at item levels 1, 50 and 100; the old 1.08 formula is gone',
+          rr == [1, 1.3, 1.7, 2.3] and all(abs(g - k * 1.10 ** il * rr[rar]) < 1e-9 * g for il, rar, g in r) and gone == 'undefined'
+          and 'salvageVal' not in src and '5*itemGrowth' not in src and not errors, (k, r[:4], gone))
+    await page.context.close()
+
+
 TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline_cap, test_boss_timer, test_boss_banner,
          test_hud, test_sheet, test_enemy_roles, test_threat, test_director, test_events, test_boss_spawns, test_offline_same, test_boss_balance, test_layout, test_settings,
          test_v5_migrates_to_v6, test_v6_migrates_to_v7, test_training_marker, test_item_lock, test_gear_grid, test_item_card,
@@ -3003,7 +3119,7 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
          test_buckets, test_caps, test_damage_counter, test_balance_bot,
          test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard,
-         test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks)
+         test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks, test_save_backup, test_salvage_curve, test_hunter_tuning, test_bot_gold, test_perf_check)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

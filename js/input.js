@@ -11,7 +11,7 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='equip'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const it=S.inv[i],slot=it.kind==='shield'?'shield':'weapon';
   delete it.fresh;S.inv[i]=S.equip[slot];S.equip[slot]=it;R.hero.hp=Math.min(R.hero.hp,stats().hp);R.hero.target=null;// swapping never heals
   closeCard();}
- else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageVal(S.inv[i]);S.inv.splice(i,1);}closeCard();}
+ else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageGold(S.inv[i].ilvl,S.inv[i].rar);S.inv.splice(i,1);}closeCard();}
  else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);if(R.card===it.id)openCard(it.id);}}
  else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;S.bagRows++;play('buy');toast(`Bag expanded to ${invCap()} slots`);}
  else if(a==='card'){openCard(el.dataset.id);return;}
@@ -43,6 +43,8 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='codeLoad'){$('settings').classList.remove('show');askSaveCode();return;}
  else if(a==='codeRead'){checkSaveCode();return;}
  else if(a==='codeDo'){loadSaveCode();return;}
+ else if(a==='restoreAsk'){$('settings').classList.remove('show');askRestore();return;}
+ else if(a==='restoreDo'){restoreBackup();return;}
  else if(a==='deviceOk'){deviceOnlySeen();$('modal').classList.remove('show');return;}
  else if(a==='update'){applyUpdate();return;}
  else if(a==='install'){installApp();return;}

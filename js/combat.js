@@ -123,7 +123,7 @@ function fxRing(x,y,r,c,wait=0){R.fx.push({k:'r',x,y,r,c,life:0.35+wait});}// wa
 // Loot orb for a drop at (x,y): kept items end in a rarity-coloured burst on the hero, salvaged ones in "+X g" (see LOOT_FX)
 const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
 function lootFx(it,kept,x,y,n=0){const L=LOOT_FX,c=kept?RAR[it.rar].c:L.salvC;
- const end=()=>{play(kept?'loot'+it.rar:'coin');kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-HERO_TXT_Y,`+${fmt(salvageVal(it))} g`,L.goldC);};
+ const end=()=>{play(kept?'loot'+it.rar:'coin');kept?fxRing(R.hero.x,R.hero.y,L.burstR,c):fxText(R.hero.x,R.hero.y-HERO_TXT_Y,`+${fmt(salvageGold(it.ilvl,it.rar))} g`,L.goldC);};
  if(REDUCED_MQ.matches){play(kept?'loot'+it.rar:'coin');fxRing(R.hero.x,R.hero.y,L.burstR,c);return;}// no flying or flash: just a ring on the hero
  if(kept&&it.rar===3){if(!calmFx())R.flash=L.flash;shake('epic');}
  if(R.loot.length>=L.max){end();return;}

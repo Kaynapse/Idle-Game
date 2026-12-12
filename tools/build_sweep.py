@@ -225,7 +225,7 @@ def pairs(cps, rows, cfg):
                     checks = {f'progress within {lo}–{hi}': lo <= prog <= hi}
                 else:
                     checks = {'horde progress ≥ hunter': prog >= T['horde'], 'hunter boss ≥ 1.25× faster': boss <= T['boss'],
-                              f"hunter chapter ≤ {T['chapter']}×": chap <= T['chapter'], 'hunter walls ≤ horde': wb <= wa}
+                              'hunter champion ≥ 1.25× faster': champ <= T['champ'], f"hunter chapter ≤ {T['chapter']}×": chap <= T['chapter'], 'hunter walls ≤ horde': wb <= wa}
                 out.append({'checkpoint': cp['place'], 'path': p, 'milestone': int(ms), 'a': a, 'b': b, 'progress': prog, 'boss': boss, 'champ': champ,
                             'chapter': chap, 'chapter_a': ca, 'chapter_b': cb, 'walls': [wa, wb], 'of': [len(A), len(B)], 'defence': defence, 'checks': checks})
     return out

@@ -116,19 +116,20 @@ Weight among unlocked events. Wait = seconds before they arrive (0: at once, no 
 - Item level (iLvl) = idx of the stage it dropped on. Growth: `il=>1.08**il`.
 - Each item rolls its main value between 0.9× and 1.1× of the table (Common shown; other rarities multiply it). Weapon base × the weapon's damage multiplier = its damage per hit before other bonuses.
 - Two-handed weapons also carry 60% of a same-level shield's HP.
+- Salvage gold: `(ilvl,rar)=>SALVAGE_K*1.10**ilvl*SALVAGE_RAR[rar]`, on the same curve as kill gold; SALVAGE_RAR = [1, 1.3, 1.7, 2.3] by rarity.
 
 | iLvl | Growth | Weapon base | Two-hander HP | Shield HP | Salvage (gold) |
 |---|---|---|---|---|---|
 | 0 | 1 | 10 | 18 | 30 | 5 |
-| 10 | 2.16 | 21.59 | 38.86 | 64.77 | 10.79 |
-| 20 | 4.66 | 46.61 | 83.9 | 140 | 23.3 |
-| 30 | 10.06 | 101 | 181 | 302 | 50.31 |
-| 40 | 21.72 | 217 | 391 | 652 | 109 |
-| 50 | 46.9 | 469 | 844 | 1,407 | 235 |
-| 60 | 101 | 1,013 | 1,823 | 3,038 | 506 |
-| 70 | 219 | 2,186 | 3,935 | 6,558 | 1,093 |
-| 80 | 472 | 4,720 | 8,495 | 14,159 | 2,360 |
-| 90 | 1,019 | 10,189 | 18,340 | 30,567 | 5,095 |
+| 10 | 2.16 | 21.59 | 38.86 | 64.77 | 12.97 |
+| 20 | 4.66 | 46.61 | 83.9 | 140 | 33.64 |
+| 30 | 10.06 | 101 | 181 | 302 | 87.25 |
+| 40 | 21.72 | 217 | 391 | 652 | 226 |
+| 50 | 46.9 | 469 | 844 | 1,407 | 587 |
+| 60 | 101 | 1,013 | 1,823 | 3,038 | 1,522 |
+| 70 | 219 | 2,186 | 3,935 | 6,558 | 3,949 |
+| 80 | 472 | 4,720 | 8,495 | 14,159 | 10,242 |
+| 90 | 1,019 | 10,189 | 18,340 | 30,567 | 26,565 |
 
 ### Rarities
 
@@ -223,8 +224,8 @@ Mastery XP: from greatsword damage.
 | 10 | **Momentum**: Each kill (or 1.5s of hitting a boss): +3% attack speed for 4s, stacks 5 times. | **Giant Slayer**: +40% damage to bosses, +70% while they are above 50% HP. |
 | 15 | **Bloodthirst**: Each kill (or 1.5s of hitting a boss) heals 3% max HP. | **Bleed**: Crits make the enemy bleed for 100% of the hit over 3s, stacking up to 3 times. |
 | 20 | **Iron Will**: Take 20% less damage while 3+ enemies are in reach. | **Second Wind**: Dropping below 30% HP heals 20% max HP (every 30s). |
-| 25 | **Blood Frenzy**: Each kill (or 1.5s of hitting a boss): +4% damage until the stage ends, up to +50%. | **Guardbreaker**: Every 5th attack deals triple damage and stuns 0.3s. |
-| 30 | **Whirlwind**: Every 10th attack hits all nearby enemies for 150%. | **Executioner**: Hits kill normal enemies under 25% HP; bosses under 35% HP take +80%. |
+| 25 | **Blood Frenzy**: Each kill (or 1.5s of hitting a boss): +4% damage until the stage ends, up to +50%. | **Guardbreaker**: Every 5th attack deals quadruple damage and stuns 0.3s. |
+| 30 | **Whirlwind**: Every 10th attack hits all nearby enemies for 150%. | **Executioner**: Hits kill normal enemies under 25% HP; bosses and elites under 50% HP take +150%. |
 
 ### Shield
 
@@ -242,7 +243,7 @@ Mastery XP: from hammer damage.
 
 | Level | Horde | Hunter |
 |---|---|---|
-| 5 | **Earthquake**: Kills send out a 40% shockwave. | **Sunder**: Hit enemies take +15% damage for 3s. |
+| 5 | **Earthquake**: Kills send out a 40% shockwave. | **Sunder**: Hit enemies take +35% damage for 3s. |
 | 15 | **Concussion**: Hits have a 20% chance to stun for 1s. | **Punish**: Every 4th hit stuns 0.5s; stunned enemies take +60%. |
 | 30 | **Shockwave**: Every 4th hit also strikes enemies near the target for 75%. | **Crusher**: Every 4th hit deals quadruple damage. |
 
