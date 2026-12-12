@@ -1,4 +1,4 @@
-// In-game help (How to play, opened from ⚙ Settings): six short topics, one open at a time.
+// In-game help (How to play, opened from ⚙ Settings): seven short topics, one open at a time.
 'use strict';
 
 // ================= HELP (player-facing rules of thumb; exact numbers live in the Game Data Reference) =================
@@ -6,6 +6,8 @@
 const HELP_TOPICS=[
  ['fight','Fighting','<circle cx="12" cy="12" r="6"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>',
   `Your hero fights on his own. Defeat enemies to fill the threat meter; tougher ones fill it more; glowing elites drop better loot. Stage 5 has a champion (beat it in ${CHAMPION.time}s), stage ${STAGES_PER_CHAPTER} a boss (${BOSS_TIME_S}s). <b>Auto-push</b> moves on; a fall on a new stage sends you back one.`],
+ ['map','Map','<circle cx="12" cy="12" r="5.5"/><path d="M6.8 14.3C3.2 16.4 1.5 18.3 2.1 19.3c.9 1.6 6.6-.3 12.6-3.8s10.3-7.6 9.4-9.2c-.6-1-3-.7-6.3.5"/>',
+  'Tap <b>MAP</b> beside the arena to see your world and its five chapters. Tap a chapter to see its ten stages and jump to any one you have reached. Pinch, scroll or tap − to zoom out to the whole Solar System.'],
  ['gear','Gear','<path d="M14.5 4l5.5 0 0 5.5-9 9-5.5-5.5z"/><path d="M4 20l4-4"/>',
   'Enemies drop items; rarer ones have extra stats. Tap an item to compare it: a green ▲ marks an upgrade, NEW an item you haven\'t opened. Lock what you want to keep and salvage the rest for gold.'],
  ['train','Training','<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/>',

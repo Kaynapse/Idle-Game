@@ -14,6 +14,8 @@ const stunMulOf=e=>e.boss?1:Math.min(roleOf(e).stunMul??1,e.elite?ELITE.stunMul:
 function resetStage(){R.mom=0;R.momT=0;R.frenzy=0;R.bossHitT=0;R.enemies=[];R.threat=0;R.spawnT=0.6;R.eventT=null;R.queue=[];R.pending=null;R.column=R.elitePack=false;R.champ=null;R.champUp=false;R.bossSpawned=false;R.bossT=BOSS_TIME_S;R.timeUp=false;R.hero.target=null;R.hero.x=ARENA_W/2;R.hero.y=GROUND_MID;
  R.hold=R.clear=R.death=false;if(R.intro)endIntro();// a stage end still waiting, or a boss's entrance, is dropped
  R.hero.hp=stats().hp;R.hpShow=R.hpTrail=1;}// every stage starts at full HP
+// The furthest stage you can go to: the one after your best, or any stage on the map in test mode
+const reachIdx=()=>S.test?ALL_STAGES-1:S.best+1;
 function setIdx(i){S.chapter=Math.floor(i/STAGES_PER_CHAPTER)+1;S.stage=i%STAGES_PER_CHAPTER+1;resetStage();}
 
 function edgePoint(side=Math.random()*4|0){const px=20+Math.random()*(ARENA_W-40),py=GROUND_TOP+20+Math.random()*(ARENA_H-GROUND_TOP-40),m=14;
@@ -245,8 +247,9 @@ function update(dt){if(R.hold){R.hold=false;endStage();}const h=R.hero,st=stats(
  // After a boss kill the stage ends once the freeze is over (see feelKill), so the kill is seen in its own arena; the clear counts right away.
  if(R.hold){if(!R.death){cleared(stageIdx());return;}R.hold=false;}
  endStage();}
-// Stage i is beaten: remember the best one; a new chapter just opened gets its banner on arrival (see feel.js)
-function cleared(i){if(i<=S.best)return;S.best=i;if((i+1)%STAGES_PER_CHAPTER===0)R.newCh=chap(i)+2;}
+// Stage i is beaten: remember the best one; a new chapter just opened gets its banner on arrival (see feel.js).
+// Only the next stage in line counts: a stage reached by a test-mode jump never raises your best.
+function cleared(i){if(i!==S.best+1)return;S.best=i;if((i+1)%STAGES_PER_CHAPTER===0)R.newCh=chap(i)+2;}
 // How the stage ends, if it does: checked after every tick.
 function endStage(){
  // A death, or a boss that outlasted the timer (R.timeUp), fails the attempt. Same rules for both; a death on the same tick wins.
@@ -255,10 +258,11 @@ function endStage(){
  if(R.death&&R.champ?.e&&!R.champ.e.dead)R.tally.champFail++;
  if(R.death||(R.timeUp&&!R.clear)){const up=!R.death;play('fall');R.fails=(R.fails||0)+1;R.death=R.timeUp=R.clear=false;const i=stageIdx();
   if(up)toast(`Time's up! The ${chapterLabel(S.chapter)} boss survived.`);
-  if(i>S.best){const back=Math.max(0,i-1);if(!up)toast(`You fell at ${stageLabel(i)}. Back to ${stageLabel(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}
+  // a fall on a new stage steps back one; a test-mode jump past it just restarts
+  if(i>S.best&&!(S.test&&i>S.best+1)){const back=Math.max(0,i-1);if(!up)toast(`You fell at ${stageLabel(i)}. Back to ${stageLabel(back)}, farming until you push again.`);S.autoPush=false;setIdx(back);}
   else{if(!up)toast(`You fell at ${stageLabel(i)}. Restarting the stage.`);resetStage();}// already-cleared stage: no step back
   dirty();}
  else if(R.clear){R.clear=false;const i=stageIdx();cleared(i);if(!isBoss())play('clear');// the boss has its own sound on the kill
   if(isBoss())toast(`${chapterLabel(S.chapter)} boss defeated!`);
-  if(S.autoPush)setIdx(i+1);else resetStage();dirty();}}
+  if(S.autoPush&&i+1<=reachIdx())setIdx(i+1);else resetStage();dirty();}}
 

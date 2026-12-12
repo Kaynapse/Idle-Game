@@ -5,8 +5,8 @@
 const uid=()=>Math.random().toString(36).slice(2,10);
 function makeItem(kind,ilvl,rar){const m=RAR[rar].m*(0.9+Math.random()*0.2);const it={id:uid(),kind,ilvl,rar,aff:rollAffixes(kind,rar),locked:rar===3};// Epics drop locked
  if(kind==='shield'){it.val=30*itemGrowth(ilvl)*m;it.block=0.10+0.02*rar;}else{it.val=10*itemGrowth(ilvl)*m;if(WEP[kind].twoHand)it.hp=30*itemGrowth(ilvl)*m*TWO_HAND_HP;}return it;}
-const SAVE_V=14;// the save format; older saves are backed up (save.js) and migrated in withDefaults()
-function newState(){return{v:SAVE_V,build:VERSION,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,
+const SAVE_V=15;// the save format; older saves are backed up (save.js) and migrated in withDefaults()
+function newState(){return{v:SAVE_V,build:VERSION,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,test:false,
  mastery:{greatsword:{lvl:0,xp:0},shield:{lvl:0,xp:0},blunt:{lvl:0,xp:0}},picks:{greatsword:{},shield:{},blunt:{}},
  bossDay:{d:'',c:{}},equip:{weapon:makeItem('greatsword',0,0),shield:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
 // The gear of a new game with average rolls: what "without gear" (Hero > Stats) and powerBuckets() compare against.
@@ -37,6 +37,7 @@ function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined
   // cleared, so that milestone opens for a new choice; the player is told once (see pickReset)
   for(const p in x.picks)for(const ms in x.picks[p])if(!MUT[p]?.[ms]?.some(o=>o[0]===x.picks[p][ms])){delete x.picks[p][ms];pickReset=true;}x.v=13;}
  if(x.v<14){x.v=14;}// v0.4.999 save backup: build (the game version that last saved it) is filled in above; saveGame() keeps it current
+ if(x.v<15){x.test=false;x.v=15;}// v0.4.9991 test mode (Settings › Testing): off
  for(const k in d.training)if(x.training[k]===undefined)x.training[k]=0;
  return x;}
 S=S?withDefaults(S):newState();

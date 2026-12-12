@@ -7,7 +7,7 @@
 const GF=GAME_FEEL,TAU=Math.PI*2,fxRnd=arenaRng(Date.now()),fxSpan=r=>r[0]+fxRnd()*(r[1]-r[0]);
 Object.assign(R,{live:false,realT:0,stopT:0,stopLen:0,stopAt:-9,stopSpd:1,debt:0,hold:false,intro:null,fxT:0,trauma:0,shakePh:0,edgeT:0,lowHp:false});
 const calmFx=()=>REDUCED_MQ.matches||!S.fx;// the phone asks for less motion, or Screen effects is off
-const arenaSeen=()=>!(panelOpen&&!WIDE_MQ.matches)&&!document.querySelector('.modal.show');
+const arenaSeen=()=>!(panelOpen&&!WIDE_MQ.matches)&&!document.querySelector('.modal.show')&&!M.on;// M.on: the map covers it
 
 // ---- time: dt real seconds pass ----
 // Freezes and the boss's entrance pause the fight (no update() at all); after a freeze it runs a little faster until it has caught up.

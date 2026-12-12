@@ -5,7 +5,7 @@
 // The arena is a portrait world of ARENA_W x ARENA_H units, scaled to fill the screen's arena box (letterboxed).
 // The service worker (sw.js) reads this file too, so nothing here may touch the page while loading. Bump VERSION in every patch:
 // the worker only offers players an update when it changes.
-const GAME_NAME='Space IDLE', VERSION='0.4.999';
+const GAME_NAME='Space IDLE', VERSION='0.4.9991';
 // SAVE_KEY keeps the game's old name on purpose: changing it would lose every player's progress.
 const SAVE_KEY='idleRpg_v0', ARENA_W=240, ARENA_H=380, HERO_R=11;
 // Floating damage numbers: at most FX_TEXT_MAX on screen (oldest goes first), each lasts FX_TEXT_LIFE seconds.
@@ -228,11 +228,21 @@ const WORLDS=[
  {key:'uranus',name:'Uranus',places:['Aurora skies',"Miranda's cliffs","Ariel's canyons",'Diamond-rain station','Titania']},
  {key:'neptune',name:'Neptune',places:["Triton's geysers",'Wind station','The Great Dark Spot','The deep','Nereid']},
  {key:'pluto',name:'Pluto',long:'Pluto and the Kuiper Belt',places:['The heart plain','Charon','Ice mountains','Kuiper drift','The edge of sunlight']}];
+// Map: surface sprite and chapter node positions (in the surface sprite's pixels, 0-355) per world; orbit for the Solar System view
+// (r = distance from the sun in px, a = angle in degrees, clockwise from the right; orbits are drawn MAP_ORBIT_Y times as tall as wide).
+const MAP={
+ earth:{surface:'earth_surface',nodes:[[96,92],[240,54],[278,190],[118,244],[214,340]],orbit:{r:46,a:200}},
+ mars:{surface:'mars_surface',nodes:[[70,250],[170,262],[120,118],[226,160],[320,36]],orbit:{r:66,a:320}},
+ belt:{orbit:{r:85,a:60}},jupiter:{orbit:{r:105,a:150}},saturn:{orbit:{r:124,a:255}},
+ uranus:{orbit:{r:144,a:20}},neptune:{orbit:{r:163,a:115}},pluto:{orbit:{r:183,a:290}}};
+// MAP_ZOOM_MS: the planet ⇄ Solar System change; MAP_TAPS: taps on the version line in Settings that show the Testing group; MAP_DOUBLE_MS: double-tap window
+const MAP_ORBIT_Y=0.92,MAP_ZOOM_MS=250,MAP_TAPS=5,MAP_DOUBLE_MS=300;
 // Chapter 1 = Earth 1, 6 = Mars 1, 40 = Pluto 5; later chapters stay on Pluto 5 for now. own = the place has its own scene.
 function worldOf(ch){const i=Math.min(ch,WORLDS.length*CHAPTERS_PER_WORLD)-1,world=WORLDS[Math.floor(i/CHAPTERS_PER_WORLD)],n=i%CHAPTERS_PER_WORLD+1,scene=world.scenes?.[n-1];
  return{world,n,place:world.places[n-1],own:!!scene,scene:scene||ARENA_FALLBACK.scenes[(ch+1)%2]};}
 const chapterLabel=ch=>{const w=worldOf(ch);return w.world.name+' '+w.n;}, chapterLong=ch=>chapterLabel(ch)+' · '+worldOf(ch).place;// "Earth 3", "Earth 3 · Desert"
 const stageLabel=i=>chapterLabel(chap(i)+1)+'-'+(i%STAGES_PER_CHAPTER+1);// stage index → "Earth 3-7"
+const ALL_STAGES=WORLDS.length*CHAPTERS_PER_WORLD*STAGES_PER_CHAPTER;// 400: every stage on the map (test mode reaches all of them)
 const newWorldAt=ch=>ch>1&&ch<=WORLDS.length*CHAPTERS_PER_WORLD&&ch%CHAPTERS_PER_WORLD===1, worldBossAt=ch=>ch%CHAPTERS_PER_WORLD===0;
 // Chapter boss, relative to a normal enemy of the stage. atk = seconds between hits, spd px/s, r size, gold/xp loot multipliers,
 // adds = most other enemies on screen during a boss fight; they come in packs every packEvery s, or packSoon s once at most packLow enemies are left.
@@ -315,6 +325,7 @@ const SOUNDS={
 
 // What's new (⚙ Settings): newest first, one short line per change. Every patch adds its entry here.
 const PATCH_NOTES=[
+ ['0.4.9991',["New: a map of the Solar System. Tap MAP to see your world, its chapters and every stage","Jump to any stage you've reached from the map","Zoom out to see all eight worlds and how far you've come"]],
  ['0.4.999',["Salvaging gear now pays as well late in the game as early on","Sunder, Guardbreaker and Executioner hit bosses harder","Your previous save is kept as a backup before each update (Settings → Restore previous save)"]],
  ['0.4.998',["New: elite enemies: bigger, tougher, glowing, and they drop better loot","New: a champion guards stage 5 of every chapter. Beat it within 20 seconds","Bleed damage now shows as numbers","Stages take a bit longer to fill","Enemies no longer flash red markers before they arrive"]],
  ['0.4.997',["Every mastery milestone is now a real choice: one pick for clearing packs, one for bosses","New picks: Focus, Giant Slayer (Greatsword) and Shockwave (Hammer); Earthquake now comes at Hammer level 5","Bleed stacks up to 3 times; Guardbreaker and Executioner hit bosses harder","The Hammer hits 14% harder","Changed picks were reset: choose again at the highlighted milestones"]],

@@ -7,7 +7,7 @@ Needs Python 3 and Playwright, once:  pip install playwright  &&  python -m play
 Tests run side by side, each in its own browser context; output is printed in a fixed order.
 Exits with code 1 if any test fails. Takes about 15 seconds.
 """
-import asyncio, collections, contextvars, functools, http.server, inspect, json, os, re, shutil, struct, sys, tempfile, threading, time, urllib.parse, zlib
+import asyncio, collections, contextvars, functools, http.server, inspect, json, math, os, re, shutil, struct, sys, tempfile, threading, time, urllib.parse, zlib
 sys.stdout.reconfigure(errors='backslashreplace')  # Windows consoles can't print every symbol
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -15,7 +15,7 @@ from playwright.async_api import async_playwright
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 now = lambda: int(time.time() * 1000)  # for a save's lastSave: one from over a minute ago opens the offline summary, which covers the buttons
-SAVE_V = 14  # current save format: migration tests expect old saves to end up here
+SAVE_V = 15  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
@@ -1432,7 +1432,7 @@ async def test_settings_and_help(browser):
     page, errors = await open_game(browser, web=True)
     await page.evaluate("update=()=>{};")
     await page.click('[data-a=settings]')
-    rows = await page.evaluate("[...document.querySelectorAll('#settings .slist .srow')].map(r=>r.querySelector('.sn').textContent+(r.querySelector('.sic svg')?'*':''))")
+    rows = await page.evaluate("[...document.querySelectorAll('#settings .slist .srow')].filter(r=>!r.closest('[hidden]')).map(r=>r.querySelector('.sn').textContent+(r.querySelector('.sic svg')?'*':''))")
     sav = await page.evaluate("({s:document.getElementById('sync').textContent,a:document.getElementById('syncago').textContent,"
                               "dev:!document.getElementById('devonly').hidden,sw:document.getElementById('soundsw').getAttribute('aria-checked')})")
     check('settings: icon rows How to play / What\'s new / Sound / Volume / Screen effects / Auto-salvage, then the save status card',
@@ -1453,7 +1453,7 @@ async def test_settings_and_help(browser):
     await page.wait_for_timeout(80)
     topics = await page.evaluate("[...document.querySelectorAll('#mcard .htopic')].map(t=>t.querySelector('.sn').textContent+(t.querySelector('svg')?'*':''))")
     bad = []
-    for k in ('fight', 'gear', 'train', 'mastery', 'away', 'save'):
+    for k in ('fight', 'map', 'gear', 'train', 'mastery', 'away', 'save'):
         await page.click(f'[data-a=helpTopic][data-k={k}]')
         r = await page.evaluate("""[...document.querySelectorAll('#mcard .htopic')].filter(t=>t.querySelector('.hbody').offsetHeight>0).map(t=>[t.dataset.k,t.querySelector('.hbody').textContent.length,t.querySelector('button').getAttribute('aria-expanded')])""")
         if len(r) != 1 or r[0][0] != k or not (20 < r[0][1] < 260) or r[0][2] != 'true':
@@ -1462,8 +1462,8 @@ async def test_settings_and_help(browser):
     none_open = await page.evaluate("document.querySelectorAll('#mcard .htopic.open').length")
     away = await page.evaluate("document.querySelector('.htopic[data-k=away] .hbody').textContent")
     gear = await page.evaluate("document.querySelector('.htopic[data-k=gear] .hbody').textContent")
-    check('how to play: six topics with icons from Settings; one open at a time, short text, tap again to close',
-          topics == ['Fighting*', 'Gear*', 'Training*', 'Mastery*', 'While you are away*', 'Saving*'] and not bad and none_open == 0
+    check('how to play: seven topics with icons from Settings (Map among them); one open at a time, short text, tap again to close',
+          topics == ['Fighting*', 'Map*', 'Gear*', 'Training*', 'Mastery*', 'While you are away*', 'Saving*'] and not bad and none_open == 0
           and '65%' in away and 'up to 24 hours' in away and 'NEW' in gear and 'ring' not in gear, (topics, bad, none_open))
     await page.click('[data-a=helpBack]')
     back = await page.evaluate("({m:document.getElementById('modal').classList.contains('show'),s:document.getElementById('settings').classList.contains('show')})")
@@ -3024,7 +3024,7 @@ async def test_save_backup(browser):
     page, errors = await open_game(browser, seed(old))
     b = await page.evaluate(f"JSON.parse(localStorage.getItem('{BACKUP}'))")
     st = await page.evaluate("({v:S.v,build:S.build,picks:S.picks.greatsword})")
-    check('backup: loading a v12 save keeps the untouched save as the backup (v12, no build, dated) before it migrates to v14',
+    check('backup: loading a v12 save keeps the untouched save as the backup (v12, no build, dated) before it migrates to the current format',
           b and b['save'] == old and b['v'] == 12 and b['build'] is None and abs(b['date'] - now()) < 60e3
           and st['v'] == SAVE_V and st['picks'] == {'15': 'bleed'} and not errors, (b and {k: b[k] for k in ('v', 'build', 'date')}, st, errors))
     # Settings shows the row; restoring asks first (the game's own popup), then loads it, migrates it again and keeps the backup
@@ -3056,7 +3056,7 @@ async def test_save_backup(browser):
     # Only the latest backup is kept
     one = await page.evaluate(f"""(()=>{{backupSave({{v:11,level:3}});backupSave({{v:12,level:9}});backupSave({{v:SAVE_V,level:50}});
       return {{n:Object.keys(localStorage).filter(k=>k.includes('backup')).length,level:JSON.parse(localStorage.getItem('{BACKUP}')).save.level}}}})()""")
-    check('backup: a current save makes no backup (no row); a v13 save is backed up and saved again as v14 with the build that saved it; only the latest backup is kept',
+    check('backup: a current save makes no backup (no row); a v13 save is backed up and saved again in the current format with the build that saved it; only the latest backup is kept',
           none['b'] is None and none['row'] and t['bv'] == 13 and t['v'] == SAVE_V and t['build'] == t['ver'] and one == {'n': 1, 'level': 9} and not errors and not errors2,
           (none, t, one, errors, errors2))
     await page.context.close()
@@ -3068,6 +3068,218 @@ async def test_save_backup(browser):
     check('backup: an older cloud save loaded on a fresh device is backed up untouched before it migrates',
           c['b'] and c['b']['save'] == old and c['b']['v'] == 12 and c['v'] == SAVE_V and c['best'] == 25 and not errors, (c['b'] and c['b']['v'], c['v'], errors))
     await page.context.close()
+
+
+CLEAR_MODALS = "document.querySelectorAll('.modal.show').forEach(m=>m.classList.remove('show'));"
+
+
+async def test_map_button(browser):
+    """v0.4.9991: the MAP button opens the planet view of your world over everything; ✕ closes it; the fight keeps running underneath."""
+    page, errors = await open_game(browser)
+    await page.evaluate("S.best=45;setIdx(46);" + CLEAR_MODALS)
+    b = await page.evaluate("""(()=>{const b=document.getElementById('mapb').getBoundingClientRect(),f=document.getElementById('frame').getBoundingClientRect(),
+      st=document.getElementById('stagerow').getBoundingClientRect(),bu=document.getElementById('bossui');bu.hidden=false;
+      const b2=document.getElementById('mapb').getBoundingClientRect(),bb=bu.getBoundingClientRect();bu.hidden=true;
+      return {w:b.width,h:b.height,right:Math.round(f.right-b.right),under:b.top>=st.bottom&&b.top<f.top+20,label:document.getElementById('mapb').textContent.trim(),
+        boss:b2.top>=bb.bottom-0.5,svg:!!document.querySelector('#mapb svg')}})()""")
+    check('map: a 52x56 MAP button with a planet icon at the right edge of the arena, just under the stage panel (under the boss banner when it shows)',
+          b['w'] == 52 and b['h'] == 56 and b['right'] <= 10 and b['under'] and b['label'] == 'Map' and b['boss'] and b['svg'], b)
+    await page.evaluate("window.__n=0;const u0=update;update=dt=>{window.__n++;return u0(dt);};")
+    await page.click('#mapb')
+    await page.wait_for_timeout(700)
+    o = await page.evaluate("""({on:M.on,level:M.level,shown:!document.getElementById('map').hidden,title:document.getElementById('maptitle').textContent,
+      sub:document.getElementById('mapsub').textContent,n:window.__n,full:(r=>r.width>=innerWidth-1&&r.height>=innerHeight-1)(document.getElementById('map').getBoundingClientRect()),
+      top:document.elementFromPoint(innerWidth/2,innerHeight/2).closest('#map')!==null,seen:arenaSeen()})""")
+    await page.click('[data-a=mapClose]')
+    c = await page.evaluate("({on:M.on,hidden:document.getElementById('map').hidden})")
+    check('map: MAP opens the planet view of the current world full screen on top; the fight keeps running underneath (no banners while hidden); ✕ closes it',
+          o['on'] and o['level'] == 'planet' and o['shown'] and o['title'] == 'Earth' and o['sub'] == 'Chapters 1–5 · 46 of 50 stages' and o['n'] > 10
+          and o['full'] and o['top'] and not o['seen'] and c == {'on': False, 'hidden': True} and not errors, (o, c, errors))
+    await page.context.close()
+
+
+NODES = """(()=>{const img=document.querySelector('#mplanet .mart').getBoundingClientRect(),s=img.width/SPRITES.map[MAP[WORLDS[M.world].key].surface].size[0];
+  return [...document.querySelectorAll('#mplanet .mnod')].map(n=>{const r=n.getBoundingClientRect();
+    return [Math.round((r.left+r.width/2-img.left)/s-.5),Math.round((r.top+r.height/2-img.top)/s-.5),n.className.replace('mnod ',''),n.dataset.c];});})()"""
+
+
+async def test_map_nodes(browser):
+    page, errors = await open_game(browser, STILL)
+    want = await page.evaluate("[MAP.earth.nodes,MAP.mars.nodes]")
+    r = await page.evaluate("S.best=45;setIdx(46);openMap();" + NODES)
+    lab = await page.evaluate("[...document.querySelectorAll('#mplanet .mlab')].map(l=>l.textContent)")
+    farm = await page.evaluate("closeMap();setIdx(12);openMap();" + NODES)
+    mars = await page.evaluate("closeMap();S.best=72;setIdx(73);openMap();" + NODES)
+    pos = lambda r, w: len(r) == 5 and all(abs(a[0] - b[0]) <= 1 and abs(a[1] - b[1]) <= 1 for a, b in zip(r, w))
+    check('map nodes: 5 per world at the MAP positions on the surface sprite; cleared ✓, the chapter you\'re in, locked ahead, open (reached, not cleared) when farming elsewhere',
+          pos(r, want[0]) and [x[2] for x in r] == ['done'] * 4 + ['here'] and [x[2] for x in farm] == ['done', 'here', 'done', 'done', 'open']
+          and pos(mars, want[1]) and [x[2] for x in mars] == ['done', 'done', 'here', 'lock', 'lock'] and [x[3] for x in mars] == ['5', '6', '7', '8', '9']
+          and lab[0] == '1 · City at dusk10/10' and lab[4] == '5 · Launch site6/10 · you' and not errors, (r, farm, mars, lab, errors))
+    await page.context.close()
+
+
+async def test_map_chapter(browser):
+    page, errors = await open_game(browser, STILL)
+    await page.evaluate("S.best=45;setIdx(45);openMap();window.__set=[];const s0=setIdx;setIdx=i=>{window.__set.push(i);s0(i);};0")
+    await page.click('.mnod[data-c="4"]')
+    ROWS = """(()=>{const box=document.getElementById('mapsheet');return {shown:!box.hidden,head:box.querySelector('.mshead').textContent,
+      rows:[...box.querySelectorAll('.mslist li')].map(li=>[li.querySelector('b').textContent,li.querySelector('.mk').className.replace('mk ',''),li.querySelector('.mwhat').textContent,
+        li.querySelector('.mgo')?'go:'+li.querySelector('.mgo').dataset.i:li.querySelector('.mhere')?'here':li.querySelector('.mlocked').textContent])}})()"""
+    r = await page.evaluate(ROWS)
+    rows = r['rows']
+    check('chapter sheet: header (Chapter 5 of 5 · World boss chapter, place, cleared count) and 10 rows; 5-5 is the champion, 5-10 the world boss with its name',
+          r['shown'] and 'Chapter 5 of 5 · World boss chapter' in r['head'] and 'Launch site' in r['head'] and '6 / 10 cleared' in r['head'] and len(rows) == 10
+          and [x[1] for x in rows] == ['norm'] * 4 + ['champ'] + ['norm'] * 4 + ['boss'] and rows[4][2] == 'Champion' and rows[9][2] == 'World boss · The Overseer', r)
+    check('chapter sheet: Go for every stage you can reach (index ≤ best + 1), "You are here" on the current one, "clear 5-7 first" on the rest',
+          [x[3] for x in rows] == ['go:40', 'go:41', 'go:42', 'go:43', 'go:44', 'here', 'go:46', 'clear 5-7 first', 'clear 5-7 first', 'clear 5-7 first'], rows)
+    await page.click('[data-a=mapSheetClose]')
+    await page.click('.mnod[data-c="2"]')
+    ch3 = await page.evaluate(ROWS)
+    await page.click('[data-a=mapGo][data-i="22"]')
+    g = await page.evaluate("({set:window.__set,idx:stageIdx(),hidden:document.getElementById('map').hidden,toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent)})")
+    check('chapter sheet: a normal chapter\'s boss is "Boss · name"; Go calls setIdx(i), closes the map and shows "Moved to Earth 3-3"',
+          ch3['rows'][9][2].startswith('Boss · ') and g['set'] == [22] and g['idx'] == 22 and g['hidden'] and 'Moved to Earth 3-3' in g['toast'], (ch3['rows'][9], g))
+    lk = await page.evaluate("S.best=72;setIdx(73);openMap();M.sheet=9;renderSheet();" + ROWS.replace('(()=>', '(()=>', 1))
+    check('chapter sheet: a locked chapter opens too, every row locked ("clear 3-4 first")',
+          lk['shown'] and all(x[3] == 'clear 3-4 first' for x in lk['rows']) and 'Phobos' in lk['head'] and not errors, (lk, errors))
+    await page.context.close()
+
+
+async def test_map_zoom(browser):
+    page, errors = await open_game(browser, STILL)
+    await page.evaluate("S.best=45;setIdx(46);openMap();")
+    lv = lambda: page.evaluate("M.level+(document.getElementById('map').classList.contains('sys')?'/sys':'')")
+    seq = []
+    await page.click('#mapout-btn'); seq.append(await lv())
+    await page.click('#mapin-btn'); seq.append(await lv())
+    await page.click('#mapsysb'); seq.append(await lv())
+    await page.click('#mapin-btn'); seq.append(await lv())
+    wheel = "(d,ctrl)=>{const e=new WheelEvent('wheel',{deltaY:d,ctrlKey:!!ctrl,bubbles:true,cancelable:true,clientX:200,clientY:400});document.getElementById('mplanet').dispatchEvent(e);return e.defaultPrevented}"
+    p1 = await page.evaluate(f"({wheel})(120)"); seq.append(await lv())
+    await page.wait_for_timeout(450)
+    await page.evaluate(f"({wheel})(-120)"); seq.append(await lv())
+    pinch = """(a,b,c)=>{const el=document.getElementById('map'),P=(t,id,x)=>el.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:x,clientY:400,bubbles:true,isPrimary:id===1}));
+      P('pointerdown',1,a);P('pointerdown',2,b);P('pointermove',2,(a+b)/2+(c-(a+b)/2));P('pointermove',2,c);P('pointerup',1,a);P('pointerup',2,c);}"""
+    await page.evaluate(f"({pinch})(100,300,130)"); seq.append(await lv())
+    await page.evaluate(f"({pinch})(180,200,320)"); seq.append(await lv())
+    await page.evaluate("mapZoomOut()")
+    await page.click('.mwld[data-w="0"]')
+    await page.click('.mwld[data-w="0"]'); seq.append(await lv())
+    check('map zoom: − / + buttons, System, the mouse wheel, a pinch (in and out) and a double-tap on a world switch between planet and Solar System',
+          seq == ['system/sys', 'planet', 'system/sys', 'planet', 'system/sys', 'planet', 'system/sys', 'planet', 'planet'] and p1, seq)
+    t = await page.evaluate("""(()=>{const d=()=>getComputedStyle(document.getElementById('mplanet')).transitionDuration;S.fx=true;renderMap();const on=d();S.fx=false;renderMap();
+      return {on,off:d(),calm:document.getElementById('map').classList.contains('calm')}})()""")
+    blocked = await page.evaluate(f"""({{meta:document.querySelector('meta[name=viewport]').content,touch:getComputedStyle(document.getElementById('map')).touchAction,ctrl:({wheel})(-50,true)}})""")
+    check('map zoom: a 250 ms scale and fade between levels, none with Screen effects off (calmFx); the page itself never zooms (no user scaling, touch-action:none, ctrl+wheel caught)',
+          '0.25s' in t['on'] and set(t['off'].split(', ')) == {'0s'} and t['calm'] and 'user-scalable=no' in blocked['meta'] and blocked['touch'] == 'none'
+          and blocked['ctrl'] and not errors, (t, blocked, errors))
+    await page.context.close()
+
+
+async def test_map_system(browser):
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("""(()=>{S.fx=false;S.best=45;setIdx(46);openMap();mapZoom('system',0);const sun=document.querySelector('#msystem .mart').getBoundingClientRect(),cx=sun.left+sun.width/2,cy=sun.top+sun.height/2;
+      const off=WORLDS.map((wd,w)=>{const o=MAP[wd.key].orbit,a=o.a*Math.PI/180,b=document.querySelector(`.mwld[data-w="${w}"]`).getBoundingClientRect();
+        return Math.hypot(b.left+b.width/2-(cx+o.r*Math.cos(a)),b.top+b.height/2-(cy+o.r*MAP_ORBIT_Y*Math.sin(a)))});
+      const e=document.querySelector('.mwld[data-w="0"]').getBoundingClientRect(),rings=[...document.querySelectorAll('.mring')].map(x=>{const q=x.getBoundingClientRect();return Math.hypot(q.left+q.width/2-e.left-e.width/2,q.top+q.height/2-e.top-e.height/2)});
+      return {n:document.querySelectorAll('.mwld').length,off:Math.max(...off),rings,far:document.querySelectorAll('.mwld.far').length,orbits:document.querySelectorAll('.morbits ellipse').length,
+        you:document.querySelector('.mwlab.cur').textContent,sub:document.getElementById('mapsub').textContent,title:document.getElementById('maptitle').textContent}})()""")
+    check('solar system: the sun, 8 orbits and 8 worlds at their MAP orbit positions; yours has a double ring and "· you"; worlds not reached are dimmed; header counts all 400 stages',
+          r['n'] == 8 and r['off'] < 1.5 and len(r['rings']) == 2 and max(r['rings']) < 1.5 and r['far'] == 7 and r['orbits'] == 8 and r['you'] == 'Earth · you'
+          and r['sub'] == 'Stage 47 of 400 · 353 to go' and r['title'] == 'Solar System', r)
+    CARD = "(()=>{const c=document.querySelector('.mapcard.world');return {t:c.textContent,view:!!c.querySelector('[data-a=mapView]'),stat:c.querySelector('.mstat').textContent}})()"
+    await page.click('.mwld[data-w="1"]')
+    mars = await page.evaluate(CARD)
+    await page.wait_for_timeout(350)
+    await page.click('.mwld[data-w="0"]')
+    earth = await page.evaluate(CARD)
+    await page.evaluate("S.test=true;renderMap();")
+    await page.click('.mwld[data-w="2"]')
+    ceres = await page.evaluate(CARD)
+    await page.wait_for_timeout(350)
+    await page.click('.mwld[data-w="1"]')
+    mars_t = await page.evaluate(CARD)
+    await page.click('.mapcard.world [data-a=mapView]')
+    lv = await page.evaluate("[M.level,document.getElementById('maptitle').textContent]")
+    check('solar system cards: a locked world says how to land there and has no View; View only on a reached world with a surface (Ceres: "Surface map arrives with its chapters"); View zooms in',
+          'Chapters 6–10 · Red dunes, Valles Marineris, Polar ice cap, Olympus Mons, Phobos' in mars['t'] and 'Beat the Earth world boss (5-10) to land here.' in mars['t']
+          and not mars['view'] and mars['stat'] == 'Locked' and earth['view'] and earth['stat'] == 'Current' and not ceres['view'] and 'Surface map arrives with its chapters' in ceres['t']
+          and mars_t['view'] and lv == ['planet', 'Mars'] and not errors, (mars, earth, ceres, mars_t, lv, errors))
+    await page.context.close()
+
+
+async def test_map_test_mode(browser):
+    page, errors = await open_game(browser, web=True)
+    await page.evaluate(CLEAR_MODALS + "S.best=5;setIdx(5);dirty();")
+    await page.click('[data-a=settings]')
+    hid = await page.evaluate("document.getElementById('testgrp').hidden")
+    for _ in range(5):
+        await page.click('#version')
+    shown = await page.evaluate("!document.getElementById('testgrp').hidden")
+    await page.click('#testsw')
+    await page.wait_for_timeout(200)
+    on = await page.evaluate("({t:S.test,sw:document.getElementById('testsw').getAttribute('aria-checked'),badge:!document.getElementById('testb').hidden,badgeTxt:document.getElementById('testb').textContent})")
+    await page.click('[data-a=closeSettings]')
+    await page.evaluate("openMap();M.sheet=33;renderSheet();")
+    gos = await page.evaluate("document.querySelectorAll('#mapsheet .mgo').length")
+    await page.click('[data-a=mapGo][data-i="337"]')
+    j = await page.evaluate("({idx:stageIdx(),best:S.best,next:!document.getElementById('next').disabled})")
+    await page.click('#next')
+    j2 = await page.evaluate("(()=>{const i=stageIdx();R.clear=true;endStage();return {i,best:S.best,after:stageIdx()}})()")
+    await reload(page)
+    kept = await page.evaluate(CLEAR_MODALS + "({t:S.test,badge:!document.getElementById('testb').hidden,grp:(syncSettings(),!document.getElementById('testgrp').hidden)})")
+    off = await page.evaluate("(()=>{const i=stageIdx();toggleTest();updateHud();return {same:stageIdx()===i,next:document.getElementById('next').disabled,best:S.best,badge:document.getElementById('testb').hidden}})()")
+    check('test mode: the Testing group is hidden until the version line is tapped 5 times; the switch turns it on and an amber TEST badge shows in the top bar',
+          hid and shown and on == {'t': True, 'sw': 'true', 'badge': True, 'badgeTxt': 'Test'}, (hid, shown, on))
+    check('test mode: every stage on the map has Go; a jump and the › arrow go past your best without raising it, even after clearing a stage there; kept across a reload; off leaves you where you are',
+          gos == 10 and j == {'idx': 337, 'best': 5, 'next': True} and j2['i'] == 338 and j2['best'] == 5 and j2['after'] == 339 and kept == {'t': True, 'badge': True, 'grp': True}
+          and off['same'] and off['next'] and off['best'] == 5 and off['badge'] and not errors, (gos, j, j2, kept, off, errors))
+    await page.context.close()
+    ctx = await browser.new_context(viewport={'width': 400, 'height': 900})
+    page = await ctx.new_page()
+    await page.goto(GAME + '?test')
+    await booted(page)
+    q = await page.evaluate("syncSettings();!document.getElementById('testgrp').hidden&&!S.test")
+    await ctx.close()
+    old = save_v5(30, 12, now() - 60e3)
+    old.update({'v': 14, 'build': '0.4.999'})
+    page, errors = await open_game(browser, seed(old))
+    m = await page.evaluate(f"({{t:S.test,v:S.v,best:S.best,b:JSON.parse(localStorage.getItem('{BACKUP}'))}})")
+    check('test mode: shown with ?test in the address (still off); a v14 save migrates to v15 with test mode off and is backed up first',
+          q and m['t'] is False and m['v'] == SAVE_V == 15 and m['best'] == 30 and m['b'] and m['b']['v'] == 14 and m['b']['save'] == old and not errors, (q, m['t'], m['v'], m['b'] and m['b']['v'], errors))
+    await page.context.close()
+
+
+async def test_map_art(browser):
+    page, errors = await open_game(browser)
+    r = await page.evaluate("""Promise.all(Object.entries(SPRITES.map).map(([k,d])=>new Promise(ok=>{const im=new Image();im.onload=()=>ok([k,im.naturalWidth===d.size[0]&&im.naturalHeight===d.size[1]]);
+      im.onerror=()=>ok([k,false]);im.src=SPRITE_DIR+d.file;})))""")
+    meta = json.loads(read('assets/sprites/sprites.json'))['map']
+    names = {'earth_surface', 'mars_surface', 'sun', 'stars'} | {f'{p}_{w}' for p in ('planet', 'icon') for w in ('earth', 'mars', 'belt', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto')}
+    nodes = await page.evaluate("[MAP.earth.nodes,MAP.mars.nodes]")
+    sizes = {k: meta[k]['size'] for k in ('earth_surface', 'mars_surface', 'sun', 'stars', 'planet_saturn', 'planet_jupiter', 'icon_earth')}
+    check('map art: every map sprite is in sprites.json and loads at its size; surfaces 356x356, sun 72, stars 390x844, Saturn with rings 54x30; the chapter nodes match MAP',
+          set(meta) == names and all(ok for _, ok in r) and len(r) == len(names) and sizes == {'earth_surface': [356, 356], 'mars_surface': [356, 356], 'sun': [72, 72], 'stars': [390, 844],
+          'planet_saturn': [54, 30], 'planet_jupiter': [30, 30], 'icon_earth': [30, 30]} and nodes == [meta['earth_surface']['nodes'], meta['mars_surface']['nodes']] and not errors, (r, sizes, errors))
+    await page.context.close()
+    try:
+        from PIL import Image
+    except ImportError:
+        check('map art: Pillow is installed (needed to rebuild the sprites: pip install pillow)', False)
+        return
+    e, m = Image.open(ROOT / 'assets/sprites/map/earth_surface.png').convert('RGBA'), Image.open(ROOT / 'assets/sprites/map/mars_surface.png').convert('RGBA')
+    outside = [(x, y) for y in range(356) for x in range(356) if math.hypot(x + .5 - 178, y + .5 - 178) > 178.6 and e.getpixel((x, y))[3]]
+    corners = [im.getpixel(p)[3] for im in (e, m) for p in ((0, 0), (355, 0), (0, 355), (355, 355))]
+    rows = [[x for x in range(356) if e.getpixel((x, y))[3] == 255] for y in range(3, 353)]  # the disc: one span per row, no stray pixels
+    spans = all(r and r[-1] - r[0] + 1 == len(r) for r in rows)
+    with tempfile.TemporaryDirectory() as d:
+        p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/sprites/build.py'), '--out', d, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        out = (await p.communicate())[0].decode('utf-8', 'replace')
+        same = [f.name for f in (ROOT / 'assets/sprites/map').glob('*.png') if (Path(d) / 'assets/sprites/map' / f.name).read_bytes() != f.read_bytes()]
+        js_same = (Path(d) / 'js/sprites.js').read_text() == read('js/sprites.js')
+        json_same = json.loads((Path(d) / 'assets/sprites/sprites.json').read_text()) == json.loads(read('assets/sprites/sprites.json'))
+    check('map art: transparent outside the planets; the Earth disc is solid with one clean span per row; build.py rebuilds the map sprites byte for byte, sprites.json and sprites.js too',
+          not outside and not any(corners) and spans and p.returncode == 0 and not same and js_same and json_same, (len(outside), corners, spans, same, js_same, json_same, out[-400:]))
 
 
 async def test_hunter_tuning(browser):
@@ -3119,7 +3331,8 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
          test_buckets, test_caps, test_damage_counter, test_balance_bot,
          test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard,
-         test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks, test_save_backup, test_salvage_curve, test_hunter_tuning, test_bot_gold, test_perf_check)
+         test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks, test_save_backup, test_salvage_curve, test_hunter_tuning, test_bot_gold, test_perf_check,
+         test_map_button, test_map_nodes, test_map_chapter, test_map_zoom, test_map_system, test_map_test_mode, test_map_art)
 PARALLEL = max(2, min(6, (os.cpu_count() or 4) // 2))  # more at once makes the timing-based fight tests flaky
 
 

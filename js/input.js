@@ -4,6 +4,8 @@
 // ================= INPUT =================
 let wipeArmed=0;
 function onAction(el){const a=el.dataset.a;
+ if(a.startsWith('map')){mapAction(el);return;}// map.js
+ if(a==='test'){toggleTest();saveGame();return;}
  if(a==='train'){const k=el.dataset.k,t=TRAIN[k],c=trainCost(k,S.training[k]);if(S.gold>=c&&!(t.max&&S.training[k]>=t.max)){S.gold-=c;S.training[k]++;play('buy');}}
  else if(a==='pick'){const {p,ms,id}=el.dataset;if(mutState(p,+ms,id)!=='avail')return;S.picks[p][ms]=id;play('mutation');toast('Mutation chosen: '+MUT[p][ms].find(x=>x[0]===id)[1]);}
  else if(a==='mut'){R.mutSel={p:el.dataset.p,ms:+el.dataset.ms,id:el.dataset.id};dirty();return;}
@@ -62,7 +64,7 @@ $('volume').addEventListener('input',e=>{S.volume=+e.target.value/100;$('volv').
 $('volume').addEventListener('change',()=>saveGame());
 $('push').addEventListener('click',()=>{play('tap');S.autoPush=!S.autoPush;saveGame();});
 $('prev').addEventListener('click',()=>{play('tap');if(stageIdx()>0){setIdx(stageIdx()-1);dirty();}});
-$('next').addEventListener('click',()=>{play('tap');if(stageIdx()<S.best+1){setIdx(stageIdx()+1);dirty();}});
+$('next').addEventListener('click',()=>{play('tap');if(stageIdx()<reachIdx()){setIdx(stageIdx()+1);dirty();}});
 
 // Sheet: tap the combat strip to return to the fight; swipe down to close. A swipe may start on the strip, the handle,
 // the header, or the list once it is scrolled to the top (so scrolling a long list never closes it by accident).

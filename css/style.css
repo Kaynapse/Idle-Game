@@ -45,7 +45,7 @@
  --off:#2a2c3a;--off-ink:#7d7890;--nav-bg:rgba(5,10,20,.94);--shade:rgba(2,4,9,.76);--gold-glow:rgba(255,210,87,.45);--sweep:rgba(255,255,255,.12);
  --red-fill:#b8283a;--hp-low:#c22a3a;--hp-edge:rgba(0,0,0,.28);--hp-trail:rgba(255,255,255,.55);--sel-bg:rgba(255,77,94,.18);--warn-bg:rgba(255,210,87,.12);
  --boss-top:#3b1f6e;--boss-bot:#24113f;--boss-glow:rgba(154,91,255,.53);--boss-track:#140a24;--boss-hi:#c79bff;--timer-bg:#1a1024;--timer-line:#d8c6ff;
- --m-lock:#31465a;--m-lockicon:#6d8ba0;
+ --m-lock:#31465a;--m-lockicon:#6d8ba0;--amber:#f0c46a;--amber-soft:rgba(240,196,106,.12);
  --star1:rgba(255,255,255,.8);--star2:rgba(255,255,255,.55);--star3:rgba(255,255,255,.4)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -61,16 +61,16 @@ svg{flex:none}
 
 /* The holo list. ::after is the fill, ::before the edge (a ring, so a see-through fill isn't tinted by it) */
 :where(.pill,.iconb>span,.stage,.frame,.bossui,.bossin,.chin,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
- .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip){position:relative;isolation:isolate;border:0;border-radius:0;background:none;
+ .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip,.mapb,.mapcard,.mapsheet){position:relative;isolation:isolate;border:0;border-radius:0;background:none;
  --cut:8px;--ew:1px;--fill:var(--panel);--edge-c:var(--edge);--in:calc(var(--cut) + var(--ew)*.414);
  --ch:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
  --ring:polygon(evenodd,var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut),var(--cut) 0,
   var(--in) var(--ew),calc(100% - var(--ew)) var(--ew),calc(100% - var(--ew)) calc(100% - var(--in)),calc(100% - var(--in)) calc(100% - var(--ew)),
   var(--ew) calc(100% - var(--ew)),var(--ew) var(--in),var(--in) var(--ew))}
 :where(.pill,.iconb>span,.stage,.frame,.bossui,.bossin,.chin,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
- .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip)::after{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none;background:var(--fill);clip-path:var(--ch)}
+ .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip,.mapb,.mapcard,.mapsheet)::after{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none;background:var(--fill);clip-path:var(--ch)}
 :where(.pill,.iconb>span,.stage,.frame,.bossui,.bossin,.chin,.cstrip,.slot,.btn,.xbtn,.sheetbox,.seg button.on,.chip>span,.tile,.mwrap,.toast,
- .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip)::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--edge-c);clip-path:var(--ring)}
+ .stile,.tcard,.maxp,.mnode,.mcard,.slist,.savecard,.offitems,.rchip,.mapb,.mapcard,.mapsheet)::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--edge-c);clip-path:var(--ring)}
 
 #app{position:relative;max-width:480px;margin:0 auto;padding:0 var(--sr) 0 var(--sl);height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 .game{flex:1 1 0;display:flex;flex-direction:column}
@@ -315,6 +315,82 @@ option{background:var(--panel-solid)}
 .savecard{padding:12px;display:flex;flex-direction:column;gap:10px}.saverow{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .sinfo{flex:1;min-width:0}.saverow .btns{flex:none;display:flex;gap:6px}.saverow .btn{flex:none;padding:0 10px}
 .sfoot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+/* Settings › Testing (hidden unless ?test or 5 taps on the version line); TEST badge in the top strip while test mode is on */
+.sgroup{padding:8px 12px 2px;font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.testb{flex:none;padding:4px 6px;font:700 12px/1 var(--f-title);letter-spacing:.06em;text-transform:uppercase;color:var(--amber);background:var(--amber-soft);border:1px solid var(--amber)}
+.testb[hidden]{display:none}
+/* MAP button: right edge of the arena, under the stage panel (and under the boss banner when one shows) */
+.mapb{position:absolute;top:8px;right:8px;z-index:2;width:52px;height:56px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+ color:var(--accent);font:700 12px/1 var(--f-title);letter-spacing:.06em;text-transform:uppercase;--cut:6px;--edge-c:var(--accent)}
+.bossui:not([hidden])~.mapb{top:66px}
+/* The map: full screen over everything, the starfield behind; the page column in the middle. Only the map zooms (touch-action:none). */
+.map{position:fixed;inset:0;z-index:12;background:var(--bg) url(../assets/sprites/map/stars.png) repeat 0 0;image-rendering:pixelated;touch-action:none;
+ overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+.map[hidden]{display:none}
+.mapin{position:relative;max-width:480px;height:100%;margin:0 auto;overflow:hidden}
+.mlayer{position:absolute;inset:0;transition:transform var(--zoom) ease-out,opacity var(--zoom) ease-out,visibility 0s}
+.map.sys #mplanet{opacity:0;transform:scale(.4);visibility:hidden;transition:transform var(--zoom) ease-in,opacity var(--zoom) ease-in,visibility 0s var(--zoom)}
+.map:not(.sys) #msystem{opacity:0;transform:scale(2.5);visibility:hidden;transition:transform var(--zoom) ease-in,opacity var(--zoom) ease-in,visibility 0s var(--zoom)}
+.map.calm #mplanet,.map.calm #msystem{transition:none}
+.mart{position:absolute;image-rendering:pixelated;pointer-events:none}
+.mroute,.morbits{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.mroute polyline{fill:none;stroke:var(--ink);stroke-opacity:.8;stroke-width:2;stroke-dasharray:6 6}
+.morbits ellipse{fill:none;stroke:var(--accent);stroke-opacity:.15;stroke-width:1}.morbits .cur{stroke-opacity:.45}.morbits .belt{stroke-dasharray:3 5}
+.maphead{position:absolute;top:0;left:0;right:0;z-index:3;padding:calc(var(--st) + 14px) 14px 10px 20px}
+.maphead h2{font-size:24px;text-transform:uppercase;letter-spacing:.06em;max-width:calc(100% - 150px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mapsub{font-size:14px;color:var(--dim)}
+.bar.mapbar{flex:none;width:min(290px,62%);height:5px;margin-top:8px}.bar.mapbar>i{background:var(--accent)}
+.mapbtns{position:absolute;top:calc(var(--st) + 14px);right:14px;display:flex;gap:8px}
+.btn.mapsys{display:flex;align-items:center;gap:6px;padding:0 10px;color:var(--accent);font-size:12px}.btn.mapsys[hidden]{display:none}
+.mapbottom{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;flex-direction:column;gap:6px;padding:0 14px calc(var(--sb) + 14px) 20px;pointer-events:none}
+.mapbottom>*{pointer-events:auto}
+.mapzoom{align-self:flex-end;display:flex;flex-direction:column;gap:6px}
+.mapzoom .btn{width:44px;padding:0;display:grid;place-items:center;color:var(--accent);--fill:var(--panel)}
+.maphint{margin:0;font-size:13px;color:var(--dim);text-shadow:var(--txt)}
+.mapfoot{display:flex;flex-direction:column;gap:8px}
+.mapcard{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;padding:8px 12px;color:var(--ink);text-align:left;font:inherit}
+.mapcard img{width:30px;height:30px;flex:none;image-rendering:pixelated}
+.mtx{flex:1;font-size:13px;color:var(--dim)}.mtx b{font-family:var(--f-title);font-size:16px;color:var(--ink)}
+.mstat{flex:none;font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}.mstat.current{color:var(--accent)}.mstat.cleared{color:var(--sky)}
+.mapcard.world{flex-direction:column;align-items:stretch;padding:12px 14px}
+.mcrow{display:flex;align-items:center;gap:10px}.mapcard.world .mtx b{display:block;font-size:20px}.mapcard.world .mtx span{display:block}
+.nw{white-space:nowrap}.mlock{margin:8px 0 0;font-size:13px;color:var(--amber)}.msoon{margin:6px 0 0;font-size:13px;color:var(--dim)}
+.mapcard.world .btn{margin-top:8px;align-self:flex-start;color:var(--accent)}
+/* planet view: chapter nodes (✓ on blue = cleared, glowing cyan = you're in it, cyan ring = open, grey = locked), labels under them */
+.mnod{position:absolute;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%;border:2px solid var(--ink);
+ background:var(--off);color:var(--off-ink);font:700 18px/1 var(--f-title)}
+.mnod.done{background:var(--sky);color:var(--ink)}
+.mnod.here{background:var(--accent);color:var(--bg);box-shadow:0 0 0 4px var(--accent-soft);filter:drop-shadow(0 0 8px var(--accent))}
+.mnod.open{background:var(--panel-solid);color:var(--accent);border-color:var(--accent)}
+.mnod.lock{border-color:var(--edge-dim)}
+.mlab{position:absolute;width:120px;text-align:center;line-height:1.25;pointer-events:none}
+.mlab span{display:inline-block;padding:2px 8px;background:var(--nav-bg);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap}
+.mlab i{display:block;font-style:normal;font-size:12px;color:var(--dim);text-shadow:var(--txt)}
+/* Solar System view: worlds on their orbits; yours has a double ring; worlds not reached yet are dimmed */
+.mwld{position:absolute;width:44px;height:44px;padding:0;border:0;background:none;display:grid;place-items:center}
+.mwld img{image-rendering:pixelated}.mwld.far img{opacity:.6}
+.mwld.sel::after{content:'';position:absolute;inset:3px;border:1px dashed var(--accent);border-radius:50%}
+.mring{position:absolute;width:calc(var(--r)*2);height:calc(var(--r)*2);margin:calc(var(--r)*-1) 0 0 calc(var(--r)*-1);border:2px solid var(--accent);border-radius:50%;pointer-events:none}
+.mring.two{border-color:var(--line)}
+.mwlab{position:absolute;font-size:13px;font-weight:600;color:var(--dim);white-space:nowrap;pointer-events:none;text-shadow:var(--txt)}.mwlab.cur{color:var(--ink)}
+/* chapter sheet: the ten stages of a chapter over the dimmed planet; Go jumps to any stage you can reach */
+.map.sheeton .mapin::after{content:'';position:absolute;inset:0;z-index:4;background:var(--shade)}
+.mapsheet{position:absolute;left:8px;right:8px;bottom:0;z-index:5;max-height:calc(100% - 60px - var(--st));display:flex;flex-direction:column;
+ padding:14px 14px calc(var(--sb) + 8px);--cut:10px;--fill:var(--scan),var(--panel-solid)}
+.mapsheet[hidden]{display:none}
+.mshead{flex:none;display:flex;align-items:flex-start;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--row)}.mshead>div{flex:1}
+.mskick{display:block;font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.mshead h3{font-size:20px}.msdone{font-size:13px;color:var(--dim)}
+.mslist{flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.mslist li{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid var(--row)}.mslist li:last-child{border-bottom:0}
+.mslist li.off{opacity:.55}
+.mslist li>b{width:38px;flex:none;font-family:var(--f-title);font-size:16px}
+.mwhat{flex:1;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk{width:14px;height:14px;flex:none;border:2px solid var(--dim)}
+.mk.champ{border-color:var(--gold);background:var(--gold);transform:rotate(45deg) scale(.85)}
+.mk.boss{border-color:var(--boss);background:var(--boss);border-radius:50%}
+.btn.mgo{flex:none;padding:0 18px;color:var(--accent)}
+.mhere{flex:none;font-size:13px;font-weight:600;color:var(--accent)}.mlocked{flex:none;font-size:13px;color:var(--dim)}
 .htopic{border-bottom:1px solid var(--row)}.htopic:last-child{border-bottom:0}.htopic .srow{border-bottom:0;min-height:52px}
 .hbody{display:none;padding:0 12px 12px 46px;color:var(--dim);line-height:1.45}.hbody b{color:var(--ink)}.htopic.open .hbody{display:block}
 .chev{transition:transform .15s}.htopic.open .chev{transform:rotate(90deg)}.hback{align-self:flex-start;display:flex;align-items:center;gap:6px;padding-left:10px}

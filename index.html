@@ -19,6 +19,7 @@
  <div class="game" id="game">
   <div class="top" id="toprow">
     <div class="pill lvlp"><span class="lvl" id="lvl">Lv 1</span><div class="bar xp"><i id="xpbar"></i></div></div>
+    <span class="testb" id="testb" hidden>Test</span>
     <div class="pill goldp"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8l4 4-4 4-4-4z"/></svg><span class="gold" id="gold">0 g</span></div>
     <button class="iconb" data-a="settings" aria-label="Settings"><i class="dot gold ndot" id="ndot" hidden></i><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9.8 2.6L14.2 2.6L14.0 5.3L15.3 5.8L17.1 3.9L20.1 6.9L18.2 8.7L18.7 10.0L21.4 9.8L21.4 14.2L18.7 14.0L18.2 15.3L20.1 17.1L17.1 20.1L15.3 18.2L14.0 18.7L14.2 21.4L9.8 21.4L10.0 18.7L8.7 18.2L6.9 20.1L3.9 17.1L5.8 15.3L5.3 14.0L2.6 14.2L2.6 9.8L5.3 10.0L5.8 8.7L3.9 6.9L6.9 3.9L8.7 5.8L10.0 5.3z"/><circle cx="12" cy="12" r="3"/></svg></span></button>
   </div>
@@ -38,6 +39,7 @@
         <div class="bossbar"><i id="bossbar"></i></div></div>
       <span class="bosstime" id="bosstime">1:00</span>
     </div>
+    <button class="mapb" id="mapb" data-a="mapOpen" aria-label="Map"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M6.8 14.3C3.2 16.4 1.5 18.3 2.1 19.3c.9 1.6 6.6-.3 12.6-3.8s10.3-7.6 9.4-9.2c-.6-1-3-.7-6.3.5"/></svg><span>Map</span></button>
   </div>
   <div class="bar hp" id="hpwrap"><b id="hptrail"></b><i id="hpbar"></i><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" class="heart"><path d="M12 20l-8-8V7l3-3h2l3 3 3-3h2l3 3v5z"/></svg><span class="hpnum" id="hptxt">HP</span></div>
   <div class="ctl" id="ctlrow">
@@ -90,6 +92,8 @@
     <label class="srow"><span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5l1 14h10l1-14M10 11v5.5M14 11v5.5"/></svg></span><span class="sn">Auto-salvage</span><span class="sval" id="autosalvv">Off</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
       <select id="autosalv" data-set="autoSalv" aria-label="Auto-salvage new drops"><option value="0">Off</option><option value="1">Commons</option><option value="2">Up to Uncommon</option><option value="3">Up to Rare</option></select></label>
   </div>
+  <div class="slist" id="testgrp" hidden><div class="sgroup">Testing</div>
+    <button class="srow" data-a="test" role="switch" aria-checked="false" id="testsw"><span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9"/></svg></span><span class="sn">Test mode: unlock every stage and boss</span><span class="sw" aria-hidden="true"><i></i></span></button></div>
   <div class="savecard">
     <div class="saverow"><div class="sinfo"><div><b id="sync">Connecting save…</b> <span class="flag warn" id="devonly" hidden>⚠ Device only</span></div><div class="small" id="syncago"></div></div><button class="btn gold" data-a="save">Save now</button></div>
     <div class="saverow"><span class="small">Back up your save</span><span class="btns"><button class="btn" data-a="codeCopy">Copy code</button><button class="btn" data-a="codeLoad">Load code</button></span></div>
@@ -99,6 +103,19 @@
   <div class="small install" id="iosinstall" hidden>Install: copy your save code, tap Share, then Add to Home Screen, and load the code there</div>
   <div class="sfoot"><span class="small" id="version"></span><button class="btn danger" data-a="wipe">Reset save</button></div>
 </div></div></div>
+<div class="map" id="map" role="dialog" aria-label="Map" hidden><div class="mapin" id="mapin">
+  <div class="mlayer" id="mplanet"></div>
+  <div class="mlayer" id="msystem"></div>
+  <header class="maphead" id="maphead">
+    <h2 id="maptitle">Earth</h2><div class="mapsub" id="mapsub"></div><div class="bar mapbar"><i id="mapbar"></i></div>
+    <div class="mapbtns"><button class="btn mapsys" id="mapsysb" data-a="mapSystem"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="10"/></svg>System</button>
+    <button class="xbtn" data-a="mapClose" aria-label="Close map"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  </header>
+  <div class="mapbottom"><div class="mapzoom"><button class="btn" id="mapin-btn" data-a="mapIn" aria-label="Zoom in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="btn" id="mapout-btn" data-a="mapOut" aria-label="Zoom out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+  <div class="mapfoot" id="mapfoot"></div></div>
+  <section class="mapsheet" id="mapsheet" aria-label="Chapter stages" hidden></section>
+</div></div>
 
 <script src="js/config.js"></script>
 <script src="js/audio.js"></script>
@@ -113,6 +130,7 @@
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/help.js"></script>
+<script src="js/map.js"></script>
 <script src="js/input.js"></script>
 <script src="js/pwa.js"></script>
 <script src="js/main.js"></script>

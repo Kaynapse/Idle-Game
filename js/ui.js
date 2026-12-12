@@ -10,7 +10,7 @@ function toast(t,top,name,nc){if(R.quiet)return;const box=$(top?'ltoasts':'toast
 // Item-found toasts sit at the top of the arena: under the boss banner when one shows, or under the combat strip (HP) when the menu sheet covers the arena
 function placeTopToasts(){const box=$('ltoasts');if(!box.firstChild)return;const sheet=panelOpen&&!WIDE_MQ.matches,ref=$(sheet?'cstrip':'frame').getBoundingClientRect();
  const top=sheet?ref.bottom:$('bossui').hidden?ref.top:$('bossui').getBoundingClientRect().bottom;
- box.style.top=top+6+'px';box.style.left=ref.left+8+'px';box.style.width=ref.width-16+'px';}
+ box.style.top=top+6+'px';box.style.left=ref.left+8+'px';box.style.width=ref.width-(sheet?16:72)+'px';}// clear of the MAP button
 // prize = the edge and glow colour of a reward moment (a rarity colour, or gold); plain cyan edge without it
 function showModal(html,cls='',prize=''){const c=$('mcard'),w=c.parentNode;c.className='card '+cls;w.className='mwrap'+(prize?' prize':'');w.style.cssText=prize?'--rr:'+prize:'';c.innerHTML=html;R.card=null;$('modal').classList.add('show');}
 let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
@@ -195,7 +195,8 @@ function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textConten
  $('soundsw').setAttribute('aria-checked',String(!!S.sound));$('fxsw').setAttribute('aria-checked',String(!!S.fx));const v=Math.round(S.volume*100);$('volume').value=v;$('volv').textContent=v+'%';
  $('volume').disabled=!S.sound;$('volrow').classList.toggle('off',!S.sound);saveAgo();
  const b=getBackup();$('restorerow').hidden=!b;if(b)$('restorelab').textContent=`Restore previous save (${backupLabel(b)})`;
- $('version').textContent=`${GAME_NAME} v${VERSION} · Warrior only`;}
+ $('version').textContent=`${GAME_NAME} v${VERSION} · Warrior only`;
+ $('testgrp').hidden=!testShown();$('testsw').setAttribute('aria-checked',String(!!S.test));}
 function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidden=!R.update||!!R.intro;if($('settings').classList.contains('show'))saveAgo();
  $('lvl').textContent='Lv '+S.level;$('xpbar').style.width=(S.xp/xpNeed(S.level)*100)+'%';$('gold').textContent=fmt(S.gold)+' g';
  // Boss stages: boss banner over the arena (name, purple HP bar, timer) and loot left instead of the stage bar. A champion gets the same banner
@@ -211,7 +212,7 @@ function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidd
  updateStrip(st,bs||cs);$('hpbar').style.width=R.hpShow*100+'%';$('hptrail').style.width=R.hpTrail*100+'%';$('hpwrap').classList.toggle('low',h.hp/st.hp<0.3);$('hptxt').textContent=`${fmt(Math.max(0,h.hp))} / ${fmt(st.hp)} HP`;
  if($('push').classList.contains('on')!==S.autoPush||!$('push').innerHTML){$('push').classList.toggle('on',S.autoPush);$('push').innerHTML=S.autoPush?'AUTO<br>PUSH':'FARM-<br>ING';
   $('push').setAttribute('aria-label',S.autoPush?'Auto-push on':'Farming: repeats this stage');}
- $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=S.best+1;
+ $('prev').disabled=stageIdx()===0;$('next').disabled=stageIdx()>=reachIdx();if($('testb').hidden===!!S.test)$('testb').hidden=!S.test;
  const pp=pendingPicks();$('mbadge').hidden=!pp;$('mbadge').textContent=pp;
  $('ndot').hidden=$('ndot2').hidden=!notesUnread();
  // Gear badge: green count of upgrades; with none, a gold ▲ when a bag row is affordable

@@ -420,5 +420,191 @@
    ],
    "faces": "left"
   }
+ },
+ "map": {
+  "earth_surface": {
+   "file": "map/earth_surface.png",
+   "size": [
+    356,
+    356
+   ],
+   "nodes": [
+    [
+     96,
+     92
+    ],
+    [
+     240,
+     54
+    ],
+    [
+     278,
+     190
+    ],
+    [
+     118,
+     244
+    ],
+    [
+     214,
+     340
+    ]
+   ]
+  },
+  "mars_surface": {
+   "file": "map/mars_surface.png",
+   "size": [
+    356,
+    356
+   ],
+   "nodes": [
+    [
+     70,
+     250
+    ],
+    [
+     170,
+     262
+    ],
+    [
+     120,
+     118
+    ],
+    [
+     226,
+     160
+    ],
+    [
+     320,
+     36
+    ]
+   ]
+  },
+  "sun": {
+   "file": "map/sun.png",
+   "size": [
+    72,
+    72
+   ]
+  },
+  "stars": {
+   "file": "map/stars.png",
+   "size": [
+    390,
+    844
+   ]
+  },
+  "planet_earth": {
+   "file": "map/planet_earth.png",
+   "size": [
+    18,
+    18
+   ]
+  },
+  "icon_earth": {
+   "file": "map/icon_earth.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "planet_mars": {
+   "file": "map/planet_mars.png",
+   "size": [
+    14,
+    14
+   ]
+  },
+  "icon_mars": {
+   "file": "map/icon_mars.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "planet_belt": {
+   "file": "map/planet_belt.png",
+   "size": [
+    10,
+    10
+   ]
+  },
+  "icon_belt": {
+   "file": "map/icon_belt.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "planet_jupiter": {
+   "file": "map/planet_jupiter.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "icon_jupiter": {
+   "file": "map/icon_jupiter.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "planet_saturn": {
+   "file": "map/planet_saturn.png",
+   "size": [
+    54,
+    30
+   ]
+  },
+  "icon_saturn": {
+   "file": "map/icon_saturn.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "planet_uranus": {
+   "file": "map/planet_uranus.png",
+   "size": [
+    20,
+    20
+   ]
+  },
+  "icon_uranus": {
+   "file": "map/icon_uranus.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "planet_neptune": {
+   "file": "map/planet_neptune.png",
+   "size": [
+    20,
+    20
+   ]
+  },
+  "icon_neptune": {
+   "file": "map/icon_neptune.png",
+   "size": [
+    30,
+    30
+   ]
+  },
+  "planet_pluto": {
+   "file": "map/planet_pluto.png",
+   "size": [
+    10,
+    10
+   ]
+  },
+  "icon_pluto": {
+   "file": "map/icon_pluto.png",
+   "size": [
+    30,
+    30
+   ]
+  }
  }
 }

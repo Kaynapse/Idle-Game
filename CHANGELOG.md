@@ -4,6 +4,15 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.4.9991 (2026-12-12)
+
+- **Build:** Solar System map. A MAP button at the top right of the arena (below the boss banner in boss fights) opens a full-screen map; the fight keeps running underneath. Planet view: the current world's surface with its 5 chapter spots (cleared, current, locked), the route between them and a card for the next world. Tapping a chapter opens its sheet: 10 stages (champion at 5, boss or world boss at 10) with Go on every stage up to your best + 1; Go moves you there. Solar System view: the sun, 8 orbits and worlds placed by `MAP` in config.js, with a card per world (chapters, places, status, how to unlock, View when it has a surface).
+- **Build:** Zoom between the two views by pinch, mouse wheel or trackpad, the + / − buttons, double-tap, and the System / View buttons; a 250 ms scale and fade, none when Screen effects are off. The page itself never zooms.
+- **Build:** Test mode (Settings › Testing, shown with `?test` in the address or 5 taps on the version line): every stage and world is open on the map and the arrows, an amber TEST badge shows, and progress is unchanged (clearing a stage only raises your best when it is the next new one).
+- **Build:** New pixel art in `tools/sprites/pixplanets.py`: Earth and Mars surfaces (356 px, Mars with Phobos), the 8 small planets, card icons, the sun and a star field, in `assets/sprites/map/`. build.py only rewrites a PNG when its pixels change and takes `--out DIR`.
+- **Design:** Save v15 (adds the test mode switch, off for existing saves; the old save is backed up first). A fall on a stage past your best steps back one only when it is the next new stage.
+- **Build:** How to play has a Map topic.
+
 ## v0.4.999 (2026-12-12)
 
 - **Tuning:** Salvage gold follows the kill-gold curve: `salvageGold = 5 × 1.10^iLvl × SALVAGE_RAR` (×1 / 1.3 / 1.7 / 2.3 by rarity, as before) instead of 5 × 1.08^iLvl. The same at item level 0, ×2.5 at item level 50, ×6.3 at 100. With every drop salvaged it is 18% of income at stage index 10, 14% at 50 and 13% at 100 (was 17% falling to 3%); later roles drop fewer items per gold, which the constant can't even out.
