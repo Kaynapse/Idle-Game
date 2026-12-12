@@ -63,7 +63,7 @@ async function readCode(code){try{const m=/^IR([01]):([A-Za-z0-9+/=]+)$/.exec(St
   let u=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));if(m[1]==='1')u=await zip(u,DecompressionStream);
   const x=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(u));
   if(!x||typeof x!=='object'||!Number.isInteger(x.v)||x.v<1||x.v>SAVE_V||typeof x.level!=='number'||typeof x.gold!=='number'
-   ||!x.equip||!x.equip.weapon||!x.equip.shield||!Array.isArray(x.inv))return null;
+   ||!x.equip||!x.equip.weapon||!(x.equip.offhand||x.equip.shield)||!Array.isArray(x.inv))return null;// saves before v16 call the offhand "shield"
   return withDefaults(x);}catch(e){return null;}}
 async function copySaveCode(){const c=await saveCode();
  let ok=false;try{ok=await within(navigator.clipboard.writeText(c).then(()=>true),2000);}catch(e){}

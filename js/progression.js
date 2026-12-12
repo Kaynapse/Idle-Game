@@ -11,7 +11,7 @@ function rollRarity(luck){let best=0;for(let k=0;k<(luck?2:1);k++){let r=Math.ra
  for(let j=0;j<RAR.length;j++){acc+=RAR[j].w;if(r<acc){best=Math.max(best,j);break;}}}return best;}
 // Auto-salvage (Rare and below at most) and a full bag turn drops into gold; an Epic always goes into the bag, even past the cap.
 function giveItem(it){if(it.rar<S.autoSalv||(S.inv.length>=invCap()&&it.rar<3)){S.gold+=salvageGold(it.ilvl,it.rar);return false;}it.fresh=true;S.inv.push(it);return true;}// fresh = new, until its card is opened
-function dropItem(i,boss,x,y,n){const kinds=['greatsword','blunt','shield'],it=makeItem(kinds[Math.random()*3|0],i,rollRarity(boss));
+function dropItem(i,boss,x,y,n){const it=makeItem(rollKind(),i,rollRarity(boss));
  const kept=giveItem(it);if(kept&&it.rar>=2)toast(' found!',true,`${RAR[it.rar].n} ${KIND_NAME[it.kind]}`,RAR[it.rar].t);lootFx(it,kept,x,y,n);if(panelShown()&&tab==='gear')dirty();}
 
 // ================= OFFLINE =================
@@ -21,7 +21,7 @@ function applyOffline(sec){sec=Math.min(sec,OFFLINE_CAP_S);if(sec<60)return;
  const g=threat*goldFor(i)*st.goldM,lv0=S.level,wk=S.equip.weapon.kind,m0={...Object.fromEntries(Object.keys(PATHS).map(p=>[p,S.mastery[p].lvl]))};
  R.quiet=true;S.gold+=g;addXp(threat*xpFor(i)*st.xpM);addMastery(wk,threat*4);if(!twoHanded())addMastery('shield',threat*0.5);
  const kept=RAR.map(()=>0);let salv=0,salvG=0;const n=Math.min(Math.round(threat*DROP_CHANCE*st.dropM),60);
- for(let k=0;k<n;k++){const it=makeItem(['greatsword','blunt','shield'][Math.random()*3|0],i,rollRarity(false));if(giveItem(it))kept[it.rar]++;else{salv++;salvG+=salvageGold(it.ilvl,it.rar);}}
+ for(let k=0;k<n;k++){const it=makeItem(rollKind(),i,rollRarity(false));if(giveItem(it))kept[it.rar]++;else{salv++;salvG+=salvageGold(it.ilvl,it.rar);}}
  R.quiet=false;const h=Math.floor(sec/3600),mn=Math.floor(sec%3600/60),mg=p=>S.mastery[p].lvl-m0[p];
  const tile=(v,l,c='')=>`<div class="stile plain${c}"><span class="sv">${v}</span><span class="sl">${l}</span></div>`;
  const chips=kept.map((c,r)=>c?`<span class="rchip" style="--rc:${RAR[r].c};color:${RAR[r].t}">${c} ${RAR[r].n}</span>`:'').reverse().join('')

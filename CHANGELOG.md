@@ -4,6 +4,24 @@ Only changes that are live in a published build get an entry here, newest first.
 
 Each entry: version, date, then one line per change, tagged **Build** (new or changed feature), **Fix**, **Tuning** (numbers only), **Design** (a rule changed) or **Code** (no player-facing change).
 
+## v0.5.0 (2026-12-12)
+
+- **Build:** Six equipment slots: weapon, offhand, armour, helmet, boots and ring, all open from the start (`SLOTS` in config.js). A new game gets the starter greatsword and shield; the 4 new slots start empty. With a two-hander the shield stays in the offhand, dimmed as "2H held", and counts for nothing.
+- **Design:** Item model: every item has a main stat and a substat. Main = slot base × item growth × rarity × 0.9–1.1 (the ring's crit damage is flat: base × rarity × roll); substat = `subR[rarity]` × 0.9–1.1; a weapon's substat is its type's attack speed. Mains: weapon Damage, offhand / armour / helmet / boots Max HP, ring Crit damage. Substats: Block, Armour, Crit chance, Regen, Crit chance.
+- **Design:** New stat Armour: damage taken × (1 − armour), after block, capped at 60%. Toughness = HP ÷ ((1 − block)(1 − armour)). HP = (100 + every HP main; the offhand only with a one-hander) × bonuses. Crit chance adds the helmet and ring substats, crit damage the ring main, regen the boots substat.
+- **Design:** Bonus lines come from each slot's pool (weapon: damage, attack speed, crit, crit damage; offhand: HP, armour, block, regen, utility; armour: HP, armour, regen; helmet: crit, crit damage, armour, utility; boots: attack speed, HP, armour, regen, utility; ring: damage, attack speed, crit, crit damage, utility). A Utility line rolls gold, XP or drops, at most one per item. New Armour line: Uncommon 2–4%, Rare 3–6%, Epic 5–8%. No duplicate lines; existing items keep theirs.
+- **Design:** Two-handers no longer carry extra HP (`TWO_HAND_HP` is gone); they roll one extra bonus line instead.
+- **Build:** Power = DPS × √toughness, shown in the Gear header. Every item card shows "Power if equipped" (green gain with ▲, red loss, or "(empty slot)"); ▲ on a tile means more than +0.5% Power (`UPGRADE_MIN`).
+- **Build:** Gear tab rebuilt: Leo in the middle with Helmet, Armour, Boots on the left and Weapon, Offhand, Ring on the right; a DPS / HP / Crit / Block strip; Equip best (per slot the biggest Power gain, never another weapon type, no offhand with a two-hander) and Stats buttons; bag header with count, auto-salvage, sort (upgrades first) and Salvage; the buy-slots button is the last bag tile.
+- **Build:** Stats moved from Hero to Gear › Stats: Power, then Offence, Defence (with Armour; Lifesteal "—" until bonus lines bring it) and Utility rows, each with a one-line note and tap-for-sources. Hero now holds Training only.
+- **Build:** Item card: "Rare helmet" header with item level, Power if equipped, main and substat rows with their change, bonus lines, an empty scroll line, "vs equipped", Equip and Salvage +gold. With a two-hander a shield's card says "Your shield is unused with this weapon".
+- **Tuning:** Drops: weapon 25 (half greatsword, half hammer), shield, armour, helmet, boots and ring 15 each, for every drop source. The total drop chance is unchanged. Power buckets: Base plan 55% → 62% (main stats and substats count here), Gear lines 15% → 8%.
+- **Build:** Pixel-art icons for armour, helmet, boots and ring.
+- **Fix:** The canvas draws at most at 2× density (was 3×): on a 3× phone a busy Mars fight takes 17.9 ms a frame instead of 29.6 ms.
+- **Fix:** Map chapter sheet: cleared stages show a filled blue square.
+- **Design:** Save v16: the shield slot becomes the offhand; items get slot, main and sub from their old values; two-handers lose their HP and gain one weapon-pool line; existing saves (not new games) get a Common item without lines at their best item level in each new slot, so nobody is weaker after the update. The old save is backed up first.
+- **Code:** The balance bot and sweep fill all 6 slots (the bot with Equip best); build_compare reports Power at each chapter boss; the sweep recalibrates its checkpoints when the slot table changes; data_reference.py documents slots, drop weights, Armour and Power. The map art test compares sprite pixels instead of PNG bytes.
+
 ## v0.4.9991 (2026-12-12)
 
 - **Build:** Solar System map. A MAP button at the top right of the arena (below the boss banner in boss fights) opens a full-screen map; the fight keeps running underneath. Planet view: the current world's surface with its 5 chapter spots (cleared, current, locked), the route between them and a card for the next world. Tapping a chapter opens its sheet: 10 stages (champion at 5, boss or world boss at 10) with Go on every stage up to your best + 1; Go moves you there. Solar System view: the sun, 8 orbits and worlds placed by `MAP` in config.js, with a card per world (chapters, places, status, how to unlock, View when it has a surface).

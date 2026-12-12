@@ -4,7 +4,9 @@
 // Everything is read from config.js, so new weapons, mastery picks, lines and training stats join on their own.
 const buildRnd=s=>()=>{s=(s+0x6D2B79F5)>>>0;let t=Math.imul(s^s>>>15,1|s);t=(t+Math.imul(t^t>>>7,61|t))^t;return((t^t>>>14)>>>0)/4294967296;};
 function withRandom(rnd,f){const real=Math.random;Math.random=rnd;try{return f();}finally{Math.random=real;}}
-const pathsOf=w=>WEP[w].twoHand?[w]:[w,'shield'], slotsFor=pathsOf;// a one-handed weapon also uses the shield path and the shield slot
+const pathsOf=w=>WEP[w].twoHand?[w]:[w,'shield'];// a one-handed weapon also uses the shield path
+// The item kinds a build of weapon w wears: its weapon, a shield with a one-hander, and one of each other slot (all 6 filled)
+const slotsFor=w=>SLOTS.filter(s=>s.id!=='offhand'||!WEP[w].twoHand).map(s=>s.id==='weapon'?w:s.kinds[0]);
 
 // ================= BUILDS =================
 const PICK_COMBOS=64;// per weapon: every combination of picks up to this many, otherwise this many different random ones
@@ -25,7 +27,7 @@ function makeBuilds(per){const out=[],profiles=Object.keys(TRAIN_PROFILES);
  Object.keys(WEP).forEach((w,wi)=>{const combos=pickCombos(w),list=per?Array.from({length:per},(_,k)=>[Math.round(k*(combos.length-1)/Math.max(1,per-1)),profiles[k%profiles.length]])
    :combos.flatMap((_,c)=>profiles.map(t=>[c,t]));
   for(const [c,train] of list){const seed=(wi+1)*10000+c*10+profiles.indexOf(train),rnd=buildRnd(seed);
-   const gear=withRandom(rnd,()=>slotsFor(w).map(kind=>{let r=Math.random(),rar=BUILD_RAR[0][0];for(const [x,p] of BUILD_RAR){rar=x;if((r-=p)<0)break;}return{kind,rar,aff:rollAffixes(kind,rar)};}));
+   const gear=withRandom(rnd,()=>slotsFor(w).map(kind=>{let r=Math.random(),rar=BUILD_RAR[0][0];for(const [x,p] of BUILD_RAR){rar=x;if((r-=p)<0)break;}return{kind,rar,aff:rollAffixes(kind,rar,rar+(WEP[kind]?.twoHand?1:0))};}));
    out.push({id:`${w}-${c}-${train}`,seed,weapon:w,picks:combos[c],gear,train});}});
  return out;}
 function spendTraining(profile,gold){const T=Object.fromEntries(ALL_TRAINING.map(k=>[k,0]));
@@ -76,7 +78,7 @@ function capCheckpoints(cps,n){const l=cps.map(c=>({...c}));
 // Changes when the numbers behind the checkpoints change: then they have to be calibrated again
 function progressionHash(){const at=[0,1,9,10,25,50,99],v=[[enemyHp,enemyDmg,goldFor,xpNeed,mNeed].map(f=>at.map(i=>f(i+1).toPrecision(6))),Object.entries(TRAIN).map(([k,t])=>[k,t.p,t.c0,t.g,t.max]),
   BOSS,WORLDS.map(w=>[w.name,w.places.length]),CHAPTERS_PER_WORLD,STAGES_PER_CHAPTER,STAGE_THREAT,Object.keys(PATHS).map(p=>[p,msFor(p)]),UNLOCKS,
-  typeof ELITE==='object'?[ELITE,CHAMPION]:null];
+  typeof ELITE==='object'?[ELITE,CHAMPION]:null,typeof SLOTS==='object'?SLOTS:null];
  let h=0x811c9dc5;for(const c of JSON.stringify(v))h=Math.imul(h^c.charCodeAt(0),0x01000193)>>>0;return h.toString(16).padStart(8,'0');}
 
 // ================= ONE TEST FIGHT =================
@@ -84,7 +86,7 @@ function progressionHash(){const at=[0,1,9,10,25,50,99],v=[[enemyHp,enemyDmg,gol
 function heroAt(cp,w){const h=cp.by?.[w];return h?{...cp,...h,mastery:{...cp.mastery,...h.mastery}}:cp;}
 // Puts the build at a checkpoint: a fresh save with the checkpoint's hero, the build's gear, training and the picks that are open there.
 function setBuild(b,cp){const h=heroAt(cp,b.weapon);S=newState();S.sound=false;S.level=h.level;S.training=spendTraining(b.train,h.gold);S.autoSalv=RAR.length-1;S.inv=[];
- for(const g of b.gear){const it=withRandom(()=>0.5,()=>makeItem(g.kind,h.ilvl,MAIN_RAR));it.rar=g.rar;it.aff={...g.aff};S.equip[g.kind==='shield'?'shield':'weapon']=it;}
+ for(const g of b.gear){const it=withRandom(()=>0.5,()=>makeItem(g.kind,h.ilvl,MAIN_RAR));it.rar=g.rar;it.aff={...g.aff};S.equip[it.slot]=it;}
  for(const p in b.picks){S.mastery[p].lvl=h.mastery[p];for(const ms in b.picks[p])if(+ms<=h.mastery[p])S.picks[p][ms]=b.picks[p][ms];}
  S.best=cp.idx-1;S.autoPush=true;R.swCd=0;Object.assign(R.hero,{attacks:0,hits:0,blocks:0,fortT:0,immune:0,atkCd:0,swing:0});R.newCh=0;R.fx=[];R.loot=[];R.dying=[];R.fails=0;R.dmgBy={};R.dmgBase=0;setIdx(cp.idx);}
 // Plays it for some minutes of game time by the bot's rules (push, and farm 120 s after a defeat), without buying, equipping or picking anything.
@@ -99,7 +101,7 @@ function playBuild(b,cp,minutes){return withRandom(buildRnd(b.seed*31+cp.idx),()
   look();S.gold=0;S.inv.length=0;R.fx.length=0;R.loot.length=0;R.dying.length=0;if(!S.autoPush&&++farm>=120){S.autoPush=true;farm=0;}}}
  finally{resetStage=rs;cleared=cl;}
  const cm=combatMult(),par=parRatio(st,boss,combatMult(true)),mult=p.buckets.map(x=>x.id==='mastery'?x.mult*cm:x.mult),power=mult.reduce((a,m)=>a*m,1);
- const hit=enemyDmg(boss)*BOSS.dmg/BOSS.atk*(1-st.block),net=hit-st.hp*st.regen;
+ const hit=enemyDmg(boss)*BOSS.dmg/BOSS.atk*(1-st.block)*(1-st.armour),net=hit-st.hp*st.regen;
  return{id:b.id,progress:far-cp.idx,stageT:took.length?took.reduce((a,x)=>a+x,0)/took.length:far>cp.idx?now/(far-cp.idx):null,deaths:R.fails,power:par.power,off:par.off,def:par.def,ttk:enemyHp(boss)*BOSS.hp/dpsOf(st),ttd:net>0?st.hp/net:null,
   shares:Object.fromEntries(p.buckets.map((x,k)=>[x.id,power>1?Math.log(mult[k])/Math.log(power):0]))};});}
 // Boss benchmark: the build against its checkpoint chapter's boss, alone (no adds), for at most BOSS_BENCH_S seconds. HP is refilled every tick,

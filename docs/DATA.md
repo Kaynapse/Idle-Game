@@ -114,48 +114,68 @@ Weight among unlocked events. Wait = seconds before they arrive (0: at once, no 
 ## Items
 
 - Item level (iLvl) = idx of the stage it dropped on. Growth: `il=>1.08**il`.
-- Each item rolls its main value between 0.9× and 1.1× of the table (Common shown; other rarities multiply it). Weapon base × the weapon's damage multiplier = its damage per hit before other bonuses.
-- Two-handed weapons also carry 60% of a same-level shield's HP.
+- Leo has 6 slots, all open from the start. Every item has a main stat and a substat (SLOTS in config.js); each kind fits only its own slot.
+- Main = base × growth(iLvl) × rarity × a roll of 0.9–1.1 (a ring's main stat is flat: base × rarity × roll, whatever its item level). Substat = the rarity's value × a roll of 0.9–1.1 (a weapon's substat is its type's attack speed, not rolled).
+- Max HP = (100 + every worn item's HP main stat) × level, training, pick and line bonuses. The offhand counts only next to a one-handed weapon (a shield stays in its slot with a two-hander, unused).
+- Armour: every hit that gets past block deals × (1 − armour), capped at 60%.
+- Drops: the kind is rolled by the slot weights below (the same for every drop: enemies, elites, champions, bosses and offline); weapons split evenly between their kinds.
 - Salvage gold: `(ilvl,rar)=>SALVAGE_K*1.10**ilvl*SALVAGE_RAR[rar]`, on the same curve as kill gold; SALVAGE_RAR = [1, 1.3, 1.7, 2.3] by rarity.
 
-| iLvl | Growth | Weapon base | Two-hander HP | Shield HP | Salvage (gold) |
-|---|---|---|---|---|---|
-| 0 | 1 | 10 | 18 | 30 | 5 |
-| 10 | 2.16 | 21.59 | 38.86 | 64.77 | 12.97 |
-| 20 | 4.66 | 46.61 | 83.9 | 140 | 33.64 |
-| 30 | 10.06 | 101 | 181 | 302 | 87.25 |
-| 40 | 21.72 | 217 | 391 | 652 | 226 |
-| 50 | 46.9 | 469 | 844 | 1,407 | 587 |
-| 60 | 101 | 1,013 | 1,823 | 3,038 | 1,522 |
-| 70 | 219 | 2,186 | 3,935 | 6,558 | 3,949 |
-| 80 | 472 | 4,720 | 8,495 | 14,159 | 10,242 |
-| 90 | 1,019 | 10,189 | 18,340 | 30,567 | 26,565 |
+| Slot | Kinds | Main stat | Base | Substat | Substat by rarity (C / U / R / E) | Bonus line pool | Drop weight |
+|---|---|---|---|---|---|---|---|
+| Weapon | Greatsword, Hammer | Damage | 10 | Attack speed | weapon type's attacks/s | damage, attack speed, crit chance, crit damage | 25 (25%) |
+| Offhand | Shield | Max HP | 30 | Block | 10% / 12% / 14% / 16% | max HP, armour, block chance, HP regen/s, Utility | 15 (15%) |
+| Armour | Armour | Max HP | 30 | Armour | 3.0% / 4.0% / 5.0% / 7.0% | max HP, armour, HP regen/s | 15 (15%) |
+| Helmet | Helmet | Max HP | 15 | Crit chance | 2.0% / 2.5% / 3.0% / 4.0% | crit chance, crit damage, armour, Utility | 15 (15%) |
+| Boots | Boots | Max HP | 15 | Regen (max HP/s) | 0.3% / 0.4% / 0.5% / 0.7% | attack speed, max HP, armour, HP regen/s, Utility | 15 (15%) |
+| Ring | Ring | Crit damage | 10% (flat) | Crit chance | 1.5% / 2.0% / 2.5% / 3.0% | damage, attack speed, crit chance, crit damage, Utility | 15 (15%) |
+
+| iLvl | Growth | Weapon main | Offhand main | Armour main | Helmet main | Boots main | Salvage (gold) |
+|---|---|---|---|---|---|---|---|
+| 0 | 1 | 10 | 30 | 30 | 15 | 15 | 5 |
+| 10 | 2.16 | 21.59 | 64.77 | 64.77 | 32.38 | 32.38 | 12.97 |
+| 20 | 4.66 | 46.61 | 140 | 140 | 69.91 | 69.91 | 33.64 |
+| 30 | 10.06 | 101 | 302 | 302 | 151 | 151 | 87.25 |
+| 40 | 21.72 | 217 | 652 | 652 | 326 | 326 | 226 |
+| 50 | 46.9 | 469 | 1,407 | 1,407 | 704 | 704 | 587 |
+| 60 | 101 | 1,013 | 3,038 | 3,038 | 1,519 | 1,519 | 1,522 |
+| 70 | 219 | 2,186 | 6,558 | 6,558 | 3,279 | 3,279 | 3,949 |
+| 80 | 472 | 4,720 | 14,159 | 14,159 | 7,079 | 7,079 | 10,242 |
+| 90 | 1,019 | 10,189 | 30,567 | 30,567 | 15,284 | 15,284 | 26,565 |
+
+Common items at the middle roll; other rarities multiply the main stat. Weapon main × the weapon type's damage multiplier = its damage per hit before other bonuses.
 
 ### Rarities
 
-| Rarity | Drop chance | Boss full loot | Stat × | Extra stats | Shield block |
-|---|---|---|---|---|---|
-| Common | 70.0% | 49.0% | ×1 | 0 | 10% |
-| Uncommon | 22.0% | 35.6% | ×1.3 | 1 | 12% |
-| Rare | 7.0% | 13.4% | ×1.7 | 2 | 14% |
-| Epic | 1.0% | 2.0% | ×2.3 | 3 | 16% |
-
-### Extra stats (affixes)
-
-Each extra stat is rolled once, without repeats, from the slot's pool. The range depends on the item's rarity.
-
-| Stat | Slots | Uncommon | Rare | Epic |
+| Rarity | Drop chance | Boss full loot | Main stat × | Bonus lines |
 |---|---|---|---|---|
-| damage | weapon/shield | 4%–8% | 6%–12% | 10%–18% |
-| attack speed | weapon | 3%–5% | 4%–8% | 7%–12% |
-| crit chance | weapon | 1%–3% | 1%–5% | 4%–9% |
-| crit damage | weapon | 10%–20% | 15%–30% | 25%–45% |
-| max HP | weapon/shield | 3%–7% | 5%–10% | 8%–15% |
-| block chance | shield | 1%–3% | 2%–4% | 3%–6% |
-| HP regen/s | shield | 0.3%–0.6% | 0.5%–1.0% | 0.8%–1.5% |
-| gold found | weapon/shield | 5%–10% | 8%–15% | 12%–25% |
-| item drop chance | weapon/shield | 5%–12% | 10%–20% | 15%–30% |
-| XP gained | weapon | 3%–7% | 5%–10% | 8%–15% |
+| Common | 70.0% | 49.0% | ×1 | 0 |
+| Uncommon | 22.0% | 35.6% | ×1.3 | 1 |
+| Rare | 7.0% | 13.4% | ×1.7 | 2 |
+| Epic | 1.0% | 2.0% | ×2.3 | 3 |
+
+### Bonus lines
+
+Each rarity tier adds one line (Common none, Epic three); two-handed weapons roll one more. Lines are rolled without repeats from the slot's pool; a Utility line rolls gold found or XP gained or item drop chance (equal odds), at most one per item. The range depends on the item's rarity.
+
+| Line | Slots | Uncommon | Rare | Epic |
+|---|---|---|---|---|
+| damage | Weapon, Ring | 4%–8% | 6%–12% | 10%–18% |
+| attack speed | Weapon, Boots, Ring | 3%–5% | 4%–8% | 7%–12% |
+| crit chance | Weapon, Helmet, Ring | 1%–3% | 1%–5% | 4%–9% |
+| crit damage | Weapon, Helmet, Ring | 10%–20% | 15%–30% | 25%–45% |
+| max HP | Offhand, Armour, Boots | 3%–7% | 5%–10% | 8%–15% |
+| block chance | Offhand | 1%–3% | 2%–4% | 3%–6% |
+| armour | Offhand, Armour, Helmet, Boots | 2%–4% | 3%–6% | 5%–8% |
+| HP regen/s | Offhand, Armour, Boots | 0.3%–0.6% | 0.5%–1.0% | 0.8%–1.5% |
+| gold found | Offhand, Helmet, Boots, Ring | 5%–10% | 8%–15% | 12%–25% |
+| item drop chance | Offhand, Helmet, Boots, Ring | 5%–12% | 10%–20% | 15%–30% |
+| XP gained | Offhand, Helmet, Boots, Ring | 3%–7% | 5%–10% | 8%–15% |
+
+### Power
+
+- Power = `st=>dpsOf(st)*Math.sqrt(toughOf(st))`, with DPS = `st=>st.dmg*st.aps*(1+st.crit*(st.critMult-1))` and toughness = `st=>st.hp/((1-st.block)*(1-st.armour))`. Gold, XP and drop bonuses don't count. A new hero has 158 Power.
+- An item is an upgrade (▲) when it raises Power by more than 0.5%. Equip best puts on, per slot, the bag item with the biggest Power gain; it never changes the weapon type and skips the offhand next to a two-hander.
 
 ## Weapons
 
@@ -166,7 +186,7 @@ Each extra stat is rolled once, without repeats, from the slot's pool. The range
 
 ## Hero
 
-- Starts with a Common iLvl 0 Greatsword: 12.5 damage, 1.2 attacks/s, 118 HP, 5% crit chance, ×2 crit damage, 2% max HP regen per second.
+- Starts with a Common iLvl 0 Greatsword: 12.5 damage, 1.2 attacks/s, 100 HP, 5% crit chance, ×2 crit damage, 2% max HP regen per second.
 - Each player level: +5% damage and +5% max HP (added up, not compounded).
 - XP to the next level: `l=>30*1.25**(l-1)`. Mastery XP to the next mastery level: `l=>100*1.15**l`.
 
@@ -253,9 +273,9 @@ Each system is one bucket. Bonuses in the same bucket add up; buckets multiply. 
 
 | Bucket | Plan share | What's in it | Later |
 |---|---|---|---|
-| Base | 55% | hero level, weapon type, item main stats | – |
+| Base | 62% | hero level, weapon type, item main stats and substats | – |
 | Training | 20% | gold upgrades | – |
-| Gear lines | 15% | bonus lines on items | – |
+| Gear lines | 8% | bonus lines on items | – |
 | Mastery | 10% | mutation picks (stat picks and combat picks) | – |
 | Skills | – | – | yes |
 | Artifacts | – | – | yes |
@@ -278,14 +298,14 @@ The hero a boss fight at a stage (i = idx) is tuned for: kills the boss alone in
 
 ## Caps
 
-The highest a percentage stat can go. Only the first three exist in the game so far.
+The highest a percentage stat can go. Only the first four exist in the game so far.
 
 | Stat | Cap | In the game |
 |---|---|---|
 | Crit chance | 75% | yes |
 | Block chance | 75% | yes |
 | Attack speed bonus (Momentum comes on top) | 300% | yes |
-| Armour | 60% | later |
+| Armour | 60% | yes |
 | Lifesteal | 20% | later |
 | Cooldown reduction | 50% | later |
 | Range bonus | 50% | later |

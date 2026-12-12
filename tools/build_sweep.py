@@ -40,8 +40,8 @@ NOT_MEASURED = ('gold', 'drop')  # lines that do nothing for a build that buys a
 WORKERS = max(2, (getattr(os, 'process_cpu_count', os.cpu_count)() or 2) - 1)
 
 # Notes the hero the first time the bot gets to a stage. ilvl: the item level at which Rare gear (builds.js: MAIN_RAR) is as strong as the bot's
-TRACK = r"""window.__at={};let __far=-1;const __ilvl=it=>Math.max(0,Math.log(it.val/((it.kind==='shield'?30:10)*RAR[MAIN_RAR].m))/Math.log(itemGrowth(1)));
-function trackStage(){const i=stageIdx();if(i<=__far)return;__far=i;const g=[S.equip.weapon,...(twoHanded()?[]:[S.equip.shield])].map(__ilvl);
+TRACK = r"""window.__at={};let __far=-1;const __ilvl=it=>Math.max(0,Math.log(it.main/(SLOT[it.slot].base*RAR[MAIN_RAR].m))/Math.log(itemGrowth(1)));
+function trackStage(){const i=stageIdx();if(i<=__far)return;__far=i;const g=worn(S.equip).filter(it=>SLOT[it.slot].mainScale!=='flat').map(__ilvl);// rings don't grow with item level
  __at[i]={level:S.level,ilvl:g.reduce((a,x)=>a+x,0)/g.length,gold:__spent,mastery:Object.fromEntries(Object.keys(S.mastery).map(p=>[p,S.mastery[p].lvl]))};}
 """
 
@@ -181,7 +181,7 @@ def report(cp, rows, cfg, minutes):
     mean = {k: stat.mean(r['progress'] for b, r in rows if kin(b) == k) for k in {kin(b) for b in every}}
     rel = [(b, r['progress'] / mean[kin(b)]) for b, r in rows if mean[kin(b)] > 0]
     lines = [x for x in cfg['lines'] if x not in NOT_MEASURED]
-    can = lambda b, x: any(x in cfg['pool']['shield' if g['kind'] == 'shield' else 'weapon'] for g in b['gear'])
+    can = lambda b, x: any(x in cfg['pool'][g['kind']] for g in b['gear'])
     print('  Lines:       ' + '  '.join(f'{x} ' + ratio([v for b, v in rel if x in lines_of(b)], [v for b, v in rel if can(b, x) and x not in lines_of(b)]) for x in lines)
           + '   (not measured: ' + ', '.join(NOT_MEASURED) + ')')
     wm = {w: stat.mean(r['progress'] for r in v) for w, v in by.items()}
@@ -240,7 +240,7 @@ def print_pairs(res, cfg):
     print(f"Pair targets: {len(res) - len(bad)}/{len(res)} pairs pass" + (' · failing: ' + ', '.join(f"{x['checkpoint']} {x['a']}/{x['b']}" for x in bad) if bad else ''))
 
 
-CONFIG = """({version:VERSION,pair:PAIR_TARGETS,defence:PAIR_DEFENCE,wall:BOSS_BENCH_S,champTime:CHAMPION.time,mut:Object.fromEntries(Object.keys(PATHS).map(p=>[p,Object.fromEntries(msFor(p).map(ms=>[ms,MUT[p][ms].map(o=>o[0])]))])),high:SWEEP_HIGH,low:SWEEP_LOW,min:SWEEP_MIN,rar:RAR.map(r=>r.n),pool:AFF_POOL,lines:Object.keys(AFF),training:Object.keys(TRAIN_PROFILES),
+CONFIG = """({version:VERSION,pair:PAIR_TARGETS,defence:PAIR_DEFENCE,wall:BOSS_BENCH_S,champTime:CHAMPION.time,mut:Object.fromEntries(Object.keys(PATHS).map(p=>[p,Object.fromEntries(msFor(p).map(ms=>[ms,MUT[p][ms].map(o=>o[0])]))])),high:SWEEP_HIGH,low:SWEEP_LOW,min:SWEEP_MIN,rar:RAR.map(r=>r.n),pool:Object.fromEntries(Object.keys(KIND_NAME).map(k=>[k,SLOT[slotOf(k)].pool.flatMap(x=>x==='util'?UTILITY:[x])])),lines:Object.keys(AFF),training:Object.keys(TRAIN_PROFILES),
  paths:Object.fromEntries(Object.keys(PATHS).map(p=>[p,pathName(p)])),weapons:Object.fromEntries(Object.keys(WEP).map(w=>[w,WEP[w].n+(WEP[w].twoHand?'':' + shield')]))})"""
 
 

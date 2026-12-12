@@ -6,7 +6,7 @@ const cv=document.getElementById('cv'),cx=cv.getContext('2d');
 // The canvas fills the arena box; the ARENA_W x ARENA_H world is scaled to fit it (k canvas pixels per unit), centred (ox, oy).
 // The background continues into any leftover space (letterbox), so no black bars. s = canvas pixels per art pixel (a whole number).
 let VIEW={k:1,ox:0,oy:0,s:1};
-const DPR_MAX=3;// canvas sharpness limit; denser screens scale it up in hard pixels
+const DPR_MAX=2;// canvas sharpness limit (2 keeps phones fast); denser screens scale it up in hard pixels
 // box = the arena's size in real screen pixels where the browser reports it; it only settles the rounding at zoom levels like 150%,
 // so it is ignored unless it is within 2 pixels of the expected size (some browsers report it without the screen density)
 function sizeCanvas(box){const real=window.devicePixelRatio||1,dpr=Math.min(real,DPR_MAX),w=(cv.clientWidth||ARENA_W)*real,h=(cv.clientHeight||ARENA_H)*real;

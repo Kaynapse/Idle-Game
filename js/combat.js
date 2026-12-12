@@ -197,7 +197,7 @@ function damageHero(e){const h=R.hero,st=stats(),P=PICK;
   if(act('shield','thorns'))hit(e,st.dmg*P.thorns.pct,{src:'thorns'});
   if(act('shield','bulwark')&&++h.blocks%P.bulwark.every===0)aoe(h.x,h.y,P.bulwark.r,st.dmg*P.bulwark.pct,{src:'bulwark'});
   return;}
- let dmg=e.dmg;
+ let dmg=e.dmg*(1-st.armour);// armour: less damage from every hit that gets past block
  if(act('greatsword','ironwill')&&R.enemies.filter(o=>!o.dead&&Math.hypot(o.x-h.x,o.y-h.y)<=st.range+o.r+4).length>=P.ironwill.near)dmg*=1-P.ironwill.cut;
  h.hp-=dmg;R.hurtT=0.45;feelHurt(e,dmg/st.hp);if(h.hitCd<=0){h.hitT=HERO_HIT_S;h.hitCd=SPRITE_FX.hitGap;}play('hurt');fxText(h.x,h.y-HERO_TXT_Y,'-'+dmgTxt(dmg),FX_COL.taken);
  if(h.hp>0&&h.hp<st.hp*P.secondwind.below&&act('greatsword','secondwind')&&(R.swCd||0)<=0){h.hp+=st.hp*P.secondwind.heal;R.swCd=P.secondwind.cd;fxText(h.x,h.y-HERO_TXT_Y-10,'Second Wind',FX_COL.heal,true);}

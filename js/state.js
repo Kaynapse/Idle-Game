@@ -3,23 +3,28 @@
 
 // ================= STATE =================
 const uid=()=>Math.random().toString(36).slice(2,10);
-function makeItem(kind,ilvl,rar){const m=RAR[rar].m*(0.9+Math.random()*0.2);const it={id:uid(),kind,ilvl,rar,aff:rollAffixes(kind,rar),locked:rar===3};// Epics drop locked
- if(kind==='shield'){it.val=30*itemGrowth(ilvl)*m;it.block=0.10+0.02*rar;}else{it.val=10*itemGrowth(ilvl)*m;if(WEP[kind].twoHand)it.hp=30*itemGrowth(ilvl)*m*TWO_HAND_HP;}return it;}
-const SAVE_V=15;// the save format; older saves are backed up (save.js) and migrated in withDefaults()
+// An item: {id, kind, slot, ilvl, rar, main, sub, aff, locked, fresh}. main = the slot's main stat, sub = its substat (see SLOTS).
+const rollMain=(sl,ilvl,rar)=>sl.base*(sl.mainScale==='flat'?1:itemGrowth(ilvl))*RAR[rar].m*(0.9+Math.random()*0.2);
+const rollSub=(sl,kind,rar)=>sl.sub==='aspdType'?WEP[kind].aps:sl.subR[rar]*(0.9+Math.random()*0.2);
+function makeItem(kind,ilvl,rar){const sl=SLOT[slotOf(kind)];
+ return{id:uid(),kind,slot:sl.id,ilvl,rar,main:rollMain(sl,ilvl,rar),sub:rollSub(sl,kind,rar),aff:rollAffixes(kind,rar,rar+(WEP[kind]?.twoHand?1:0)),locked:rar===3};}// Epics drop locked
+// Which kind drops: a slot by its drop weight, then one of its kinds (equal odds)
+function rollKind(){let r=Math.random()*SLOTS.reduce((a,s)=>a+s.drop,0);const sl=SLOTS.find(s=>(r-=s.drop)<0)||SLOTS[SLOTS.length-1];return sl.kinds[Math.random()*sl.kinds.length|0];}
+const plain=it=>(it.aff={},it);// the starter greatsword is plain Common, without the two-hander's extra line
+const emptySlots=()=>Object.fromEntries(SLOTS.map(s=>[s.id,null]));
+const SAVE_V=16;// the save format; older saves are backed up (save.js) and migrated in withDefaults()
 function newState(){return{v:SAVE_V,build:VERSION,sound:true,volume:VOLUME_DEFAULT,fx:true,seenNotes:PATCH_NOTES[0][0],gold:0,level:1,xp:0,chapter:1,stage:1,best:-1,autoPush:true,training:{str:0,vit:0,haste:0,prec:0,fer:0},autoSalv:0,bagRows:0,test:false,
  mastery:{greatsword:{lvl:0,xp:0},shield:{lvl:0,xp:0},blunt:{lvl:0,xp:0}},picks:{greatsword:{},shield:{},blunt:{}},
- bossDay:{d:'',c:{}},equip:{weapon:makeItem('greatsword',0,0),shield:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
-// The gear of a new game with average rolls: what "without gear" (Hero > Stats) and powerBuckets() compare against.
-const starterEquip=(k='greatsword')=>({weapon:{kind:k,ilvl:0,rar:0,val:10,...(WEP[k].twoHand?{hp:30*TWO_HAND_HP}:{}),aff:{}},shield:{kind:'shield',ilvl:0,rar:0,val:30,block:0.10,aff:{}}});
+ bossDay:{d:'',c:{}},equip:{...emptySlots(),weapon:plain(makeItem('greatsword',0,0)),offhand:makeItem('shield',0,0)},inv:[makeItem('blunt',0,0)],lastSave:Date.now()};}
+// The gear of a new game with average rolls: what "without gear" (Gear › Stats) and powerBuckets() compare against.
+const starterEquip=(k='greatsword')=>({...emptySlots(),weapon:{kind:k,slot:'weapon',ilvl:0,rar:0,main:10,sub:WEP[k].aps,aff:{}},offhand:{kind:'shield',slot:'offhand',ilvl:0,rar:0,main:30,sub:0.10,aff:{}}});
 let pickReset=false;// set by the v13 migration when it cleared picks: a toast says so once the game has loaded
 let S=loadGame();
 function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined)x[k]=d[k];
  if((x.v||1)<2){// v0.3.1 rebalance: recompute every item on the new growth curve (keeps item level and rarity)
   const fix=it=>{const m=RAR[it.rar].m;it.val=(it.kind==='shield'?30:10)*itemGrowth(it.ilvl)*m;};
   fix(x.equip.weapon);fix(x.equip.shield);x.inv.forEach(fix);x.v=2;}
- if(x.v<3){// v0.3.2: two-handed greatswords get their HP stat; new training stats start at 0
-  const fix=it=>{if(it.kind==='greatsword'&&it.hp===undefined)it.hp=30*itemGrowth(it.ilvl)*RAR[it.rar].m*TWO_HAND_HP;};
-  fix(x.equip.weapon);x.inv.forEach(fix);x.v=3;}
+ if(x.v<3){x.v=3;}// v0.3.2 gave greatswords an HP stat, which v0.5.0 takes away again (see v16); new training stats start at 0 (below)
  if(x.v<4){// v0.3.4 rarity rework: existing items roll their affixes
   const fix=it=>{if(!it.aff)it.aff=rollAffixes(it.kind,it.rar);};fix(x.equip.weapon);fix(x.equip.shield);x.inv.forEach(fix);x.v=4;}
  if(x.v<5){// v0.3.8: extra stats re-rolled inside their item's rarity range (same stats, new values)
@@ -38,6 +43,15 @@ function withDefaults(x){const d=newState();for(const k in d)if(x[k]===undefined
   for(const p in x.picks)for(const ms in x.picks[p])if(!MUT[p]?.[ms]?.some(o=>o[0]===x.picks[p][ms])){delete x.picks[p][ms];pickReset=true;}x.v=13;}
  if(x.v<14){x.v=14;}// v0.4.999 save backup: build (the game version that last saved it) is filled in above; saveGame() keeps it current
  if(x.v<15){x.test=false;x.v=15;}// v0.4.9991 test mode (Settings › Testing): off
+ if(x.v<16){// v0.5.0 slots and item model: the shield slot becomes the offhand and 4 new slots open; items get slot, main and sub (from val and
+  // block); two-handers lose their HP and roll one more bonus line from the weapon pool. Existing saves (not new games) get a Common item without
+  // lines in each new slot at their best item level, which makes up for the two-hander HP, so nobody is weaker after the update.
+  const fix=it=>{if(!it||it.slot)return;const sl=SLOT[slotOf(it.kind)];it.slot=sl.id;it.main=it.val;it.sub=it.kind==='shield'?it.block:WEP[it.kind].aps;it.aff=it.aff||{};
+   if(WEP[it.kind]?.twoHand){const free=sl.pool.filter(k=>AFF[k]&&!(k in it.aff));if(free.length){const k=free[Math.random()*free.length|0];it.aff[k]=affRoll(k,it.rar);}}
+   delete it.val;delete it.block;delete it.hp;};
+  const eq=x.equip;eq.offhand=eq.shield;delete eq.shield;fix(eq.weapon);fix(eq.offhand);x.inv.forEach(fix);
+  for(const s of SLOTS)if(eq[s.id]===undefined){const it=makeItem(s.kinds[0],Math.max(0,x.best??0),0);it.aff={};eq[s.id]=it;}
+  x.v=16;}
  for(const k in d.training)if(x.training[k]===undefined)x.training[k]=0;
  return x;}
 S=S?withDefaults(S):newState();
@@ -56,15 +70,20 @@ const act=(p,id)=>picked(p,id)&&(p==='shield'?!twoHanded():S.equip.weapon.kind==
 // off (see BUCKETS) leaves out whole power buckets: off.base = level 1 with starter gear, off.train = no training,
 // off.gear = no bonus lines, off.mastery = no picks.
 const NO_TRAINING=Object.fromEntries(Object.keys(TRAIN).map(k=>[k,0]));
-function stats(eq=S.equip,off={}){const base=off.base?starterEquip():eq,w=base.weapon,wd=WEP[w.kind],sh=base.shield,lvl=off.base?1:S.level,T=off.train?NO_TRAINING:S.training,two=!!wd.twoHand;
- const a=(p,id)=>!off.mastery&&picked(p,id)&&(p==='shield'?!two:w.kind===p);
- const A={};if(!off.gear)for(const it of (two?[w]:[w,sh]))for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];const f=k=>A[k]||0;
- return{dmg:w.val*wd.mult*(1+0.05*(lvl-1))*(1+0.1*T.str)*(1+f('dmg')),
+// Equipped items that count: all of them, except the offhand under a two-handed weapon. Main stats and substats add up per stat (Base bucket),
+// bonus lines per line (Gear lines bucket). Block only counts with a shield, as all block does.
+const worn=eq=>{const two=!!WEP[eq.weapon.kind].twoHand;return SLOTS.map(s=>eq[s.id]).filter(it=>it&&!(two&&it.slot==='offhand'));};
+function stats(eq=S.equip,off={}){const base=off.base?starterEquip():eq,w=base.weapon,wd=WEP[w.kind],lvl=off.base?1:S.level,T=off.train?NO_TRAINING:S.training,two=!!wd.twoHand;
+ const a=(p,id)=>!off.mastery&&picked(p,id)&&(p==='shield'?!two:w.kind===p),items=worn(base),shield=!two&&!!base.offhand;
+ const A={};if(!off.gear)for(const it of items)for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];const f=k=>A[k]||0;
+ const M=k=>items.reduce((t,it)=>t+(SLOT[it.slot].main===k?it.main:0),0),U=k=>items.reduce((t,it)=>t+(SLOT[it.slot].sub===k?it.sub:0),0);
+ return{dmg:w.main*wd.mult*(1+0.05*(lvl-1))*(1+0.1*T.str)*(1+f('dmg')),
   aps:Math.min(wd.aps*(1+CAPS.aspd),wd.aps*(1+0.05*T.haste)*(1+f('aspd'))),range:wd.range,two,
-  hp:(100+(two?w.hp:sh.val))*(1+HERO_HP_PER_LVL*(lvl-1))*(1+0.1*T.vit)*(a('shield','shHp')?1+PICK.shHp.hp:1)*(1+f('hp')),
-  block:two?0:Math.min(CAPS.block,sh.block+(a('shield','shBlock')?PICK.shBlock.block:0)+f('block')),crit:Math.min(CAPS.crit,0.05+0.01*T.prec+f('crit')),critMult:2+0.1*T.fer+f('cdmg'),
-  regen:0.02+f('regen'),goldM:1+f('gold'),xpM:1+f('xp'),dropM:1+f('drop')};}
-const dpsOf=st=>st.dmg*st.aps*(1+st.crit*(st.critMult-1)), toughOf=st=>st.hp/(1-st.block), powerOf=st=>dpsOf(st)*Math.sqrt(toughOf(st));
+  hp:(100+M('hpFlat'))*(1+HERO_HP_PER_LVL*(lvl-1))*(1+0.1*T.vit)*(a('shield','shHp')?1+PICK.shHp.hp:1)*(1+f('hp')),
+  block:shield?Math.min(CAPS.block,U('block')+(a('shield','shBlock')?PICK.shBlock.block:0)+f('block')):0,armour:Math.min(CAPS.armour,U('armour')+f('armour')),
+  crit:Math.min(CAPS.crit,0.05+0.01*T.prec+U('crit')+f('crit')),critMult:2+0.1*T.fer+M('cdmg')+f('cdmg'),
+  regen:0.02+U('regen')+f('regen'),goldM:1+f('gold'),xpM:1+f('xp'),dropM:1+f('drop')};}
+const dpsOf=st=>st.dmg*st.aps*(1+st.crit*(st.critMult-1)), toughOf=st=>st.hp/((1-st.block)*(1-st.armour)), powerOf=st=>dpsOf(st)*Math.sqrt(toughOf(st));
 // How much each power bucket multiplies the hero, switched on one at a time in BUCKETS order, starting from a new hero (anchor).
 // The product of all mult is exactly power / anchor. Combat picks (Cleave, Bleed ...) aren't in here: see combatMult() in combat.js.
 function powerBuckets(){const live=BUCKETS.filter(b=>!b.later),off=Object.fromEntries(live.map(b=>[b.id,true]));let p=stats(S.equip,off);
@@ -73,7 +92,17 @@ function powerBuckets(){const live=BUCKETS.filter(b=>!b.later),off=Object.fromEn
 // A hero (a stats() result) against the boss fight of stage index i: 1 = exactly what it is tuned for (PAR). boost = damage from combat picks
 // (combatMult). regen = it heals more than the boss deals. Only the balance tools use this.
 const parRatio=(st,i,boost=1)=>{const off=dpsOf(st)*boost/parOff(i),def=toughOf(st)/parDef(i);
- return{off,def,power:off*Math.sqrt(def),regen:st.hp*st.regen>=enemyDmg(i)*BOSS.dmg/BOSS.atk*(1-st.block)};};
-function compare(it){const slot=it.kind==='shield'?'shield':'weapon',s0=stats(),s1=stats({...S.equip,[slot]:it});
- const d=dpsOf(s1)/dpsOf(s0),t=toughOf(s1)/toughOf(s0);return{d,t,score:d*Math.sqrt(t)};}
-
+ return{off,def,power:off*Math.sqrt(def),regen:st.hp*st.regen>=enemyDmg(i)*BOSS.dmg/BOSS.atk*(1-st.block)*(1-st.armour)};};
+// An item against what's in its slot (or the empty slot): DPS and toughness ratios, score = the Power ratio, dPower = the Power change
+function compare(it){const s0=stats(),s1=stats({...S.equip,[it.slot]:it});
+ const d=dpsOf(s1)/dpsOf(s0),t=toughOf(s1)/toughOf(s0);return{d,t,score:d*Math.sqrt(t),dPower:powerOf(s1)-powerOf(s0)};}
+// Puts a bag item on; what was in its slot goes into the bag in its place. Swapping never heals.
+function wear(it){const i=S.inv.indexOf(it);if(i<0)return;delete it.fresh;const old=S.equip[it.slot];if(old)S.inv[i]=old;else S.inv.splice(i,1);S.equip[it.slot]=it;
+ R.hero.hp=Math.min(R.hero.hp,stats().hp);R.hero.target=null;}
+// Equip best: slot by slot, the bag item with the highest Power gain (above UPGRADE_MIN), never another weapon type (your mastery path),
+// and nothing in the offhand while a two-hander is held. Returns how many items went on and the Power gained.
+function equipBest(){const p0=powerOf(stats());let n=0;
+ for(const s of SLOTS){if(s.id==='offhand'&&twoHanded())continue;let best=null,top=UPGRADE_MIN;
+  for(const it of S.inv)if(it.slot===s.id&&(s.id!=='weapon'||it.kind===S.equip.weapon.kind)){const sc=compare(it).score;if(sc>top){top=sc;best=it;}}
+  if(best){wear(best);n++;}}
+ return{n,gain:powerOf(stats())-p0};}

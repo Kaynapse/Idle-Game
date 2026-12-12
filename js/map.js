@@ -108,7 +108,7 @@ function renderSheet(){const box=$('mapsheet'),ch0=M.sheet;$('map').classList.to
   const kind=boss?'boss':champ?'champ':'norm',what=boss?(last?'World boss · ':'Boss · ')+esc(SPRITES.bosses[bossSlug(ch0+1)].name):champ?'Champion':'';
   const right=i===here?'<span class="mhere">You are here</span>':i<=reach?`<button class="btn mgo" data-a="mapGo" data-i="${i}">Go</button>`
    :`<span class="mlocked">clear ${worldIdx(reach)===w?shortLabel(reach):stageLabel(reach)} first</span>`;
-  rows+=`<li class="${i>reach?'off':''}"><i class="mk ${kind}" aria-hidden="true"></i><b>${shortLabel(i)}</b><span class="mwhat">${what}</span>${right}</li>`;}
+  rows+=`<li class="${i>reach?'off':''}"><i class="mk ${kind}${i<=S.best?' done':''}" aria-hidden="true"></i><b>${shortLabel(i)}</b><span class="mwhat">${what}</span>${right}</li>`;}
  box.innerHTML=`<div class="mshead"><div><span class="mskick">Chapter ${n} of ${CHAPTERS_PER_WORLD}${last?' · World boss chapter':''}</span>`
   +`<h3>${esc(WORLDS[w].places[n-1])}</h3><span class="msdone">${done} / ${STAGES_PER_CHAPTER} cleared</span></div>`
   +`<button class="xbtn" data-a="mapSheetClose" aria-label="Close chapter">${uiIcon('x')}</button></div><ul class="mslist">${rows}</ul>`;}

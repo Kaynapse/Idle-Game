@@ -279,12 +279,15 @@ def icon_hammer():
 
 def icon_helmet():
     c = Canvas(32, 32)
-    c.ellipse(16, 16, 11, 11.5, "arm", 1)                      # dome
-    c.rect(5, 16, 27, 25, "arm", 1, (1, 2))                    # cheek guards
-    c.rect(9, 17, 23, 19, "lea", 3, (0, 0))                     # visor slit
-    for x in range(5, 28): c.put(x, 15, "gold", 2, 4)           # brow band
-    for y in range(3, 15): c.put(16, y, "gold", 2 if y < 9 else 1, 4)  # crest
-    c.rect(5, 25, 27, 26, "gold", 4, (1, 2))
+    c.ellipse(16, 15, 11, 11, "arm", 1)                         # dome
+    c.rect(5, 15, 11, 25, "arm", 1, (1, 2))                     # cheek guards, an open face between them
+    c.rect(21, 15, 27, 25, "arm", 1, (1, 1))
+    c.rect(12, 19, 20, 25, "lea", 2, (0, 0))                    # the face opening (shadow)
+    c.rect(9, 17, 23, 18, "lea", 3, (0, 0))                     # visor slit
+    for y in range(15, 22): c.put(16, y, "gold", 2, 4)          # nasal guard
+    for x in range(5, 28): c.put(x, 14, "gold", 2, 4)           # brow band
+    for y in range(3, 14): c.put(16, y, "gold", 2 if y < 8 else 1, 4)  # crest
+    for x in list(range(5, 12)) + list(range(21, 28)): c.put(x, 25, "gold", 1, 4)
     c.dot(11, 8, R["arm"][3]); c.dot(12, 7, R["arm"][3])
     return c.image()
 
@@ -304,11 +307,12 @@ def icon_armour():
 
 def icon_boots():
     c = Canvas(32, 32)
-    c.rect(9, 4, 19, 20, "arm", 1, (1, 2))                      # shaft
+    c.rect(10, 4, 18, 20, "arm", 1, (1, 2))                     # shaft
+    c.rect(9, 4, 19, 6, "arm", 2, (2, 3))                       # cuff
     c.ellipse(17, 23, 11, 5.5, "arm", 2)                         # foot
     c.rect(6, 26, 28, 28, "lea", 3, (0, 1))                      # sole
-    for x in range(9, 20): c.put(x, 5, "gold", 2, 4); c.put(x, 13, "gold", 1, 4)  # bands
-    c.dot(11, 8, R["arm"][3]); c.dot(11, 9, R["arm"][3])
+    for x in range(10, 19): c.put(x, 13, "gold", 1, 4)          # strap
+    c.dot(12, 9, R["arm"][3]); c.dot(12, 10, R["arm"][3])
     return c.image()
 
 

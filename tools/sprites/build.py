@@ -69,7 +69,8 @@ for weapon in ("greatsword", "hammer"):
                                     "anims": {n: {"row": i, "frames": len(f)} for i, (n, f) in enumerate(rows)},
                                     "timing_ms": {"idle": 500, "walk": 160, "attack": 70, "hit": 80}, "attack_hit_frame": 1}
 
-for name, fn in [("greatsword", pixkit.icon_greatsword), ("hammer", pixkit.icon_hammer), ("shield", pixkit.icon_shield)]:
+for name, fn in [("greatsword", pixkit.icon_greatsword), ("hammer", pixkit.icon_hammer), ("shield", pixkit.icon_shield),
+                 ("armour", pixkit.icon_armour), ("helmet", pixkit.icon_helmet), ("boots", pixkit.icon_boots), ("ring", pixkit.icon_ring)]:
     save(fn(), os.path.join(OUT, "icon_%s.png" % name))
     meta["icons"][name] = {"file": "icon_%s.png" % name, "size": [32, 32]}
 

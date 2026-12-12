@@ -69,6 +69,16 @@ async def main():
     for r in [head]+rows:print('  '.join([r[0].ljust(w[0])]+[r[c].rjust(w[c]) for c in (1,2,3)]).rstrip())
     if common:
         for (_,name),x in zip(BUILDS,(a[0],b[0])):print(f'\n{name} at {x["stage"]}, run 1:\n'+'\n'.join(bucket_lines(x['report'])))
+    # every chapter boss all runs of a build reached: the hero's Power and the minutes to get there, first attempt, middle run
+    each=[{b['idx']:b for b in r['bosses']} for r in flat]
+    seen=lambda R:set.intersection(*[set(x) for x in R])
+    sa,sb=seen(each[:runs]),seen(each[runs:])
+    if sa|sb:
+        print('\nChapter bosses (first attempt, middle run): Power · minutes to reach it')
+        for i in sorted(sa|sb):
+            cell=lambda R,s:(lambda v:f"{statistics.median([x['power'] for x in v]):>12,.0f} · {statistics.median([x['t0'] for x in v])/60:4.0f} min")([x[i] for x in R]) if i in s else ' '*19
+            st=next(x[i]['stage'] for x in each if i in x)
+            print(f'  {st:>5}  {cell(each[:runs],sa)}   {cell(each[runs:],sb)}')
     print()
     top={k:max(r['seen'][k] for r in flat) for k in ('crit','block','aspd')}
     print('highest values: '+', '.join(f'{n} {top[k]:.0%}' for k,n in (('crit','crit'),('block','block'),('aspd','attack speed bonus'))))

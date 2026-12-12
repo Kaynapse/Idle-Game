@@ -17,7 +17,7 @@ from playwright.async_api import async_playwright
 GAME = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 KEY = 'idleRpg_v0'
 now = lambda: int(time.time() * 1000)  # for a save's lastSave: one from over a minute ago opens the offline summary, which covers the buttons
-SAVE_V = 15  # current save format: migration tests expect old saves to end up here
+SAVE_V = 16  # current save format: migration tests expect old saves to end up here
 results = []
 _out = contextvars.ContextVar('out', default=None)  # each running test collects its own lines, printed in order
 
@@ -98,6 +98,42 @@ def save_v5(best, level, last_save, gold=0):
             'inv': [], 'lastSave': last_save}
 
 
+def to_v16(it):
+    # An item of an older save as the v16 migration leaves it: slot, main (was val) and substat (shield block, weapon attack speed); no hp
+    n = {k: v for k, v in it.items() if k not in ('val', 'block', 'hp')}
+    n.update(slot='offhand' if it['kind'] == 'shield' else 'weapon', main=it['val'],
+             sub=it['block'] if it['kind'] == 'shield' else {'greatsword': 1.2, 'blunt': 0.8}[it['kind']])
+    return n
+
+
+def as_v16(save):
+    # A copy of an older save in the current format (v16): items converted, the shield in the offhand, the 4 new slots empty
+    eq = save['equip']
+    return dict(save, v=16, equip={'weapon': to_v16(eq['weapon']), 'offhand': to_v16(eq['shield']), 'armour': None, 'helmet': None, 'boots': None, 'ring': None},
+                inv=[to_v16(i) for i in save['inv']])
+
+
+def same_item(got, old):
+    # got (from the game) is old after the v16 migration; a two-hander also gains exactly one line from the weapon pool
+    want, got = to_v16(old), dict(got)
+    if old['kind'] == 'greatsword':
+        extra = set(got['aff']) - set(want['aff'])
+        if len(extra) != 1 or not extra <= {'dmg', 'aspd', 'crit', 'cdmg'}:
+            return False
+        got['aff'] = {k: v for k, v in got['aff'].items() if k not in extra}
+    return got == want
+
+
+def same_items(got, old):
+    return len(got) == len(old) and all(same_item(g, o) for g, o in zip(got, old))
+
+
+def same_equip(got, old):
+    # weapon and offhand (the old "shield") as before; each of the 4 new slots holds a plain Common item (the v16 filler)
+    return (set(got) == {'weapon', 'offhand', 'armour', 'helmet', 'boots', 'ring'} and same_item(got['weapon'], old['weapon'])
+            and same_item(got['offhand'], old['shield']) and all(got[s]['rar'] == 0 and got[s]['aff'] == {} for s in ('armour', 'helmet', 'boots', 'ring')))
+
+
 async def test_boot_and_fight(browser):
     page, errors = await open_game(browser)
     try:
@@ -132,9 +168,9 @@ async def test_old_save_migrates(browser):
            'inv': [it('i1', 'blunt', 8, 2), it('i2', 'greatsword', 9, 1)], 'lastSave': now()}
     page, errors = await open_game(browser, seed(old))
     st = await page.evaluate('({v:S.v,level:S.level,best:S.best,gold:S.gold,haste:S.training.haste,'
-                             'gsHp:S.equip.weapon.hp,affs:S.inv.every(i=>i.aff&&Object.keys(i.aff).length===i.rar)})')
+                             'gsMain:S.equip.weapon.main,gsHp:S.equip.weapon.hp,affs:S.inv.every(i=>i.aff&&Object.keys(i.aff).length===i.rar+(WEP[i.kind].twoHand?1:0))})')
     ok = (st['v'] >= 5 and st['level'] == 5 and st['best'] == 8 and st['gold'] >= 5000
-          and st['haste'] == 0 and st['gsHp'] > 0 and st['affs'])
+          and st['haste'] == 0 and st['gsMain'] > 0 and st.get('gsHp') is None and st['affs'])
     check('old save (v2) migrates and keeps progress', ok and not errors, errors or st)
     await page.click('[data-tab=gear]')
     await page.click('#panel .grid .tile >> nth=0')
@@ -169,7 +205,7 @@ async def test_offline_cap(browser):
 
 
 # Weak, unkillable hero: the boss can never die and neither can he, so only the timer can end the fight.
-BOSS_SETUP = 'S.equip.weapon.val=1e-6;R.hero.immune=1e9;'
+BOSS_SETUP = 'S.equip.weapon.main=1e-6;R.hero.immune=1e9;'
 STEP = '(s)=>{for(let k=0;k<s*20;k++)update(0.05);}'
 
 
@@ -264,9 +300,10 @@ async def test_sheet(browser):
     res = {}
     for tab, close in (('hero', 'tab'), ('mastery', 'x'), ('gear', 'strip'), ('hero', 'swipe'), ('gear', 'short')):
         await page.click(f'[data-tab={tab}]')
-        await settle(page, f"document.getElementById('app').classList.contains('sheeton')&&document.getElementById('sheettitle').textContent.toLowerCase()==='{tab}'")
+        want = {'gear': 'equipment'}.get(tab, tab)  # the Gear tab's sheet is called Equipment
+        await settle(page, f"document.getElementById('app').classList.contains('sheeton')&&document.getElementById('sheettitle').textContent.toLowerCase()==='{want}'")
         title = await page.inner_text('#sheettitle')
-        shown = await open_() and await page.is_visible('#panel') and title.lower() == tab
+        shown = await open_() and await page.is_visible('#panel') and title.lower() == want
         if close == 'tab':
             await page.click(f'[data-tab={tab}]')
         elif close == 'x':
@@ -375,7 +412,7 @@ async def test_threat(browser):
 async def test_director(browser):
     page, errors = await open_game(browser, STILL)
     # 120 s on chapters 1, 4 and 8 with a hero who needs about one hit per grunt; the first 3 s of each stage don't count
-    r = await page.evaluate("""()=>[2,32,72].map((i,k)=>{S.autoPush=false;S.best=99;setIdx(i);seedRnd(k+1);S.equip.weapon.val*=enemyHp(i)/stats().dmg;
+    r = await page.evaluate("""()=>[2,32,72].map((i,k)=>{S.autoPush=false;S.best=99;setIdx(i);seedRnd(k+1);S.equip.weapon.main*=enemyHp(i)/stats().dmg;
       let n=0,low=0,over=0,most=0,stages=0,t=0;const clear=endStage;endStage=()=>{if(R.clear||R.death){t=0;stages++;}clear();};
       for(let s=0;s<2400;s++){R.hero.immune=9;update(.05);t+=.05;const T=threatTarget(),now=onScreen(),top=Math.max(0,...R.enemies.map(threatOf));
         most=Math.max(most,now.n);if(now.threat>T*1.5+top+1e-9)over++;if(t>3){n++;if(now.threat<T*.7)low++;}}
@@ -386,7 +423,7 @@ async def test_director(browser):
       o.targets=[1,2,4,5,8,20].map(DIRECTOR.target);
       seedRnd(4);o.group=0;for(let k=0;k<300;k++){setIdx(45);const T=threatTarget(),th=T*Math.random();spawnGroup({n:0,threat:th},T);const roles=new Set(R.enemies.map(e=>e.role)),sum=R.enemies.reduce((a,e)=>a+threatOf(e),0);
         if(roles.size!==1||R.enemies.length>4||th+sum-threatOf(R.enemies[0])>=T)o.group++;}
-      S.equip.weapon.val=1e-9;const was=DIRECTOR.target;DIRECTOR.target=()=>200;setIdx(45);o.most=0;for(let k=0;k<1200;k++){R.hero.immune=9;update(.05);o.most=Math.max(o.most,onScreen().n);}DIRECTOR.target=was;
+      S.equip.weapon.main=1e-9;const was=DIRECTOR.target;DIRECTOR.target=()=>200;setIdx(45);o.most=0;for(let k=0;k<1200;k++){R.hero.immune=9;update(.05);o.most=Math.max(o.most,onScreen().n);}DIRECTOR.target=was;
       setIdx(45);R.eventT=99;callEvent('ring');for(const role of ['brute','brute','swarmer','swarmer','grunt'])spawnEnemy(false,9,99,role);R.spawnT=0;/* 7.8 of 8 threat: a group would come, the ring doesn't fit */let t=0;while(R.queue.length&&t<9){R.hero.immune=9;update(.05);t+=.05;}o.waited=[+t.toFixed(2),R.enemies.length];return o}""")
     check('director: the target rises by 30% over a stage (1.27× at 90%); groups are one role and pass it by at most one enemy; 30 enemies is the limit even for a huge target; no groups while an event waits (3 s at most)',
           abs(r['ramp'] - 1.27) < 1e-9 and r['targets'] == [4, 5, 7, 8, 8, 8] and not r['group'] and r['most'] == 30 and 2.95 <= r['waited'][0] <= 3.05 and 9 <= r['waited'][1] <= 10
@@ -399,9 +436,9 @@ async def test_events(browser):
     r = await page.evaluate("""()=>{const o={};S.autoPush=false;S.best=99;seedRnd(6);
       o.seen=[3,4,9,10,19,20,45].map(i=>{setIdx(i);const s=new Set();for(let k=0;k<400;k++)s.add(pickEvent());return [...s].sort().join()});
       o.tilt=[10,20,30,40,50].map(i=>{setIdx(i);const n={column:0,ring:0,burst:0,elite:0};for(let k=0;k<6000;k++)n[pickEvent()]++;return Object.values(n).map(x=>x/6000)});
-      S.equip.weapon.val=1e-9;o.first=[];o.gaps=[];for(let s=0;s<8;s++){setIdx(5+s*6);if(isBoss())continue;let last=0;for(let t=0;t<1800;t++){R.hero.immune=9;const was=R.eventT;update(.05);
+      S.equip.weapon.main=1e-9;o.first=[];o.gaps=[];for(let s=0;s<8;s++){setIdx(5+s*6);if(isBoss())continue;let last=0;for(let t=0;t<1800;t++){R.hero.immune=9;const was=R.eventT;update(.05);
         if(was!==null&&R.eventT>was){(last?o.gaps:o.first).push(+((t-last)*.05).toFixed(2));last=t;}}}
-      o.col=[4,12,25,47].flatMap(i=>{seedRnd(i);setIdx(i);S.equip.weapon.val=10;S.equip.weapon.val*=enemyHp(i)*1.5/stats().dmg;return [...Array(6)].map(()=>{let n=0;resetStage();const own=new Set();for(let t=0;t<4000&&!R.clear;t++){R.hero.immune=9;update(.05);
+      o.col=[4,12,25,47].flatMap(i=>{seedRnd(i);setIdx(i);S.equip.weapon.main=10;S.equip.weapon.main*=enemyHp(i)*1.5/stats().dmg;return [...Array(6)].map(()=>{let n=0;resetStage();const own=new Set();for(let t=0;t<4000&&!R.clear;t++){R.hero.immune=9;update(.05);
          if(R.pending&&R.pending.key==='column'&&R.pending.started)own.add(R.pending);}R.clear=false;return own.size;});});
       setIdx(45);R.eventT=99;R.threat=11.9;direct(.05);o.notYet=R.column;R.threat=12;direct(.05);o.forced=[R.column,R.eventT>98];setIdx(45);R.eventT=99;callEvent('column');R.queue=[];R.threat=15;direct(.05);o.twice=R.queue.length+!!R.pending;
       setIdx(2);R.eventT=99;R.threat=15;direct(.05);o.early=R.column;return o}""")
@@ -412,7 +449,7 @@ async def test_events(browser):
     check('events: the first 6-9 s into a stage, then every 15-20 s; from stage 5 every stage gets a Column (at 40% of the meter at the latest, without touching the clock)',
           len(r['first']) >= 6 and len(r['gaps']) >= 24 and all(5.9 <= x <= 9.1 for x in r['first']) and all(14.9 <= x <= 20.1 for x in r['gaps']) and min(r['col']) >= 1
           and not r['notYet'] and r['forced'] == [True, True] and r['twice'] == 0 and not r['early'], r)
-    r = await page.evaluate("""()=>{const o={bad:[],sides:new Set(),roles:new Set(),trim:[]};seedRnd(2);S.autoPush=false;S.equip.weapon.val=1e-9;
+    r = await page.evaluate("""()=>{const o={bad:[],sides:new Set(),roles:new Set(),trim:[]};seedRnd(2);S.autoPush=false;S.equip.weapon.main=1e-9;
       for(let k=0;k<40;k++){setIdx(45);R.spawnT=R.eventT=999;R.column=true;const at=[],was=spawnEnemy,roll=rollEvent;let t=0,P=null,n=0;
         rollEvent=(...a)=>{const p=roll(...a);if(p){P=p;n=p.spots.length;}return p;};spawnEnemy=(...a)=>{was(...a);at.push([t,R.enemies.at(-1).x,R.enemies.at(-1).y,R.enemies.at(-1).role]);};
         callEvent('column');while((R.queue.length||R.pending)&&t<9){R.hero.immune=9;update(.05);t+=.05;}spawnEnemy=was;rollEvent=roll;
@@ -445,7 +482,7 @@ BOSS_SPAWNS = [[0.05, "boss", 175, 366], [0.65, "grunt", 154, 376], [0.65, "grun
 
 async def test_boss_spawns(browser):
     page, errors = await open_game(browser, STILL)
-    r = await page.evaluate("""()=>{S.autoPush=false;S.best=60;S.equip.weapon.val=1e-9;seedRnd(5);setIdx(39);const out=[],was=spawnEnemy;let t=0;spawnEnemy=(...a)=>{was(...a);const e=R.enemies.at(-1);out.push([+t.toFixed(2),e.boss?'boss':e.role,Math.round(e.x),Math.round(e.y)]);};
+    r = await page.evaluate("""()=>{S.autoPush=false;S.best=60;S.equip.weapon.main=1e-9;seedRnd(5);setIdx(39);const out=[],was=spawnEnemy;let t=0;spawnEnemy=(...a)=>{was(...a);const e=R.enemies.at(-1);out.push([+t.toFixed(2),e.boss?'boss':e.role,Math.round(e.x),Math.round(e.y)]);};
       for(let k=0;k<600;k++){t+=.05;R.hero.immune=9;R.bossT=60;update(.05);if(k%100===99){for(const e of R.enemies)if(!e.boss)e.dead=true;R.enemies=R.enemies.filter(e=>!e.dead);}}return out}""")
     check('boss stages spawn exactly as in v0.4.994 (same seed, same list)', r == BOSS_SPAWNS and not errors, (r, errors))
     await page.context.close()
@@ -455,7 +492,7 @@ async def test_ground(browser):
     # Nothing stands on the skyline: enemies, bosses and the hero stay below the horizon, also when pushed up into it
     page, errors = await open_game(browser)
     r = await page.evaluate('''()=>{const H=GROUND_TOP;let top=1e9,n=0,upper=0;const look=()=>{for(const e of [...R.enemies,{...R.hero,r:HERO_R}]){n++;top=Math.min(top,e.y-e.r-H);if(e.y<H+60)upper++;}};
-        S.autoPush=false;S.equip.weapon.val=1e-9;for(const i of [3,9,14,19,34,39,75]){setIdx(i);for(let k=0;k<1200;k++){R.hero.immune=1e9;R.bossT=1e9;
+        S.autoPush=false;S.equip.weapon.main=1e-9;for(const i of [3,9,14,19,34,39,75]){setIdx(i);for(let k=0;k<1200;k++){R.hero.immune=1e9;R.bossT=1e9;
             if(k%40===0){for(const e of R.enemies)e.y=H-40;R.hero.y=H;}if(k%200===0)R.enemies=R.enemies.filter(e=>e.boss);update(0.05);look();}}
         setIdx(5);return {top,n,upper,mid:R.hero.y===(H+ARENA_H)/2};}''')
     check('arena: enemies, bosses and the hero stay on the ground, never on the skyline; stages start in the middle of the ground',
@@ -482,7 +519,7 @@ async def test_boss_balance(browser):
         const old=BOSS.hp;BOSS.hp=2;setIdx(39);update(0.05);const b2=R.enemies.find(e=>e.boss);r.edit=b2.max<=enemyHp(i)*2.2;BOSS.hp=old;
         return r;}''')
     check('boss: stats come from the BOSS table', all(b.values()) and not errors, errors or b)
-    adds = await page.evaluate('''()=>{S.autoPush=false;setIdx(39);S.equip.weapon.val=1e-9;let most=0,seen=0;
+    adds = await page.evaluate('''()=>{S.autoPush=false;setIdx(39);S.equip.weapon.main=1e-9;let most=0,seen=0;
         for(let k=0;k<6000;k++){R.hero.immune=1e9;R.bossT=1e9;update(0.05);const n=R.enemies.filter(e=>!e.boss).length;
           most=Math.max(most,n);seen+=n;}return {most,seen,stage:S.stage};}''')
     check('boss: never more than 3 adds on a boss stage', adds['most'] <= 3 and adds['seen'] > 0 and adds['stage'] == 10
@@ -511,12 +548,16 @@ async def test_layout(browser):
         full = await page.evaluate(RECT, '#cv')  # phone: no panel open yet, the arena gets the space
         scrolls, sideways, hero_fit = [], [], []
         inside = lambda b: b['l'] >= 0 and b['t'] >= 0 and b['r'] <= w + 0.5 and b['b'] <= h + 0.5
-        for tab, subs in (('hero', ('stats', 'training')), ('mastery', ('greatsword', 'shield', 'blunt')), ('gear', (None, 'salv'))):
+        bag_room = None
+        for tab, subs in (('hero', (None,)), ('mastery', ('greatsword', 'shield', 'blunt')), ('gear', (None, 'stats', 'salv'))):
             await page.click(f'[data-tab={tab}]')
             for sub in subs:
                 if sub == 'salv':  # salvage mode with everything selectable selected
+                    await page.click('[data-a=gearView][data-k=""]')
                     await page.click('[data-a=salvMode]')
                     await page.click('[data-a=salvChip][data-k=n]')
+                elif sub == 'stats':
+                    await page.click('[data-a=gearView][data-k=stats]')
                 elif sub:
                     await page.click(f'.seg [data-k={sub}]')
                 await page.wait_for_timeout(150)
@@ -528,32 +569,35 @@ async def test_layout(browser):
                       if((o==='auto'||o==='scroll')&&el.scrollWidth>el.clientWidth+1)bad.push(el.className||el.tagName);}return bad;}''')
                 if side:
                     sideways.append(f'{tab}/{sub}: {side}')
-                if tab == 'hero':  # tiles and buy buttons: touch-sized and inside the panel (with a breakdown open too)
+                if tab == 'gear' and sub is None:  # the bag keeps room for at least one row of tiles under the doll
+                    bag_room = await page.evaluate("[document.querySelector('#panel .scroll').getBoundingClientRect().height,document.querySelector('#panel .grid .tile').getBoundingClientRect().height]")
+                if tab == 'hero' or sub == 'stats':  # stat rows and buy buttons: touch-sized and inside the panel (with a breakdown open too)
                     if sub == 'stats':
                         await page.click('[data-a=stat][data-k=aps]')
                         await page.wait_for_timeout(100)
                     hero_fit.append(await page.evaluate('''(()=>{const p=document.querySelector('#panel .scroll').getBoundingClientRect();
-                      const els=[...document.querySelectorAll('#panel .stile,#panel .tbuy,#panel .tcard')];
+                      const els=[...document.querySelectorAll('#panel .statrow,#panel .tbuy,#panel .tcard')];
                       return {n:els.length,minh:Math.min(...els.map(e=>e.getBoundingClientRect().height)),
                         out:els.filter(e=>{const r=e.getBoundingClientRect();return r.left<p.left-0.5||r.right>p.right+0.5}).length}})()'''))
-        chk(f'layout {w}x{h}: Hero stats tiles and training cards fit the panel, all at least 44px tall',
-              len(hero_fit) == 2 and all(x['n'] >= 5 and x['minh'] >= 44 and not x['out'] for x in hero_fit), hero_fit)
+        chk(f'layout {w}x{h}: training cards and Gear › Stats rows fit the panel, all at least 44px tall; the bag shows at least one row of tiles under the doll',
+              len(hero_fit) == 2 and all(x['n'] >= 5 and x['minh'] >= 44 - 1e-3 and not x['out'] for x in hero_fit) and bag_room and bag_room[0] >= bag_room[1] + 8, (hero_fit, bag_room))
         bar = await page.evaluate(RECT, '.bagbar')
         tiles = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile')].map(t=>t.getBoundingClientRect().width)")
         cols = await page.evaluate("getComputedStyle(document.querySelector('.grid')).gridTemplateColumns.split(' ').length")
         chk(f'layout {w}x{h}: gear grid has 5 tiles per row, each at least 44px; the bag bar is on screen',
               len(tiles) == 30 and min(tiles) >= 44 and cols == 5 and inside(bar) and bar['h'] >= 44, dict(tiles=tiles[:5], cols=cols, bar=bar))
-        # Bag bar: count, buy button and Salvage all fit on one line, affordable (longest label), unaffordable and maxed
+        # Bag header: count, auto-salvage, sort and Salvage fit on one line (longest auto-salvage label too); the buy tile is last in the bag
+        # while a row can be bought (affordable, too dear), gone when maxed
         fits = []
         await page.click('[data-a=salvCancel]')
-        for rows, gold in ((0, 5e4), (6, 0), (10, 0)):
-            await page.evaluate(f'S.bagRows={rows};S.gold={gold};dirty();')
+        for rows, gold, auto in ((0, 5e4, 3), (6, 0, 2), (10, 0, 0)):
+            await page.evaluate(f'S.bagRows={rows};S.gold={gold};S.autoSalv={auto};dirty();')
             await page.wait_for_timeout(120)
-            fits.append(await page.evaluate('''()=>{const b=document.querySelector('.bagbar'),r=b.getBoundingClientRect();
+            fits.append(await page.evaluate('''()=>{const b=document.querySelector('.baghead'),r=b.getBoundingClientRect();
               return [...b.children].every(c=>{const q=c.getBoundingClientRect();return q.left>=r.left-.5&&q.right<=r.right+.5&&q.height<=48&&c.scrollWidth<=c.clientWidth+1;})
-                &&!!b.querySelector('[data-a=buyBag]')===(S.bagRows<BAG.maxRows);}'''))
-        await page.evaluate('S.bagRows=0;S.gold=5e4;dirty();')
-        chk(f'layout {w}x{h}: bag bar fits with the buy button (affordable, too dear, maxed)', all(fits), fits)
+                &&!!document.querySelector('#panel .grid>.buyt:last-child')===(S.bagRows<BAG.maxRows);}'''))
+        await page.evaluate('S.bagRows=0;S.gold=5e4;S.autoSalv=0;dirty();')
+        chk(f'layout {w}x{h}: the bag header fits on one line; the buy tile comes last (affordable, too dear, maxed)', all(fits), fits)
         arena = await page.evaluate(RECT, '#cv')
         panel = await page.evaluate(RECT, '#panel')
         nav = await page.evaluate(RECT, '#tabs')
@@ -609,8 +653,8 @@ async def test_v5_migrates_to_v6(browser):
     locks = {i['id']: i.get('locked') for i in st['inv']}
     strip = lambda items: [{k: v for k, v in i.items() if k != 'locked'} for i in items]
     ok = (st['v'] >= 8 and locks == {'c': False, 'r': False, 'e': True, 'e2': True}
-          and st['equip']['weapon'].get('locked') is False and st['equip']['shield'].get('locked') is False
-          and strip(st['inv']) == save['inv'] and strip(st['equip'].values()) == list(save['equip'].values())
+          and st['equip']['weapon'].get('locked') is False and st['equip']['offhand'].get('locked') is False
+          and same_items(strip(st['inv']), save['inv']) and same_equip({k: strip([v])[0] for k, v in st['equip'].items()}, save['equip'])
           and st['best'] == 15 and st['level'] == 7 and st['training'] == save['training'] and st['picks'] == save['picks'])
     check('v5 save migrates: Epics locked, others unlocked, nothing else changed', ok and not errors, errors or st)
     await page.context.close()
@@ -621,39 +665,39 @@ async def test_training_marker(browser):
     # Freeze the fight so gold only changes when the test sets it.
     await page.evaluate('update=()=>{};S.gold=0;R.trainSeen=new Set();')
     await page.click('[data-tab=hero]')
-    await page.wait_for_timeout(100)
-    on = await page.evaluate("document.querySelector('.seg button.on').dataset.k")
+    await page.wait_for_timeout(150)
+    hero = await page.evaluate("({cards:document.querySelectorAll('#panel .tcard').length,n:Object.keys(TRAIN).length,seg:!!document.querySelector('#panel .seg')})")
     badge = lambda: page.is_visible('#hbadge')
 
     async def gold(g):
         await page.evaluate(f'S.gold={g}')
         await page.wait_for_timeout(250)
-    await page.click('.seg [data-k=stats]')
+    await page.click('[data-tab=gear]')
     await gold(0)
     none = not await badge()
     await gold(16)  # Strength and Vitality (15 g) become affordable
-    shown = await badge() and await page.is_visible('#tdot')
-    await page.click('.seg [data-k=training]')
+    shown = await badge()
+    await page.click('[data-tab=hero]')
     await page.wait_for_timeout(250)
     gold_btns = await page.evaluate("document.querySelectorAll('.buy.afford').length")
     cleared = not await badge()
-    await page.click('.seg [data-k=stats]')
+    await page.click('[data-tab=gear]')
     await gold(25)  # more gold, nothing new affordable (next costs are 30 and 40)
     still = not await badge()
     await gold(45)  # Precision, Ferocity (30 g) and Haste (40 g) are newly affordable
     back = await badge()
     maxed = await page.evaluate("S.training.haste=TRAIN.haste.max;S.training.prec=TRAIN.prec.max;S.gold=1e15;"
                                 "!affordableTrain().includes('haste')&&!affordableTrain().includes('prec')")
-    ok = on == 'training' and none and shown and gold_btns == 2 and cleared and still and back and maxed
-    check('training marker: opens on Training, marker on new affordable training only, maxed never counts',
-          ok and not errors, errors or dict(on=on, none=none, shown=shown, gold_btns=gold_btns, cleared=cleared,
+    ok = hero == {'cards': hero['n'], 'n': hero['n'], 'seg': False} and none and shown and gold_btns == 2 and cleared and still and back and maxed
+    check('training marker: Hero shows Training only (no Stats sub-tab), marker on new affordable training only, maxed never counts',
+          ok and not errors, errors or dict(hero=hero, none=none, shown=shown, gold_btns=gold_btns, cleared=cleared,
                                             still=still, back=back, maxed=maxed))
     await page.context.close()
 
 
 # Gear setup: frozen fight; Rare iLvl-40 hammer + shield equipped; a bag with one clear upgrade (UP), locked items
 # (LOCK, Epic E1), Commons C1-C3, Uncommons U1-U2, a Rare R1. Nothing is "new" except where a test says so.
-GEAR_SETUP = """()=>{update=()=>{};S.gold=0;S.equip.weapon=makeItem('blunt',40,2);S.equip.shield=makeItem('shield',40,2);
+GEAR_SETUP = """()=>{update=()=>{};S.gold=0;S.equip.weapon=makeItem('blunt',40,2);S.equip.offhand=makeItem('shield',40,2);
   const mk=(id,kind,il,rar,lock)=>{const it=makeItem(kind,il,rar);it.id=id;it.locked=!!lock;return it;};
   S.inv=[mk('LOCK','blunt',1,0,true),mk('UP','greatsword',90,2),mk('C1','blunt',2,0),mk('C2','shield',3,0),mk('C3','greatsword',1,0),
    mk('U1','blunt',4,1),mk('U2','shield',2,1),mk('R1','shield',5,2),mk('E1','blunt',6,3,true)];dirty();}"""
@@ -712,77 +756,113 @@ async def test_item_lock(browser):
 
 async def test_gear_grid(browser):
     page, errors = await gear_page(browser)
-    r = await page.evaluate('''()=>[...document.querySelectorAll('#panel .grid .tile')].map(t=>{const it=findItem(t.dataset.id);
+    r = await page.evaluate("""()=>[...document.querySelectorAll('#panel .grid .tile[data-id]')].map(t=>{const it=findItem(t.dataset.id);
       return {id:t.dataset.id,up:!!t.querySelector('.tup'),lock:!!t.querySelector('.tlk'),il:t.querySelector('.til').textContent,
-       ilOk:t.querySelector('.til').textContent===String(it.ilvl),rc:t.style.getPropertyValue('--rc')===RAR[it.rar].c,
-       border:getComputedStyle(t).getPropertyValue('--ew').trim(),fresh:!!t.querySelector('.tnew')};})''')
+       ilOk:t.querySelector('.til').textContent==='iL '+it.ilvl,rc:t.style.getPropertyValue('--rc')===RAR[it.rar].c,
+       border:getComputedStyle(t).getPropertyValue('--ew').trim(),fresh:!!t.querySelector('.tnew')};})""")
     ids = sorted(t['id'] for t in r)
     markers = {t['id']: (t['up'], t['lock']) for t in r}
     want = {i: (i == 'UP', i in ('LOCK', 'E1')) for i in ids}
     tiles_ok = (ids == sorted(['LOCK', 'UP', 'C1', 'C2', 'C3', 'U1', 'U2', 'R1', 'E1']) and markers == want
                 and all(t['ilOk'] and t['rc'] and t['border'] == '2px' and not t['fresh'] for t in r))
-    top = await page.evaluate('''()=>({eq:[...document.querySelectorAll('.eqrow .tile[data-id]')].map(t=>t.dataset.id),
-      ids:[S.equip.weapon.id,S.equip.shield.id],adds:document.querySelector('.gadds').innerText,
-      want:`${sgn(stats().dmg-stats(baseEquip()).dmg,fmt)} dmg · ${sgn(stats().hp-stats(baseEquip()).hp,fmt)} HP`,
-      bar:document.querySelector('.bagbar').innerText,badge:document.getElementById('gbadge').textContent,
-      green:document.getElementById('gbadge').classList.contains('okb'),badgeOn:!document.getElementById('gbadge').hidden})''')
-    top_ok = (top['eq'] == top['ids'] and top['want'] in top['adds'] and 'Bag 9/30 · 1 upgrade' in top['bar']
-              and top['badge'] == '1' and top['green'] and top['badgeOn'])
-    await page.click('[data-a=filter][data-k=shield]')
-    await page.wait_for_timeout(100)
-    shields = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile')].map(t=>findItem(t.dataset.id).kind)")
-    await page.click('[data-a=filter][data-k=all]')
+    # The doll: Helmet, Armour, Boots left of Leo; Weapon, Offhand, Ring right; empty slots say Empty; ▲ where the bag holds an upgrade
+    top = await page.evaluate("""()=>{const box=e=>e.getBoundingClientRect(),leo=box(document.querySelector('.leo')),T=s=>document.querySelector(`.dslot[data-slot=${s}]`);
+      const st=stats(),strip=[...document.querySelectorAll('.gstrip>span')].map(s=>s.innerText.replace(/\\s+/g,' '));
+      return {left:['helmet','armour','boots'].map(s=>box(T(s)).right<=leo.left&&T(s).closest('.dcol')===document.querySelectorAll('.dcol')[0]),
+       right:['weapon','offhand','ring'].map(s=>box(T(s)).left>=leo.right&&T(s).closest('.dcol')===document.querySelectorAll('.dcol')[1]),
+       labels:[...document.querySelectorAll('.dlab')].map(l=>l.textContent),
+       empty:['armour','helmet','boots','ring'].map(s=>T(s).querySelector('.tile.slot0')?.innerText),
+       worn:[T('weapon').querySelector('[data-id]').dataset.id,T('offhand').querySelector('[data-id]').dataset.id],ids:[S.equip.weapon.id,S.equip.offhand.id],
+       il:T('weapon').querySelector('.til').textContent,ups:SLOTS.filter(s=>T(s.id).querySelector('.tup')).map(s=>s.id),
+       title:document.getElementById('sheettitle').textContent,power:document.getElementById('shpow').innerText,wantPower:'Power '+fmt(powerOf(st)),
+       strip,wantStrip:[fmt(dpsOf(st))+' DPS',fmt(st.hp)+' HP',pc(st.crit)+' CRIT',pc(st.block)+' BLOCK'],
+       bag:document.querySelector('.baghead').innerText.replace(/\\s+/g,' '),auto:!!document.querySelector('.baghead select[data-set=autoSalv]'),
+       sort:!!document.querySelector('.baghead select[data-set=bagSort]'),salv:!!document.querySelector('.baghead [data-a=salvMode]'),
+       best:!!document.querySelector('.gbtns [data-a=equipBest]'),stats:!!document.querySelector('.gbtns [data-a=gearView][data-k=stats]'),
+       chips:document.querySelectorAll('[data-a=filter]').length,last:document.querySelector('#panel .grid>:last-child').className,first:document.querySelector('#panel .grid .tile').dataset.id,
+       badge:document.getElementById('gbadge').textContent,green:document.getElementById('gbadge').classList.contains('okb'),badgeOn:!document.getElementById('gbadge').hidden}}""")
+    top_ok = (all(top['left']) and all(top['right']) and top['labels'] == ['Helmet', 'Armour', 'Boots', 'Weapon', 'Offhand', 'Ring']
+              and top['empty'] == ['EMPTY'] * 4 and top['worn'] == top['ids'] and top['il'] == 'iL 40' and top['ups'] == ['weapon']
+              and top['title'] == 'Equipment' and top['power'] == top['wantPower'] and [x.upper() for x in top['strip']] == top['wantStrip']
+              and top['bag'].startswith('BAG 9 / 30') and top['auto'] and top['sort'] and top['salv'] and top['best'] and top['stats']
+              and top['chips'] == 0 and 'buyt' in top['last'] and top['first'] == 'UP' and top['badge'] == '1' and top['green'] and top['badgeOn'])
     await page.select_option('[data-set=bagSort]', 'ilvl')
     await page.wait_for_timeout(100)
-    order = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile')].map(t=>findItem(t.dataset.id).ilvl)")
-    # Two-handed weapon: the shield tile shows "unused"; no upgrades in the bag: no badge
+    order = await page.evaluate("[...document.querySelectorAll('#panel .grid .tile[data-id]')].map(t=>findItem(t.dataset.id).ilvl)")
+    # Auto-salvage from the bag header is the same setting as in Settings
+    await page.select_option('.baghead [data-set=autoSalv]', '1')
+    await page.wait_for_timeout(100)
+    auto = await page.evaluate("[S.autoSalv,document.querySelector('.baghead .asel>span').textContent]")
+    # Two-handed weapon: the shield stays in the offhand, dimmed, "2H held"; no upgrades in the bag: no badge
     await page.evaluate("S.equip.weapon=makeItem('greatsword',95,3);S.inv=S.inv.filter(i=>i.id!=='UP');dirty();")
     await page.wait_for_timeout(250)
-    unused = await page.is_visible('.eqrow .tile.unused')
+    held = await page.evaluate("(t=>t&&[t.innerText,t.dataset.id===S.equip.offhand.id,getComputedStyle(t.querySelector('.pxi,svg')).filter])(document.querySelector('.dslot[data-slot=offhand] .tile.held'))")
     no_badge = not await page.is_visible('#gbadge')
-    ok = tiles_ok and top_ok and shields == ['shield'] * 3 and order == sorted(order, reverse=True) and unused and no_badge
-    check('gear grid: every bag item as a tile with rarity frame, ▲, padlock and item level; equipped tiles, gear adds, '
-          'filter, sort, green upgrade badge; shield shows unused with a two-hander',
-          ok and not errors, errors or dict(r=r, top=top, shields=shields, order=order, unused=unused, no_badge=no_badge))
+    ok = tiles_ok and top_ok and order == sorted(order, reverse=True) and auto == [1, 'Auto: Commons'] and held and held[0] == '2H HELD' and held[1] and 'grayscale' in held[2] and no_badge
+    check('gear tab: the doll (Helmet, Armour, Boots left; Weapon, Offhand, Ring right; Empty; iL; ▲ per slot), Power in the header, the DPS · HP · Crit · Block strip, '
+          'Equip best and Stats, bag header with auto-salvage, sort and Salvage, buy tile last; bag tiles with rarity frame, ▲, padlock and "iL n"; a shield is "2H held" with a two-hander',
+          ok and not errors, errors or dict(r=r, top=top, order=order, auto=auto, held=held, no_badge=no_badge))
     await page.context.close()
 
 
 async def test_item_card(browser):
     page, errors = await gear_page(browser)
+    await page.evaluate("S.inv.push(Object.assign(makeItem('helmet',40,2),{id:'HEL'}));dirty();")
     await card(page, 'UP')
     txt = await page.inner_text('#mcard')
+    look = await page.evaluate("""(()=>{const it=findItem('UP'),c=compare(it),q=s=>document.querySelector('#mcard '+s),rows=[...document.querySelectorAll('#mcard .istats .irow')].map(r=>[...r.children].map(x=>x.textContent));
+      return {pow:q('.ipow b').textContent,cls:q('.ipow b').className,want:'+'+fmt(Math.round(c.dPower))+' ▲',up:c.score>UPGRADE_MIN,rows,
+       wantMain:['Main · Damage','+'+fmt(it.main*WEP.greatsword.mult),'+'+fmt(it.main*WEP.greatsword.mult-S.equip.weapon.main*WEP.blunt.mult)],
+       dcls:[...document.querySelectorAll('#mcard .istats .d')].map(d=>d.className),lines:document.querySelectorAll('#mcard .irow.line').length,n:Object.keys(it.aff).length,
+       scroll:!!q('.irow.scrl'),h2:q('h2').textContent}})()""")
     border = await page.evaluate("document.querySelector('#modal .mwrap').classList.contains('prize')")
-    up_ok = ('Upgrade' in txt and 'Two-handed · iLvl 90' in txt and 'DPS' in txt and 'Toughness' in txt
-             and 'Your shield is unused with this weapon.' in txt and 'Bonus HP' in txt
+    up_ok = (look['h2'] == 'Rare greatsword' and 'Item level 90' in txt and look['pow'] == look['want'] and look['cls'] == 'up' and look['up']
+             and look['rows'][0] == look['wantMain'] and look['rows'][1][0] == 'Substat · Attack speed' and look['dcls'] == ['d up', 'd up']
+             and look['lines'] == look['n'] == 3 and look['scroll'] and 'Scroll line · empty' in txt
+             and 'vs equipped: Rare hammer, iL 40' in txt and 'Your shield is unused with this weapon' in txt
              and await page.is_visible('#mcard [data-a=equip]') and border)
     gold0, val = await page.evaluate("[S.gold,(it=>salvageGold(it.ilvl,it.rar))(findItem('UP'))]")
+    salv_txt = await page.inner_text('#mcard [data-a=salv]')
     await page.click('#mcard [data-a=salv]')
     await page.wait_for_timeout(100)
     salv = await page.evaluate("({gone:!findItem('UP'),gold:S.gold,open:document.getElementById('modal').classList.contains('show')})")
-    salv_ok = salv['gone'] and abs(salv['gold'] - gold0 - val) < 1e-9 and not salv['open']
+    salv_ok = salv['gone'] and abs(salv['gold'] - gold0 - val) < 1e-9 and not salv['open'] and salv_txt == f"SALVAGE +{await page.evaluate(f'fmt({val})')} G"
+    # A worse item: Power in red with a minus, red changes
+    await card(page, 'C1')
+    loss = await page.evaluate("""(()=>{const c=compare(findItem('C1'));return {pow:document.querySelector('#mcard .ipow b').textContent,cls:document.querySelector('#mcard .ipow b').className,
+      want:'−'+fmt(Math.abs(Math.round(c.dPower))),d:[...document.querySelectorAll('#mcard .istats .d')].map(d=>d.className)}})()""")
+    await page.click('#mcard [data-a=closeModal]')
+    loss_ok = loss['pow'] == loss['want'] and loss['cls'] == 'down' and loss['d'][0] == 'd down'
+    # An item for an empty slot: "+N (empty slot)", its whole value counts as the change, "vs equipped: empty slot"
+    await card(page, 'HEL')
+    empty = await page.evaluate("""(()=>{const it=findItem('HEL'),c=compare(it);return {txt:document.querySelector('#mcard .ipow').innerText,want:'+'+fmt(Math.round(c.dPower)),
+      vs:document.querySelector('#mcard .ivs').textContent,main:[...document.querySelectorAll('#mcard .istats .irow')][0].innerText.replace(/\\s+/g,' '),wantMain:'Main · Max HP +'+fmt(it.main)+' +'+fmt(it.main)}})()""")
+    await page.click('#mcard [data-a=closeModal]')
+    empty_ok = empty['want'] in empty['txt'] and '(empty slot)' in empty['txt'] and empty['vs'] == 'vs equipped: empty slot' and empty['main'] == empty['wantMain']
     await card(page, 'U1')
     await page.click('#mcard [data-a=equip]')
     await page.wait_for_timeout(100)
     eq = await page.evaluate("({w:S.equip.weapon.id,open:document.getElementById('modal').classList.contains('show'),"
                              "old:S.inv.some(i=>i.kind==='blunt'&&i.ilvl===40)})")
     eq_ok = eq['w'] == 'U1' and not eq['open'] and eq['old']
-    # Equipped item: Lock only (no Equip, no Salvage, no comparison), tagged Equipped
-    await card(page, 'U1')
+    # Equipped item (opened from the doll): Lock only (no Equip, no Salvage, no Power line), tagged Equipped
+    await page.click('.dslot[data-slot=weapon] .tile')
+    await page.wait_for_selector('#modal.show')
     etxt = await page.inner_text('#mcard')
     btns = await page.evaluate("[...document.querySelectorAll('#mcard [data-a]')].map(b=>b.dataset.a)")
     await page.click('#mcard [data-a=lock]')
     locked = await page.evaluate("S.equip.weapon.locked")
     await page.click('#mcard [data-a=closeModal]')
-    eq_card = btns == ['closeModal', 'lock'] and 'Equipped' in etxt and 'DPS' not in etxt and locked is True
+    eq_card = btns == ['closeModal', 'lock'] and 'Equipped' in etxt and 'Power if equipped' not in etxt and locked is True
     # The card closes itself when its item leaves the bag (e.g. salvaged by other means)
-    await card(page, 'C1')
-    await page.evaluate("S.inv=S.inv.filter(i=>i.id!=='C1')")
+    await card(page, 'C2')
+    await page.evaluate("S.inv=S.inv.filter(i=>i.id!=='C2')")
     await page.wait_for_timeout(300)
     closes = not await page.is_visible('#modal.show')
-    ok = up_ok and salv_ok and eq_ok and eq_card and closes
-    check('item card: rarity border, ▲ tag, stats and comparison; Salvage, Equip work; equipped items show Lock only; '
-          'closes when its item is gone', ok and not errors,
-          errors or dict(txt=txt, border=border, salv=salv, eq=eq, etxt=etxt, btns=btns, locked=locked, closes=closes))
+    ok = up_ok and salv_ok and loss_ok and empty_ok and eq_ok and eq_card and closes
+    check('item card: "Rare greatsword", Power if equipped (green +N ▲, red −N, +N for an empty slot) equal to compare().dPower, main stat and substat with green/red changes, '
+          'bonus lines, the dashed scroll line, "vs equipped", the shield note; Salvage +gold and Equip work; equipped items show Lock only; closes when its item is gone', ok and not errors,
+          errors or dict(txt=txt, look=look, border=border, salv=salv, salv_txt=salv_txt, loss=loss, empty=empty, eq=eq, etxt=etxt, btns=btns, locked=locked, closes=closes))
     await page.context.close()
 
 
@@ -822,7 +902,7 @@ async def test_salvage_mode(browser):
     await page.click('[data-a=salvCancel]')
     await page.wait_for_timeout(100)
     cancel = await page.evaluate("({ids:S.inv.map(i=>i.id),g:S.gold,mode:!!R.salv})")
-    cancel_ok = cancel == {'ids': before['ids'], 'g': before['g'], 'mode': False} and await page.inner_text('#sheettitle') == 'Gear'
+    cancel_ok = cancel == {'ids': before['ids'], 'g': before['g'], 'mode': False} and await page.inner_text('#sheettitle') == 'Equipment'
     # Salvage: removes exactly the selection, adds exactly its gold, no extra modal
     await page.click('[data-a=salvMode]')
     await page.wait_for_timeout(100)
@@ -853,65 +933,66 @@ def _num(t):
 
 
 STATS_SETUP = """update=()=>{};S.level=1;const w=makeItem('blunt',40,2);w.aff={crit:0.05,gold:0.1};S.equip.weapon=w;
-  const s=makeItem('shield',40,2);s.aff={hp:0.08};S.equip.shield=s;dirty();"""
-OPEN_TILES = "[...document.querySelectorAll('#panel .stile.open')].map(t=>t.dataset.k)"
+  const s=makeItem('shield',40,2);s.aff={hp:0.08};S.equip.offhand=s;dirty();"""
+OPEN_TILES = "[...document.querySelectorAll('#panel .statrow.open')].map(t=>t.dataset.k)"
 
 
 async def test_stats_tiles(browser):
     page, errors = await open_game(browser)
     await page.evaluate(STATS_SETUP)
     await page.click('[data-tab=hero]')
-    await page.click('.seg [data-k=stats]')
     await page.wait_for_timeout(150)
+    hero_stats = await page.evaluate("document.querySelectorAll('#panel [data-k=stats],#panel .statrow').length")
+    await open_stats(page)
     lay = await page.evaluate("""(()=>{const g=[...document.querySelectorAll('#panel .sgrp')].map(e=>e.textContent);
-      const tiles=[...document.querySelectorAll('#panel .stile')].map(t=>({k:t.dataset.k||null,l:t.querySelector('.sl').textContent,
-        v:t.querySelector('.sv').textContent,fs:getComputedStyle(t.querySelector('.sv')).fontSize,ls:getComputedStyle(t.querySelector('.sl')).fontSize,
-        tag:t.tagName}));return {g,tiles,head:getComputedStyle(document.querySelector('.stile.head .sv')).color,
-        hint:document.querySelector('#panel .shint').textContent,old:document.querySelectorAll('#panel .gl,#panel .row').length}})()""")
-    labels = [t['l'] for t in lay['tiles']]
-    by = {t['l']: t for t in lay['tiles']}
-    ok = (lay['g'] == ['Offense', 'Defense', 'Bonuses'] and labels == ['Damage per second', 'Damage per hit', 'Attacks per second',
-          'Crit chance', 'Crit damage', 'Targeting', 'Max HP', 'Block', 'Regen', 'Gold', 'XP', 'Drops']
-          and all(t['fs'] == '21px' and t['ls'] == '13px' for t in lay['tiles'] if t['l'] != 'Damage per second')
-          and lay['head'] == (await tok(page, 'ink'))['ink'] and lay['hint'] == 'Tap a stat to see where it comes from' and lay['old'] == 0
-          and by['Targeting']['v'] == 'Toughest' and by['Targeting']['tag'] == 'DIV' and by['Crit chance']['v'] == '10%'
-          and by['Gold']['v'] == '+10%' and by['XP']['v'] == '+0%'
-          and await page.evaluate("Math.abs(+document.querySelector('.stile.head').dataset.total-dpsOf(stats()))<1e-6"))
-    check('stats: Offense / Defense / Bonuses groups with a big DPS card and 21px tiles; no "base · gear" lines',
-          ok, lay)
+      const rows=[...document.querySelectorAll('#panel .statrow')].map(t=>({k:t.dataset.k||null,n:t.querySelector('.stn b').textContent,note:t.querySelector('.stn .small').textContent,
+        v:t.querySelector('.sv').textContent,tag:t.tagName}));
+      return {g,rows,title:document.getElementById('sheettitle').textContent,power:document.getElementById('power').textContent,want:fmt(powerOf(stats())),
+        line:document.querySelector('.powcard .small').textContent,hint:document.querySelector('#panel .shint').textContent,head:!document.getElementById('shpow').hidden}})()""")
+    names = [t['n'] for t in lay['rows']]
+    by = {t['n']: t for t in lay['rows']}
+    ok = (hero_stats == 0 and lay['title'] == 'Stats' and lay['power'] == lay['want'] and lay['line'] == "DPS × √toughness · gold, XP and drops don't count" and not lay['head']
+          and lay['g'] == ['Offence', 'Defence', 'Utility']
+          and names == ['Damage', 'Attack speed', 'Crit chance', 'Crit damage', 'DPS', 'Max HP', 'Block', 'Armour', 'Regen', 'Lifesteal', 'Gold', 'XP', 'Drops']
+          and all(t['note'] for t in lay['rows']) and by['Crit chance']['note'] == 'cap 75%' and by['Block']['note'] == 'cap 75%' and 'cap 60%' in by['Armour']['note']
+          and by['Lifesteal'] == {'k': None, 'n': 'Lifesteal', 'note': 'arrives with bonus lines', 'v': '—', 'tag': 'DIV'}
+          and by['Crit chance']['v'] == '10%' and by['Gold']['v'] == '+10%' and by['XP']['v'] == '+0%' and by['Armour']['v'] == '0%'
+          and lay['hint'] == 'Tap a stat to see where it comes from'
+          and await page.evaluate("Math.abs(+document.querySelector('.statrow[data-k=dps]').dataset.total-dpsOf(stats()))<1e-6"))
+    check('stats sheet: opens from Gear › Stats (Hero has no Stats); Power with "DPS × √toughness · gold, XP and drops don\'t count"; Offence / Defence / Utility rows, '
+          'each with a value and a note (caps), Armour, Lifesteal "—" until bonus lines bring it', ok and not errors, (hero_stats, lay, errors))
 
     bad, seen = [], []
     T = await tok(page, 'ok')
-    for k in ('dps', 'dmg', 'aps', 'crit', 'critMult', 'hp', 'block', 'regen', 'goldM', 'xpM', 'dropM'):
-        # a click event on the tile as it is now: a real mouse click can land on a tile the panel just re-rendered
+    for k in ('dmg', 'aps', 'crit', 'critMult', 'dps', 'hp', 'block', 'armour', 'regen', 'goldM', 'xpM', 'dropM'):
+        # a click event on the row as it is now: a real mouse click can land on a row the panel just re-rendered
         await page.dispatch_event(f'[data-a=stat][data-k={k}]', 'click')
         await settle(page, f"{OPEN_TILES}.join()==='{k}'")
-        r = await page.evaluate(f"""(()=>{{const t=document.querySelector('.stile[data-k={k}]');return {{open:{OPEN_TILES},
+        r = await page.evaluate(f"""(()=>{{const t=document.querySelector('.statrow[data-k={k}]');return {{open:{OPEN_TILES},
           total:+t.dataset.total,parts:[...t.querySelectorAll('.sbd>span')].map(p=>({{n:p.children[0].textContent,v:+p.querySelector('b').dataset.v,
           t:p.querySelector('b').textContent,c:getComputedStyle(p.querySelector('b')).color}})),
-          wide:t.getBoundingClientRect().width>=t.parentElement.getBoundingClientRect().width-1,
           border:getComputedStyle(t).getPropertyValue('--edge-c').trim()}}}})()""")
         seen.append(r['open'])
         names = [p['n'] for p in r['parts']]
         if (r['open'] != [k] or names != ['Without gear', 'From gear'] or abs(sum(p['v'] for p in r['parts']) - r['total']) > 1e-9 * max(1, r['total'])
-                or r['parts'][1]['c'] != T['ok'] or not r['parts'][1]['t'].startswith(('+', '−'))
-                or not r['wide'] or r['border'] != '#6fe6ff'):
+                or r['parts'][1]['c'] != T['ok'] or not r['parts'][1]['t'].startswith(('+', '−')) or r['border'] != '#6fe6ff'):
             bad.append((k, r))
-    check('stats: tapping a tile opens it full width with "Without gear" + "From gear" adding up to the total; one open at a time',
+    check('stats sheet: tapping a row opens "Without gear" + "From gear" adding up to the total; one open at a time',
           not bad, bad[:2])
     await page.dispatch_event('[data-a=stat][data-k=dropM]', 'click')
     await settle(page, f"!{OPEN_TILES}.length")
     closed = await page.evaluate(OPEN_TILES)
     gear_part = await page.evaluate("statSources('crit')[1].v")
-    check('stats: tapping the open tile again closes it; crit gear part is the +5% from the weapon',
+    check('stats sheet: tapping the open row again closes it; crit gear part is the +5% from the weapon',
           closed == [] and abs(gear_part - 0.05) < 1e-9, (closed, gear_part))
-
     await page.evaluate("S.equip.weapon=makeItem('greatsword',40,1);dirty();")
     await page.wait_for_timeout(150)
-    blk = await page.evaluate("(()=>{const t=[...document.querySelectorAll('.stile')].find(t=>t.querySelector('.sl').textContent==='Block');"
-                              "return {v:t.querySelector('.sv').textContent,tag:t.tagName,tg:document.querySelector('.stile.plain .sv').textContent}})()")
-    check('stats: with a two-hander Block shows "—" and does not open; Targeting says Densest',
-          blk == {'v': '—', 'tag': 'DIV', 'tg': 'Densest'} and not errors, (blk, errors))
+    blk = await page.evaluate("(t=>[t.querySelector('.sv').textContent,t.querySelector('.stn .small').textContent])(document.querySelector('.statrow[data-k=block]'))")
+    await page.click('#panel [data-a=gearView][data-k=""]')
+    await page.wait_for_timeout(150)
+    back = await page.evaluate("[document.getElementById('sheettitle').textContent,!!document.querySelector('#panel .doll')]")
+    check('stats sheet: with a two-hander Block is 0% and says the shield is unused; the back button returns to Equipment',
+          blk == ['0%', 'your shield is unused with this weapon'] and back == ['Equipment', True] and not errors, (blk, back, errors))
     await page.context.close()
 
 
@@ -920,7 +1001,6 @@ async def test_training_cards(browser):
     await page.evaluate("update=()=>{};S.training={str:22,vit:0,haste:10,prec:18,fer:3};"
                         "S.gold=trainCost('str',22)+1;dirty();")  # Strength affordable, Precision not, Haste maxed
     await page.click('[data-tab=hero]')
-    await page.click('.seg [data-k=training]')
     await page.wait_for_timeout(250)
     cards = await page.evaluate("""[...document.querySelectorAll('#panel .tcard')].map(c=>{const b=c.querySelector('.tbuy'),m=c.querySelector('.maxp');
       return {k:c.dataset.k,lv:c.querySelector('.lvb').textContent,line:c.querySelector('.tinfo .small').textContent,
@@ -945,14 +1025,14 @@ async def test_training_cards(browser):
 
 async def test_equip_hp(browser):
     page, errors = await gear_page(browser)
-    await page.evaluate("S.inv.push(Object.assign(makeItem('greatsword',90,3),{id:'BIG',locked:false}));R.hero.hp=50;dirty();")
+    await page.evaluate("S.inv.push(Object.assign(makeItem('armour',90,3),{id:'BIG',locked:false}),Object.assign(makeItem('armour',1,0),{id:'SMALL'}));R.hero.hp=50;dirty();")
     max0 = await page.evaluate('stats().hp')
     await card(page, 'BIG')
     await page.click('#mcard [data-a=equip]')
     up = await page.evaluate('({hp:R.hero.hp,max:stats().hp})')
-    # Full HP on the big greatsword, then a weapon with far less HP: current HP is capped at the new max
+    # Full HP with the big armour, then an armour with far less HP: current HP is capped at the new max
     await page.evaluate('R.hero.hp=stats().hp')
-    await card(page, 'C1')
+    await card(page, 'SMALL')
     await page.click('#mcard [data-a=equip]')
     down = await page.evaluate('({hp:R.hero.hp,max:stats().hp})')
     ok = up['hp'] == 50 and up['max'] > max0 and down['max'] < up['max'] and abs(down['hp'] - down['max']) < 1e-9
@@ -996,7 +1076,7 @@ async def test_v6_migrates_to_v7(browser):
     await page.wait_for_timeout(150)
     rings = await page.locator('#panel .tile .tnew').count()
     want_inv = [{k: v for k, v in i.items() if k != 'fresh'} for i in save['inv']]
-    ok = (st['v'] >= 8 and st['inv'] == want_inv and list(st['equip'].values()) == list(save['equip'].values())
+    ok = (st['v'] >= 8 and same_items(st['inv'], want_inv) and same_equip(st['equip'], save['equip'])
           and st['best'] == 15 and st['level'] == 7 and st['gold'] >= 1234 and st['training'] == save['training'] and rings == 0)
     check('v6 save migrates: no item counts as new, nothing else changed', ok and not errors, errors or dict(st=st, rings=rings))
     await page.context.close()
@@ -1043,8 +1123,8 @@ async def test_v7_migrates_to_v8(browser):
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate('({v:S.v,seen:S.seenNotes,cur:PATCH_NOTES[0][0],inv:S.inv,best:S.best,level:S.level,equip:S.equip})')
     dot = await page.is_visible('#ndot')
-    ok = (st['v'] >= 8 and st['seen'] == st['cur'] and not dot and st['inv'] == save['inv'] and st['best'] == 15
-          and st['level'] == 7 and list(st['equip'].values()) == list(save['equip'].values()))
+    ok = (st['v'] >= 8 and st['seen'] == st['cur'] and not dot and same_items(st['inv'], save['inv']) and st['best'] == 15
+          and st['level'] == 7 and same_equip(st['equip'], save['equip']))
     check("v7 save migrates to v8: current patch notes count as read, new-item flags kept, nothing else changed",
           ok and not errors, errors or dict(st=st, dot=dot))
     await page.context.close()
@@ -1057,9 +1137,9 @@ async def test_bag_expand(browser):
     badge = await page.evaluate("({t:gbadge.textContent,gold:gbadge.classList.contains('goldb')})")
     await page.click('[data-a=buyBag]')
     await page.wait_for_timeout(150)
-    a = await page.evaluate("({gold:S.gold,rows:S.bagRows,cap:invCap(),bar:document.querySelector('.bagbar').innerText,toast:document.getElementById('toasts').textContent})")
+    a = await page.evaluate("({gold:S.gold,rows:S.bagRows,cap:invCap(),bar:document.querySelector('.baghead .bagn').innerText,buy:document.querySelector('.grid .buyt').innerText,toast:document.getElementById('toasts').textContent})")
     bought = (r['cap'] == 30 and r['cost'] == 2000 and a['gold'] == 8000 and a['rows'] == 1 and a['cap'] == 35
-              and 'Bag 9/35' in a['bar'] and '+5 SLOTS · 8K G' in a['bar'] and 'Bag expanded to 35 slots' in a['toast'])
+              and a['bar'] == 'BAG 9 / 35' and a['buy'] == '▲ +5 SLOTS · 8K G' and 'Bag expanded to 35 slots' in a['toast'])
     check('bag: buying takes the exact cost and adds 5 slots; next row costs 4x',
           bought and r['costs'][-1] == 2000 * 4 ** 9, dict(r=r, a=a))
     # Gear badge: upgrades win (green count); with none, a gold ▲ while a row is affordable; hidden when it isn't
@@ -1081,15 +1161,15 @@ async def test_bag_expand(browser):
     # Max rows: no button, "max" shown, buying past it does nothing
     await page.evaluate('S.bagRows=10;S.gold=1e12;dirty();')
     await page.wait_for_timeout(150)
-    mx = await page.evaluate("({btn:!!document.querySelector('[data-a=buyBag]'),bar:document.querySelector('.bagbar').innerText,cap:invCap()})")
+    mx = await page.evaluate("({btn:!!document.querySelector('[data-a=buyBag]'),bar:document.querySelector('.baghead .bagn').innerText,cap:invCap()})")
     past = await page.evaluate("const e=document.createElement('b');e.dataset.a='buyBag';onAction(e);({gold:S.gold,rows:S.bagRows})")
     check("bag: can't buy without the gold or past 80 slots", dis and poor == {'gold': 7999, 'rows': 1} and not mx['btn']
-          and 'Bag 8/80 · max' in mx['bar'] and mx['cap'] == 80 and past == {'gold': 1e12, 'rows': 10}, dict(dis=dis, poor=poor, mx=mx, past=past))
+          and mx['bar'] == 'BAG 8 / 80' and mx['cap'] == 80 and past == {'gold': 1e12, 'rows': 10}, dict(dis=dis, poor=poor, mx=mx, past=past))
     # Full bag at the new size: the 36th non-Epic drop is salvaged, the 35th fits; full count turns red
     f = await page.evaluate('''()=>{S.bagRows=1;S.autoSalv=0;S.inv=[];for(let k=0;k<34;k++)S.inv.push(makeItem('blunt',1,0));
       const a=giveItem(makeItem('blunt',1,1)),g=S.gold,b=giveItem(makeItem('blunt',1,1));dirty();return {a,b,n:S.inv.length,paid:S.gold>g};}''')
     await page.wait_for_timeout(150)
-    red = await page.is_visible('.bagbar .full')
+    red = await page.is_visible('.baghead .bagn.full')
     check('bag: full-bag auto-salvage uses the bought size; a full count shows red',
           f == {'a': True, 'b': False, 'n': 35, 'paid': True} and red, dict(f=f, red=red))
     check('bag: no page errors', not errors, errors)
@@ -1103,7 +1183,7 @@ async def test_v8_migrates_to_v9(browser):
     save['inv'] = [{'id': 'n', 'kind': 'blunt', 'ilvl': 5, 'rar': 1, 'aff': {}, 'val': 20, 'locked': False}]
     page, errors = await open_game(browser, seed(save))
     st = await page.evaluate('({v:S.v,rows:S.bagRows,cap:invCap(),inv:S.inv,best:S.best,level:S.level,seen:S.seenNotes})')
-    ok = (st['v'] == SAVE_V and st['rows'] == 0 and st['cap'] == 30 and st['inv'] == save['inv'] and st['best'] == 15
+    ok = (st['v'] == SAVE_V and st['rows'] == 0 and st['cap'] == 30 and same_items(st['inv'], save['inv']) and st['best'] == 15
           and st['level'] == 7 and st['seen'] == '0.4.9.1')
     check('v8 save migrates to v9: starts with 0 extra bag rows (30 slots), nothing else changed', ok and not errors, errors or st)
     await page.context.close()
@@ -1177,16 +1257,16 @@ async def test_cleanup1(browser):
     t = await page.evaluate("""()=>{const q=(t,s)=>t.querySelector(s),cs=e=>e&&getComputedStyle(e),tiles=[...document.querySelectorAll('#panel .grid .tile')];
       const one=id=>tiles.find(t=>t.dataset.id===id);const r=one('R1'),up=one('UP'),lk=one('LOCK');
       return {pal:RAR.map(r=>[r.c,r.t]),bg:cs(r).getPropertyValue('--fill').trim(),border:cs(r).getPropertyValue('--edge-c').trim(),strip:!!q(r,'.tstrip'),icon:cs(r).color,
-        il:cs(q(r,'.til')).color,upPos:[cs(q(up,'.tup')).left,cs(q(up,'.tup')).bottom,cs(q(up,'.tup')).color],lock:cs(q(lk,'.tlk')).color,
+        il:cs(q(r,'.til')).color,upPos:[cs(q(up,'.tup')).left,cs(q(up,'.tup')).top,cs(q(up,'.tup')).color],ilPos:[cs(q(r,'.til')).left,cs(q(r,'.til')).bottom],lock:cs(q(lk,'.tlk')).color,
         nw:!!q(r,'.tnew'),nwText:q(r,'.tnew')&&q(r,'.tnew').textContent,nwTop:q(r,'.tnew')&&q(r,'.tnew').getBoundingClientRect().top<r.getBoundingClientRect().top,
         others:tiles.filter(t=>t!==r&&q(t,'.tnew')).length};}""")
     T = await tok(page, 'ink', 'ok')
     rgb = lambda h: 'rgb(%d, %d, %d)' % tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
     check('reskin: rarity colours (frame / readable name) from the UI kit',
           t['pal'] == [['#a8a196', '#cfc9bf'], ['#4fb86c', '#8fdca2'], ['#3d8fe0', '#8fc0f2'], ['#9a63ea', '#c7a6f7']], t['pal'])
-    check('reskin: tiles with a rarity edge and a faint rarity tint, no bottom strip; light item level and padlock, green ▲ bottom-left',
+    check('reskin: tiles with a rarity edge and a faint rarity tint, no bottom strip; light "iL n" bottom-left and padlock, green ▲ top-left (v0.5.0 mockup)',
           t['bg'].startswith('color-mix(in srgb,#3d8fe0 12%') and t['border'] == '#3d8fe0' and not t['strip'] and t['icon'] == rgb('#3d8fe0')
-          and t['il'] == T['ink'] and t['upPos'][0] == '4px' and t['upPos'][2] == T['ok'] and t['lock'] == T['ink'], (t, T))
+          and t['il'] == T['ink'] and t['upPos'][:2] == ['5px', '3px'] and t['ilPos'] == ['5px', '3px'] and t['upPos'][2] == T['ok'] and t['lock'] == T['ink'], (t, T))
     check('cleanup: a gold NEW pill sticks out of an unseen tile, only there', t['nw'] and t['nwText'] == 'NEW' and t['nwTop'] and t['others'] == 0, t)
     await card(page, 'R1')
     c = await page.evaluate("""()=>({x:!!document.querySelector('#mcard .cardx[data-a=closeModal]'),link:!!document.querySelector('#mcard .btn.link'),
@@ -1522,15 +1602,16 @@ async def test_offline_summary(browser):
 
 
 # Recorded in v0.4.994 at the same seed: gold, level, XP, mastery level and XP, items kept (kind and rarity), their total value;
-# once held back by the offline cap (5 h) and once by the hero's damage (9 h)
-OFFLINE_BEFORE = [[10401, 21, 2176, 14, 174, 32, "g0 b0 b0 b0 s0 b0 g0 g0 g1 b0 g3 g0 b0 s0 b1 g1 s1 g0 b1 b0 s1 g0 g0 g0 s0 b0 g0 b0 g0 b0 s0 g1", 3055], [374, 14, 374, 1, 52, 1, "g0", 61]]
+# once held back by the offline cap (5 h) and once by the hero's damage (9 h). v0.5.0 rolls the item kind by the slot weights (SLOTS drop),
+# so kinds and values were recorded again then; gold, XP, mastery and the number of items must not change.
+OFFLINE_BEFORE = [[10401, 21, 2176, 14, 174, 32, "b0 a0 b0 h0 b0 s0 r0 s0 g1 g0 b0 a0 b0 h2 s0 b0 b0 h0 b0 s0 b0 g1 a0 h0 b0 g0 g0 g0 r0 h1 s1 h1", 3493], [374, 14, 374, 1, 52, 1, "b0", 64]]
 
 
 async def test_offline_same(browser):
     page, errors = await open_game(browser, STILL)
-    r = await page.evaluate("""()=>[[10,5],[0.2,9]].map(([val,h])=>{S=newState();update=()=>{};S.best=24;S.level=14;S.autoSalv=0;S.bagRows=BAG.maxRows;S.inv=[];S.equip.weapon.val=val;seedRnd(8);applyOffline(h*3600);
-      return [Math.round(S.gold),S.level,Math.round(S.xp),S.mastery.greatsword.lvl,Math.round(S.mastery.greatsword.xp),S.inv.length,S.inv.map(i=>i.kind[0]+i.rar).join(' '),Math.round(S.inv.reduce((a,i)=>a+i.val,0))]})""")
-    check('offline: the same save and time away gives exactly what it gave in v0.4.994', r == OFFLINE_BEFORE and not errors, (r, errors))
+    r = await page.evaluate("""()=>[[10,5],[0.2,9]].map(([val,h])=>{S=newState();update=()=>{};S.best=24;S.level=14;S.autoSalv=0;S.bagRows=BAG.maxRows;S.inv=[];S.equip.weapon.main=val;seedRnd(8);applyOffline(h*3600);
+      return [Math.round(S.gold),S.level,Math.round(S.xp),S.mastery.greatsword.lvl,Math.round(S.mastery.greatsword.xp),S.inv.length,S.inv.map(i=>i.kind[0]+i.rar).join(' '),Math.round(S.inv.reduce((a,i)=>a+i.main,0))]})""")
+    check('offline: the same save and time away gives exactly the gold, XP and drop count of v0.4.994 (kinds by slot weight since v0.5.0)', r == OFFLINE_BEFORE and not errors, (r, errors))
     await page.context.close()
 
 
@@ -1641,7 +1722,6 @@ async def test_sound_hooks(browser):
     await page.wait_for_function("__played.includes('hit')&&__played.includes('kill')", timeout=15000)
     await page.evaluate("__played.length=0;update=()=>{};S.gold=1e9")
     await page.click('[data-tab=hero]')
-    await page.click('.seg [data-k=training]')
     await page.click('[data-a=train][data-k=str]')
     await page.evaluate("S.mastery.greatsword.lvl=5;S.equip.weapon=makeItem('greatsword',0,0);dirty();")
     await page.click('[data-tab=mastery]')
@@ -1650,7 +1730,7 @@ async def test_sound_hooks(browser):
     got = await page.evaluate("__played")
     fl = await page.evaluate("[__fl,HIT_FLASH]")
     check('sound: fighting plays hit and kill; tabs tap; training buys and mutation picks play their own sound (not tap); level up once',
-          got.count('tap') == 3 and got.count('buy') == 1 and got.count('mutation') == 1 and got.count('levelUp') == 1, got)
+          got.count('tap') == 2 and got.count('buy') == 1 and got.count('mutation') == 1 and got.count('levelUp') == 1, got)
     check('hit flash: enemies flash white briefly when hit, longer and fully white on crits',
           fl[0][0] == [fl[1]['hit'], False] and fl[0][1] == [fl[1]['crit'], True] and fl[1]['crit'] > fl[1]['hit'] and not errors, (fl, errors))
     await page.context.close()
@@ -1814,13 +1894,13 @@ async def test_sprite_files(browser):
         got = [int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')] if head[:8] == b'\x89PNG\r\n\x1a\n' else None
         if got != size:
             bad[f] = (got, size)
-    check(f'sprites: all {len(want)} images exist with the size in sprites.js', len(want) == 35 and not bad, bad)
+    check(f'sprites: all {len(want)} images exist with the size in sprites.js', len(want) == 39 and not bad, bad)
     anims = [n for n, d in S['hero'].items() if not (0 <= d['attack_hit_frame'] < d['anims']['attack']['frames']
              and set(d['timing_ms']) == set(d['anims']) and all(v > 0 for v in d['timing_ms'].values()))]
     check("sprites: Leo's attack hit frame is inside the attack, all timings positive", not anims, anims)
     await page.wait_for_function('SPRITE_FILES.every(f=>SPR[f].white||SPR[f].bad)')
     r = await page.evaluate("({n:SPRITE_FILES.length,bad:SPRITE_FILES.filter(f=>SPR[f].bad)})")
-    check('sprites: the game loads them all, each with a white hit-flash copy', r == {'n': 35, 'bad': []} and not errors, (r, errors))
+    check('sprites: the game loads them all, each with a white hit-flash copy', r == {'n': 39, 'bad': []} and not errors, (r, errors))
     await page.context.close()
 
 
@@ -1879,19 +1959,21 @@ async def test_sprite_missing(browser):
     await page.wait_for_timeout(400)
     r = await page.evaluate("({svg:!!document.querySelector('#panel .tile svg'),img:!!document.querySelector('#panel .tile img')})")
     check('sprites: with every image blocked the game still runs, warns once per file, and item icons fall back',
-          not errors and len(warns) == 35 and len(set(warns)) == 35 and r == {'svg': True, 'img': False}, (errors, len(warns), r))
+          not errors and len(warns) == 39 and len(set(warns)) == 39 and r == {'svg': True, 'img': False}, (errors, len(warns), r))
     await ctx.close()
 
 
 async def test_pixel_icons(browser):
     page, errors = await gear_page(browser)
+    await page.evaluate("for(const k of ['armour','helmet','boots','ring'])S.inv.push(makeItem(k,5,1));dirty();")
+    await page.wait_for_timeout(150)
     r = await page.evaluate("""[...document.querySelectorAll('#panel .tile img')].map(i=>[i.getAttribute('src').split('icon_')[1],i.width,i.height,getComputedStyle(i).imageRendering,
       findItem(i.closest('.tile').dataset.id).kind])""")
-    name = {'greatsword': 'greatsword.png', 'blunt': 'hammer.png', 'shield': 'shield.png'}
-    ok = len(r) >= 9 and all(x[0] == name[x[4]] and x[1] == x[2] == 32 and x[3] == 'pixelated' for x in r)
+    name = {'greatsword': 'greatsword.png', 'blunt': 'hammer.png', 'shield': 'shield.png', 'armour': 'armour.png', 'helmet': 'helmet.png', 'boots': 'boots.png', 'ring': 'ring.png'}
+    ok = len(r) >= 13 and {x[4] for x in r} == set(name) and all(x[0] == name[x[4]] and x[1] == x[2] == 32 and x[3] == 'pixelated' for x in r)
     await card(page, 'E1')
     big = await page.evaluate("(()=>{const i=document.querySelector('#mcard .tile img'),a=i.getBoundingClientRect(),b=i.parentNode.getBoundingClientRect();return [a.width,a.height,a.left>=b.left&&a.right<=b.right]})()")
-    check('icons: pixel icons at 32px in tiles and 64px on the item card, inside their frames', ok and big == [64, 64, True] and not errors, (r, big, errors))
+    check('icons: pixel icons for all 7 kinds at 32px in tiles and 64px on the item card, inside their frames', ok and big == [64, 64, True] and not errors, (r, big, errors))
     await page.context.close()
 
 
@@ -1964,16 +2046,16 @@ async def test_arenas(browser):
         cover[w] = await page.evaluate("(()=>{const a=arenaImage();return a.width*VIEW.s>=cv.width&&a.height*VIEW.s>=cv.height&&Number.isInteger(VIEW.s)&&Math.abs(cv.width-cv.clientWidth*devicePixelRatio)<=2})()")
     check('arenas: the background fills the arena box at phone and desktop sizes', all(cover.values()) and not errors, (cover, errors))
     dens = {}
-    for dpr, s in ((1, 1), (1.5, 2), (2, 2), (3, 3)):
+    for dpr, s in ((1, 1), (1.5, 2), (2, 2), (3, 2)):  # the canvas stops at DPR_MAX (2): a 3x phone draws at 2x
         ctx = await browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=dpr)
         pg = await ctx.new_page()
         await pg.goto(GAME)
         await booted(pg)
         await pg.wait_for_timeout(200)
-        v = await pg.evaluate("({s:VIEW.s,off:Math.abs(cv.width-cv.clientWidth*devicePixelRatio)})")
+        v = await pg.evaluate("({s:VIEW.s,off:Math.abs(cv.width-cv.clientWidth*Math.min(devicePixelRatio,DPR_MAX))})")
         dens[dpr] = v['s'] == s and v['off'] <= 2
         await ctx.close()
-    check('arenas: sharp up to 3x screens (canvas at full density, whole pixels per art pixel)', all(dens.values()), dens)
+    check('arenas: sharp on every screen (canvas at full density up to 2x, 2x on a 3x phone; whole pixels per art pixel)', all(dens.values()), dens)
     await page.context.close()
 
 
@@ -1991,7 +2073,7 @@ async def test_feel_same_fight(browser):
           let dmg=0,frozen=0,held=0,parts=0;const oh=hit,ok=kill;let kills=0;hit=(e,d,o)=>{dmg+=d;oh(e,d,o)};kill=(e,o)=>{kills++;ok(e,o)};
           for(let k=0;k<1200;k++){if(k===300){S.autoPush=true;setIdx(9);}if(k>=300)for(const e of R.enemies)if(e.boss)e.hp=Math.min(e.hp,40);
             R.live=true;update(.05);R.live=false;R.realT+=.05;if(R.stopT){frozen++;R.stopT=0;}if(R.hold)held++;parts=Math.max(parts,POOL.filter(p=>p.life>0).length);R.intro=null;}
-          update(.05);return {end:[kills,dmg,S.gold,S.xp,S.level,S.best,stageIdx(),R.hero.hp,R.hero.x,S.inv.map(i=>i.val)],frozen,held,parts};}""", fx == 'true')
+          update(.05);return {end:[kills,dmg,S.gold,S.xp,S.level,S.best,stageIdx(),R.hero.hp,R.hero.x,S.inv.map(i=>i.main)],frozen,held,parts};}""", fx == 'true')
         ends.append(r['end'])
         fired.append((r['frozen'], r['held'], r['parts']))
         errs += errors
@@ -2081,7 +2163,7 @@ async def test_feel_edges(browser):
     page, errors = await open_game(browser, STILL)
     r = await page.evaluate("()=>{" + CLEAN + """const op=h=>{R.hpShow=h;let lo=9,hi=0;for(let k=0;k<60;k++){R.fxT+=.05;drawEdges();const v=+document.getElementById('redge').style.opacity;lo=Math.min(lo,v);hi=Math.max(hi,v);}return [lo,hi];};
       const o={full:op(1),low:op(.2),mid:op(.32),ok:op(.4),mid2:op(.32)};S.fx=false;o.calm=op(.2);S.fx=true;op(1);
-      R.live=true;const st=stats();S.equip.shield.block=-1;spawnEnemy(false,120,200);const e=R.enemies[0],h=R.hero;h.immune=0;e.dmg=st.hp*.04;damageHero(e);o.light=R.edgeT;e.dmg=st.hp*.06;damageHero(e);o.heavy=R.edgeT;R.hpShow=1;drawEdges();o.flash=edgeA;stepFx(.2);drawEdges();o.after=edgeA;return o;}""")
+      R.live=true;const st=stats();S.equip.offhand.sub=-1;spawnEnemy(false,120,200);const e=R.enemies[0],h=R.hero;h.immune=0;e.dmg=st.hp*.04;damageHero(e);o.light=R.edgeT;e.dmg=st.hp*.06;damageHero(e);o.heavy=R.edgeT;R.hpShow=1;drawEdges();o.flash=edgeA;stepFx(.2);drawEdges();o.after=edgeA;return o;}""")
     check('red edges: pulse below 30% HP until above 35% (steady with effects off), and flash on a hit over 5% of max HP',
           r == {'full': [0, 0], 'low': [.25, .45], 'mid': [.25, .45], 'ok': [0, 0], 'mid2': [0, 0], 'calm': [.3, .3], 'light': 0, 'heavy': .1, 'flash': .35, 'after': 0} and not errors, (r, errors))
     await page.context.close()
@@ -2537,11 +2619,21 @@ async def test_world_boss(browser):
 
 
 # A mid-game hero with fixed numbers (level 30, training 10, Rare gear with lines, picks at 5 and 15): GEAR.gs or GEAR.blunt
+# Gear › Stats: open it from the Gear tab's Stats button; STAT_ROWS reads its rows as {name: value}
+async def open_stats(page):
+    if not await page.is_visible('#panel .doll'):
+        await page.click('[data-tab=gear]')
+        await page.wait_for_selector('#panel [data-a=gearView][data-k=stats]')
+    await page.click('#panel [data-a=gearView][data-k=stats]')
+    await page.wait_for_selector('#panel .statrow')
+STAT_ROWS = "Object.fromEntries([...document.querySelectorAll('#panel .statrow')].map(t=>[t.querySelector('.stn b').textContent,t.querySelector('.sv').textContent]))"
+
+
 MID_GAME = """S=newState();S.level=30;S.training={str:10,vit:10,haste:10,prec:10,fer:10};for(const p in S.mastery)S.mastery[p].lvl=16;
   S.picks={greatsword:{5:'cleave',15:'bleed'},shield:{5:'shBlock',15:'thorns'},blunt:{5:'sunder',15:'stun'}};
-  const SH={id:'s',kind:'shield',ilvl:40,rar:2,val:1200,block:0.14,aff:{hp:0.08,block:0.03}},GEAR={
-   gs:{weapon:{id:'w',kind:'greatsword',ilvl:40,rar:2,val:400,hp:700,aff:{dmg:0.1,crit:0.04}},shield:SH},
-   blunt:{weapon:{id:'b',kind:'blunt',ilvl:40,rar:2,val:420,aff:{aspd:0.06,cdmg:0.2}},shield:SH}};"""
+  const SH={id:'s',kind:'shield',slot:'offhand',ilvl:40,rar:2,main:1200,sub:0.14,aff:{hp:0.08,block:0.03}},GEAR={
+   gs:{...emptySlots(),weapon:{id:'w',kind:'greatsword',slot:'weapon',ilvl:40,rar:2,main:400,sub:1.2,aff:{dmg:0.1,crit:0.04}},offhand:SH},
+   blunt:{...emptySlots(),weapon:{id:'b',kind:'blunt',slot:'weapon',ilvl:40,rar:2,main:420,sub:0.8,aff:{aspd:0.06,cdmg:0.2}},offhand:SH}};"""
 
 
 async def test_buckets(browser):
@@ -2553,13 +2645,14 @@ async def test_buckets(browser):
     # Expected damage per second and toughness: v0.4.992
     r = await page.evaluate("()=>{" + MID_GAME + """const o={};for(const k in GEAR){S.equip=GEAR[k];const p=powerBuckets(),st=stats(),q=f=>p.buckets.reduce((a,b)=>a*b[f],1);
         const s=JSON.stringify(S),rnd=Math.random;let rolls=0;Math.random=()=>{rolls++;return rnd()};powerBuckets();Math.random=rnd;
-        o[k]={stats:[dpsOf(st),toughOf(st)],anchor:p.anchor,err:[q('mult')/(p.power/p.anchor),q('off')/(dpsOf(st)/15.75),q('def')/(toughOf(st)/118)].map(x=>Math.abs(x-1)),pure:rolls===0&&s===JSON.stringify(S),
+        o[k]={stats:[dpsOf(st),toughOf(st)],anchor:p.anchor,err:[q('mult')/(p.power/p.anchor),q('off')/(dpsOf(st)/15.75),q('def')/(toughOf(st)/100)].map(x=>Math.abs(x-1)),pure:rolls===0&&s===JSON.stringify(S),
          mult:Object.fromEntries(p.buckets.map(b=>[b.id,[b.off,b.def]])),power:Math.abs(p.power-dpsOf(st)*Math.sqrt(toughOf(st)))};}
-      S=newState();Object.assign(S.equip.weapon,{val:10,hp:18});const n=stats();o.fresh=[dpsOf(n),toughOf(n)];o.unit=powerBuckets().buckets.map(b=>b.mult);return o}""")
+      S=newState();Object.assign(S.equip.weapon,{main:10});const n=stats();o.plain=Object.keys(S.equip.weapon.aff).length;o.fresh=[dpsOf(n),toughOf(n)];o.unit=powerBuckets().buckets.map(b=>b.mult);return o}""")
     near = lambda got, want: all(abs(g / w - 1) < 1e-9 for g, w in zip(got, want))
-    # v0.4.992's numbers, without Swiftness (+25% attack speed, gone in v0.4.997) and with the Hammer's damage at 1.60 instead of 1.40
-    check('buckets: stats() gives the same damage and toughness as v0.4.992 (less Swiftness, Hammer ×1.60), mid-game and for a new hero',
-          near(r['gs']['stats'], [8367.975 / 1.25, 3920]) and near(r['blunt']['stats'], [4874.298912000002 * 1.6 / 1.4, 9424.109589041098]) and near(r['fresh'], [15.75, 118]) and not errors, (r, errors))
+    # v0.4.992's numbers, without Swiftness (+25% attack speed, gone in v0.4.997), with the Hammer's damage at 1.60 instead of 1.40,
+    # and (v0.5.0) without the two-hander's HP: the greatsword hero has 100 base HP instead of 100 + 700 (mid-game) or 100 + 18 (new hero)
+    check('buckets: stats() gives the same damage and toughness as v0.4.992 (less Swiftness, Hammer ×1.60, no two-hander HP), mid-game and for a new hero',
+          near(r['gs']['stats'], [8367.975 / 1.25, 3920 / 8]) and near(r['blunt']['stats'], [4874.298912000002 * 1.6 / 1.4, 9424.109589041098]) and near(r['fresh'], [15.75, 100]) and r['plain'] == 0 and not errors, (r, errors))
     two = [r['gs'], r['blunt']]
     check('buckets: they multiply up to exactly power ÷ new hero, for both weapons against the same new hero, without rolling dice or touching the save',
           all(max(x['err']) < 1e-9 and x['pure'] and x['power'] < 1e-6 for x in two) and two[0]['anchor'] == two[1]['anchor'] and all(abs(m - 1) < 1e-9 for m in r['unit']), r)
@@ -2572,15 +2665,13 @@ async def test_buckets(browser):
 
 async def test_caps(browser):
     page, errors = await open_game(browser)
-    r = await page.evaluate("()=>{update=()=>{};" + MID_GAME + """S.equip=GEAR.blunt;S.equip.weapon.aff={crit:.9,aspd:9};S.equip.shield.aff={block:.9};const st=stats();dirty();
+    r = await page.evaluate("()=>{update=()=>{};" + MID_GAME + """S.equip=GEAR.blunt;S.equip.weapon.aff={crit:.9,aspd:9};S.equip.offhand.aff={block:.9};const st=stats();dirty();
       const e={x:0,y:0,r:9,hp:1e9,max:1e9,dmg:1,role:'grunt',stun:0,sunder:0,vx:0,vy:0,flash:0},roll=(v,f)=>{const q=Math.random;Math.random=()=>v;f();Math.random=q;};
       const hit=v=>{e.flashCrit=false;roll(v,()=>attack(e,stats()));return e.flashCrit},block=v=>{const a=R.hero.hp=100;roll(v,()=>damageHero(e));return R.hero.hp===a};
       return {crit:st.crit,block:st.block,aps:st.aps/WEP.blunt.aps,hit:[hit(.74),hit(.76)],blocked:[block(.74),block(.76)]}}""")
-    await page.click('[data-tab=hero]')
-    await page.click('.seg [data-k=stats]')
-    await page.wait_for_timeout(150)
-    tiles = await page.evaluate("Object.fromEntries([...document.querySelectorAll('#panel .stile')].map(t=>[t.querySelector('.sl').textContent,t.querySelector('.sv').textContent]))")
-    check('caps: 90% crit and block count as 75% and attack speed stops at +300%, in the fight and in Hero › Stats',
+    await open_stats(page)
+    tiles = await page.evaluate(STAT_ROWS)
+    check('caps: 90% crit and block count as 75% and attack speed stops at +300%, in the fight and in Gear › Stats',
           r == {'crit': .75, 'block': .75, 'aps': 4, 'hit': [True, False], 'blocked': [True, False]} and tiles['Crit chance'] == '75%' and tiles['Block'] == '75%' and not errors, (r, tiles, errors))
     await page.context.close()
 
@@ -2588,7 +2679,7 @@ async def test_caps(browser):
 async def test_damage_counter(browser):
     async def fight(sword_picks, secs=60):
         page, errors = await open_game(browser, STILL + "seedRnd(7);")
-        r = await page.evaluate("([picks,secs])=>{seedRnd(7);" + MID_GAME + """S.equip=GEAR.gs;S.equip.weapon.val=8;S.equip.weapon.hp=9e4;S.picks.greatsword=picks;S.autoPush=false;S.best=99;setIdx(26);R.dmgBy={};R.dmgBase=0;
+        r = await page.evaluate("([picks,secs])=>{seedRnd(7);" + MID_GAME + """S.equip=GEAR.gs;S.equip.weapon.main=8;S.equip.armour={...makeItem("armour",0,0),main:9e4};S.picks.greatsword=picks;S.autoPush=false;S.best=99;setIdx(26);R.dmgBy={};R.dmgBase=0;
           let kills=0;const k0=kill;kill=(...a)=>{kills++;k0(...a)};for(let t=0;t<secs;t+=.05)update(.05);kill=k0;
           return {by:R.dmgBy,base:R.dmgBase,mult:combatMult(),gold:S.gold,kills,hp:R.hero.hp}}""", [sword_picks, secs])
         await page.context.close()
@@ -2647,7 +2738,7 @@ async def test_perf_check(browser):
 
 async def test_par(browser):
     page, errors = await open_game(browser)
-    r = await page.evaluate("""()=>{const hero=(i,o={})=>({dmg:parOff(i),aps:1,crit:0,critMult:2,hp:parDef(i),block:0,regen:0,...o});
+    r = await page.evaluate("""()=>{const hero=(i,o={})=>({dmg:parOff(i),aps:1,crit:0,critMult:2,hp:parDef(i),block:0,armour:0,regen:0,...o});
       return {off:parOff(0)/(enemyHp(0)*BOSS.hp/PAR.killS),def:parDef(0)/(enemyDmg(0)*BOSS.dmg/BOSS.atk*PAR.surviveS),s:[PAR.killS,PAR.surviveS],
        one:[0,9,59].map(i=>parRatio(hero(i),i)),two:parRatio(hero(59,{block:.75}),59,2),regen:[.02,.04].map(x=>parRatio(hero(59,{regen:x}),59).regen)}}""")
     ones = all(abs(x[k] - 1) < 1e-9 for x in r['one'] for k in ('off', 'def', 'power')) and not any(x['regen'] for x in r['one'])
@@ -2667,7 +2758,7 @@ async def test_sweep_builds(browser):
     page, errors = await sweep_page(browser)
     r = await page.evaluate("""()=>{const all=makeBuilds(),miss=[];for(const w in WEP){const own=all.filter(b=>b.weapon===w);if(!own.length)miss.push(w);
        for(const p of pathsOf(w))for(const ms of msFor(p))for(const o of MUT[p][ms])if(!own.some(b=>b.picks[p][ms]===o[0]))miss.push(o[0]);}
-      const few=makeBuilds(4),ok=b=>b.gear.length===pathsOf(b.weapon).length&&b.gear.every(g=>g.rar>0&&Object.keys(g.aff).length===g.rar)&&b.gear[0].kind===b.weapon;
+      const few=makeBuilds(4),ok=b=>b.gear.length===(WEP[b.weapon].twoHand?5:6)&&b.gear.every(g=>g.rar>0&&Object.keys(g.aff).length===g.rar+(WEP[g.kind]?.twoHand?1:0))&&b.gear[0].kind===b.weapon;
       const o={n:all.length,ids:new Set(all.map(b=>b.id)).size,miss,same:JSON.stringify(all)===JSON.stringify(makeBuilds()),ok:all.every(ok),few:[few.length,new Set(few.map(b=>b.train)).size],
        spent:Object.keys(TRAIN_PROFILES).map(p=>{const T=spendTraining(p,20000);let g=0;for(const k in T)for(let l=0;l<T[k];l++)g+=trainCost(k,l);return [g<=20000&&g>10000,T.vit]})};
       WEP.spear={n:'Spear',aps:1,mult:1.3,range:40};PATHS.spear={n:'Spear'};KIND_NAME.spear='Spear';MUT.spear=Object.fromEntries(MILESTONES.map(m=>[m,[1,2,3,4].map(k=>['sp'+m+k])]));
@@ -2675,7 +2766,7 @@ async def test_sweep_builds(browser):
     vit = [v for _, v in r['spent']]
     check('build sweep: builds cover every weapon and every pick, the same ones every time, with fitting gear; a new weapon joins on its own (64 of its pick combinations)',
           r['n'] == r['ids'] == 384 and not r['miss'] and r['same'] and r['ok'] and r['few'] == [8, 3] and all(g for g, _ in r['spent']) and vit[2] > vit[0] > vit[1]
-          and r['spear'] == [192, 64, ['spear', 'shield']] and not errors, (r, errors))
+          and r['spear'] == [192, 64, ['spear', 'shield', 'armour', 'helmet', 'boots', 'ring']] and not errors, (r, errors))
     await page.context.close()
 
 
@@ -2856,10 +2947,10 @@ async def test_sweep_boss(browser):
                                                  stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         text = (await p.communicate())[0].decode('utf-8', 'replace')
         j = json.loads(out.read_text(encoding='utf-8')) if out.exists() else {}
-    # A build that clears no normal stage in its run (at Mars 2 most don't) gets the time a whole stage would take at its pace, not "none"
-    slow = await page.evaluate("cp=>makeBuilds(2).map(b=>{const r=playBuild(b,cp,0.5);return {p:r.progress,t:r.stageT}})", next(c for c in cps if c['place'] == 'Mars 2'))
+    # A build that clears no normal stage in its run (in 15 s at Mars 2 most don't) gets the time a whole stage would take at its pace, not "none"
+    slow = await page.evaluate("cp=>makeBuilds(2).map(b=>{const r=playBuild(b,cp,0.25);return {p:r.progress,t:r.stageT}})", next(c for c in cps if c['place'] == 'Mars 2'))
     check('build sweep: a build that clears no normal stage gets its stage time from its pace (run time ÷ the part of the stage it did)',
-          sum(0 < x['p'] < 1 for x in slow) >= 2 and all(x['t'] is not None and abs(x['t'] - 30 / x['p']) < 1e-6 for x in slow if x['p'] < 1), slow)
+          sum(0 < x['p'] < 1 for x in slow) >= 2 and all(x['t'] is not None and abs(x['t'] - 15 / x['p']) < 1e-6 for x in slow if x['p'] < 1), slow)
     check('build sweep: each build fights its chapter boss and its champion alone for up to 60 s, the same way every time; the report shows boss × and champ × per pick, the pairs with chapter time and walls, and their targets, also in the JSON',
           len(r) == 4 and all(0 < x['t'] < 1e9 and x['again'] and x['adds'] == 0 for x in r) and p.returncode == 0 and '/ boss ' in text and '/ champ ' in text and 'Pair targets:' in text
           and len(ch) == 4 and len({x['t'] for x in ch}) > 1 and all(0 < x['t'] < 1e4 and x['again'] and x['stage'] % 10 == 4 and x['others'] == 0 for x in ch)
@@ -2971,7 +3062,7 @@ async def test_elite_pack(browser):
       const others=['rusher','brute','swarmer'].map(k=>[k,ENEMY_ROLES[k].from]);for(const [k] of others)ENEMY_ROLES[k].from=999;o.room=[rollEvent({key:'elite',budget:4},te+tn+0.01,30,false),rollEvent({key:'elite',budget:4},te-1,30,false),rollEvent({key:'elite',budget:4},te-1,30,true),rollEvent({key:'elite',budget:4},999,0,true)]
         .map(P=>P&&[P.spots.filter(s=>s.elite).length,P.spots.filter(s=>!s.elite).length]);for(const [k,f] of others)ENEMY_ROLES[k].from=f;
       // at least one per stage from index 10 (forced at 60% of the meter), none before; the director brings them in
-      o.per=[5,12,25,47].map(i=>{seedRnd(i);setIdx(i);S.equip.weapon.val=10;S.equip.weapon.val*=enemyHp(i)*1.5/stats().dmg;let n=0;const was=spawnEnemy;spawnEnemy=(...a)=>{if(a[4])n++;was(...a);};
+      o.per=[5,12,25,47].map(i=>{seedRnd(i);setIdx(i);S.equip.weapon.main=10;S.equip.weapon.main*=enemyHp(i)*1.5/stats().dmg;let n=0;const was=spawnEnemy;spawnEnemy=(...a)=>{if(a[4])n++;was(...a);};
         for(let t=0;t<6000&&!R.clear;t++){R.hero.immune=9;update(.05);}spawnEnemy=was;return n;});
       setIdx(45);R.eventT=99;R.threat=17.9;direct(.05);o.notYet=R.elitePack;R.threat=18;direct(.05);o.forced=R.elitePack;setIdx(5);R.eventT=99;R.threat=25;direct(.05);o.early=R.elitePack;return o}""")
     check('elite pack: 1 elite from chapter 2, 1-2 from chapter 4, 2-3 from chapter 7, with 2-3 escorts of the same role, all at once',
@@ -2986,7 +3077,7 @@ async def test_champion(browser):
     page, errors = await open_game(browser, STILL)
     LOOK = "({banner:!document.getElementById('champin').hidden,bar:!document.getElementById('bossui').hidden,name:document.getElementById('bossname').textContent,time:document.getElementById('bosstime').textContent,champ:document.getElementById('bossui').classList.contains('champ')})"
     # Only on stage 5, when the meter fills: the director rests, the banner shows, then it walks in from the far edge
-    r = await page.evaluate("""()=>{const o={};S.autoPush=false;S.best=99;S.equip.weapon.val=1e-9;
+    r = await page.evaluate("""()=>{const o={};S.autoPush=false;S.best=99;S.equip.weapon.main=1e-9;
       const fill=i=>{setIdx(i);R.threat=STAGE_THREAT-0.5;spawnEnemy(false,100,200,'grunt');R.live=true;kill(R.enemies.at(-1),{});R.live=false;};
       fill(33);o.other=[!!R.champ,R.clear];fill(34);o.five=[!!R.champ,R.clear];
       for(let k=0;k<10;k++)spawnEnemy(false,30+k*15,200,'grunt');const n=R.enemies.filter(e=>!e.dead).length;o.banner=!document.getElementById('champin').hidden;
@@ -3006,7 +3097,7 @@ async def test_champion(browser):
     check('champion: a win clears the stage, drops exactly one item (rarity rolled twice) and pays 12 grunts of gold',
           near(r['gold'], 12) and r['items'] == 1 and r['luck'] is True and r['clear'] and r['next'] == 35 and not errors, r)
     # Timeout: the meter resets and stage 5 starts over, also on a new stage (no fall-back). A death falls back as usual.
-    r = await page.evaluate("""()=>{const o={};S.autoPush=true;S.best=33;S.equip.weapon.val=1e-9;setIdx(34);R.threat=STAGE_THREAT;R.champ={t:0,e:null};
+    r = await page.evaluate("""()=>{const o={};S.autoPush=true;S.best=33;S.equip.weapon.main=1e-9;setIdx(34);R.threat=STAGE_THREAT;R.champ={t:0,e:null};
       let t=0;while(t<25&&R.champ){R.hero.immune=9;R.hero.hp=stats().hp;update(.05);t+=.05;}o.up=[+t.toFixed(1),stageIdx(),R.threat,!!R.champ,S.autoPush];
       setIdx(34);R.champ={t:0,e:null};update(.05);R.death=true;endStage();o.death=[stageIdx(),S.autoPush];
       S.best=60;S.autoPush=true;setIdx(34);R.champ={t:0,e:null};update(.05);R.death=true;endStage();o.farmDeath=[stageIdx()];return o}""")
@@ -3033,6 +3124,154 @@ async def test_bleed_ticks(browser):
 
 
 BACKUP = KEY + '_backup'
+
+
+# Real v15 saves, made by v0.4.9991 (a two-hander and a one-hander with a shield), for the v0.5.0 migration test. lastSave is set when used.
+V15_SAVES = {
+    'greatsword': json.loads("{\"v\":15,\"build\":\"0.4.9991\",\"sound\":true,\"volume\":0.6,\"fx\":true,\"seenNotes\":\"0.4.9991\",\"gold\":121.92699999999991,\"level\":34,\"xp\":7.5520000000000715,\"chapter\":5,\"stage\":6,\"best\":45,\"autoPush\":true,\"training\":{\"str\":0,\"vit\":0,\"haste\":0,\"prec\":0,\"fer\":0},\"autoSalv\":0,\"bagRows\":0,\"test\":false,\"mastery\":{\"greatsword\":{\"lvl\":3,\"xp\":78.46611346974503},\"shield\":{\"lvl\":0,\"xp\":0},\"blunt\":{\"lvl\":0,\"xp\":0}},\"picks\":{\"greatsword\":{},\"shield\":{},\"blunt\":{}},\"bossDay\":{\"d\":\"\",\"c\":{}},\"equip\":{\"weapon\":{\"id\":\"wsa4ykn6\",\"kind\":\"greatsword\",\"ilvl\":46,\"rar\":2,\"aff\":{\"aspd\":0.044,\"hp\":0.076},\"locked\":false,\"val\":621.5074386307936,\"hp\":1118.7133895354284},\"shield\":{\"id\":\"0povbfr3\",\"kind\":\"shield\",\"ilvl\":0,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":29.558946645545678,\"block\":0.1}},\"inv\":[{\"id\":\"cfy2gl9r\",\"kind\":\"blunt\",\"ilvl\":0,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":9.144072910390861},{\"id\":\"n0j4tn6i\",\"kind\":\"greatsword\",\"ilvl\":1,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":10.812208969648967,\"hp\":19.461976145368144,\"fresh\":true},{\"id\":\"llm98ltq\",\"kind\":\"blunt\",\"ilvl\":2,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":11.330505078637007,\"fresh\":true},{\"id\":\"xf5bqov0\",\"kind\":\"shield\",\"ilvl\":2,\"rar\":1,\"aff\":{\"gold\":0.099},\"locked\":false,\"val\":43.554729257023865,\"block\":0.12000000000000001,\"fresh\":true},{\"id\":\"5uh2y2iq\",\"kind\":\"greatsword\",\"ilvl\":3,\"rar\":1,\"aff\":{\"drop\":0.076},\"locked\":false,\"val\":15.915438354136299,\"hp\":28.64778903744534},{\"id\":\"dqglj52s\",\"kind\":\"shield\",\"ilvl\":2,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":34.34912581009148,\"block\":0.1}],\"lastSave\":0}"),
+    'blunt': json.loads("{\"v\":15,\"build\":\"0.4.9991\",\"sound\":true,\"volume\":0.6,\"fx\":true,\"seenNotes\":\"0.4.9991\",\"gold\":83.56999999999994,\"level\":20,\"xp\":16.07000000000002,\"chapter\":3,\"stage\":7,\"best\":25,\"autoPush\":true,\"training\":{\"str\":0,\"vit\":0,\"haste\":0,\"prec\":0,\"fer\":0},\"autoSalv\":0,\"bagRows\":0,\"test\":false,\"mastery\":{\"greatsword\":{\"lvl\":2,\"xp\":99.8126056658288},\"shield\":{\"lvl\":0,\"xp\":0},\"blunt\":{\"lvl\":0,\"xp\":0}},\"picks\":{\"greatsword\":{},\"shield\":{},\"blunt\":{}},\"bossDay\":{\"d\":\"\",\"c\":{}},\"equip\":{\"weapon\":{\"id\":\"3x6cj8yc\",\"kind\":\"blunt\",\"ilvl\":26,\"rar\":2,\"aff\":{\"cdmg\":0.18,\"drop\":0.168},\"locked\":false,\"val\":126.24237731651445},\"shield\":{\"id\":\"73xkh5mp\",\"kind\":\"shield\",\"ilvl\":26,\"rar\":1,\"aff\":{\"regen\":0.003},\"locked\":false,\"val\":274.5230729032481,\"block\":0.12000000000000001}},\"inv\":[{\"id\":\"be9at2r7\",\"kind\":\"blunt\",\"ilvl\":0,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":10.758013243083546},{\"id\":\"2n62xeel\",\"kind\":\"blunt\",\"ilvl\":0,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":10.76698735376445,\"fresh\":true},{\"id\":\"z9v71aog\",\"kind\":\"blunt\",\"ilvl\":0,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":10.500171558432909,\"fresh\":true},{\"id\":\"vh1reily\",\"kind\":\"shield\",\"ilvl\":0,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":31.39953069513673,\"block\":0.1,\"fresh\":true},{\"id\":\"jkudr51u\",\"kind\":\"greatsword\",\"ilvl\":0,\"rar\":1,\"aff\":{\"crit\":0.029},\"locked\":false,\"val\":13.545295468931933,\"hp\":24.38153184407748,\"fresh\":true},{\"id\":\"43ll5tp2\",\"kind\":\"greatsword\",\"ilvl\":0,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":9.491145046879716,\"hp\":17.08406108438349},{\"id\":\"1yfk0hp1\",\"kind\":\"greatsword\",\"ilvl\":3,\"rar\":1,\"aff\":{\"xp\":0.032},\"locked\":false,\"val\":15.394461739287514,\"hp\":27.71003113071752},{\"id\":\"ies3tcrt\",\"kind\":\"shield\",\"ilvl\":2,\"rar\":0,\"aff\":{},\"locked\":false,\"val\":35.13074778357682,\"block\":0.1}],\"lastSave\":0}"),
+}
+
+
+async def test_v15_saves_migrate(browser):
+    """v0.5.0: real v15 saves (two-hander, one-hander) migrate to v16 with a backup; shield → offhand; the 4 new slots get a plain Common filler."""
+    for w, old in V15_SAVES.items():
+        old = dict(old, lastSave=now() - 30e3)
+        page, errors = await open_game(browser, seed(old))
+        r = await page.evaluate(f"""(()=>{{const b=JSON.parse(localStorage.getItem('{BACKUP}'));
+          const fill=['armour','helmet','boots','ring'].map(s=>{{const it=S.equip[s],sl=SLOT[s];
+            return {{kind:it.kind,slot:it.slot,ilvl:it.ilvl,rar:it.rar,aff:it.aff,m:it.main/(sl.base*(sl.mainScale==='flat'?1:itemGrowth(S.best))),s:it.sub/sl.subR[0]}}}});
+          return {{b:b&&b.save,v:S.v,keys:Object.keys(S.equip),equip:S.equip,inv:S.inv,fill,best:S.best,saved:JSON.parse(localStorage.getItem('{KEY}')).v,
+            hp:stats().hp,hpOld:(100+S.equip.offhand.main*!twoHanded())*(1+HERO_HP_PER_LVL*(S.level-1))*(1+(S.equip.weapon.aff.hp||0)+(S.equip.offhand.aff.hp||0)*!twoHanded())}}}})()""")
+        two = w == 'greatsword'
+        b = r['b'] and {k: v for k, v in r['b'].items() if k != 'lastSave'}
+        check(f'v15 → v16 ({w}): the untouched v15 save is kept as the backup; the game is now v16 and saves as v16',
+              b == {k: v for k, v in old.items() if k != 'lastSave'} and r['v'] == 16 and r['saved'] == 16 and not errors, (r['v'], r['saved'], errors))
+        check(f'v15 → v16 ({w}): no "shield" slot; the offhand holds the old shield, the weapon and every bag item keep their stats (val → main, block → sub)'
+              + ('; the two-hander has no HP and one new weapon-pool line' if two else ''),
+              set(r['keys']) == {'weapon', 'offhand', 'armour', 'helmet', 'boots', 'ring'} and same_equip(r['equip'], old['equip'])
+              and same_items(r['inv'], old['inv']) and all('hp' not in it and 'val' not in it for it in [r['equip']['weapon'], *r['inv']]), r['equip'])
+        check(f'v15 → v16 ({w}): armour, helmet, boots and ring each get a Common item at the best item level ({old["best"]}), no bonus lines, main and substat in the ±10% roll',
+              [(f['kind'], f['slot'], f['ilvl'], f['rar'], f['aff']) for f in r['fill']] == [(k, k, old['best'], 0, {}) for k in ('armour', 'helmet', 'boots', 'ring')]
+              and all(0.9 <= f['m'] <= 1.1 and 0.9 <= f['s'] <= 1.1 for f in r['fill']), r['fill'])
+        check(f'v15 → v16 ({w}): Max HP is not lower than the old formula gave (the fillers make up for the two-hander HP)',
+              r['hp'] >= r['hpOld'], (r['hp'], r['hpOld']))
+        await page.context.close()
+
+
+async def test_slots_and_items(browser):
+    """v0.5.0: 6 slots, each kind only fits its slot, the item formulas (ring flat, substat ±10%), lines from the slot's pool, two-handers."""
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("""(()=>{seedRnd(11);const o={ids:SLOTS.map(s=>s.id),fit:{},main:[],sub:[],pool:[],two:[],arm:[]};
+      const kinds=SLOTS.flatMap(s=>s.kinds);for(const k of kinds)o.fit[k]=makeItem(k,5,1).slot;
+      // wear() puts an item in its own slot and nowhere else
+      S.inv=[];const h=makeItem('helmet',3,0);S.inv.push(h);const before=JSON.stringify(Object.fromEntries(SLOTS.map(s=>[s.id,S.equip[s.id]?.id||null])));wear(h);
+      o.wear={helmet:S.equip.helmet===h,others:SLOTS.filter(s=>s.id!=='helmet').every(s=>(S.equip[s.id]?.id||null)===JSON.parse(before)[s.id])};
+      for(const k of kinds)for(const rar of [0,1,2,3])for(const il of [0,40,90])for(let n=0;n<40;n++){const it=makeItem(k,il,rar),sl=SLOT[it.slot];
+        o.main.push(it.main/(sl.base*(sl.mainScale==='flat'?1:itemGrowth(il))*RAR[rar].m));
+        if(sl.sub==='aspdType')o.sub.push(it.sub===WEP[k].aps?1:0);else o.sub.push(it.sub/sl.subR[rar]);
+        const keys=Object.keys(it.aff),pool=sl.pool.flatMap(p=>p==='util'?UTILITY:[p]);
+        o.pool.push({k,ok:keys.every(x=>pool.includes(x)),n:keys.length,want:rar+(WEP[k]?.twoHand?1:0),util:keys.filter(x=>UTILITY.includes(x)).length});
+        if(WEP[k]?.twoHand)o.two.push('hp' in it||'hp' in it.aff);
+        if('armour' in it.aff)o.arm.push([rar,it.aff.armour]);}
+      return o;})()""")
+    m, sb = r['main'], r['sub']
+    check('slots: 6 slots in board order (weapon, offhand, armour, helmet, boots, ring); every kind fits only its own slot; wearing a helmet changes only the helmet slot',
+          r['ids'] == ['weapon', 'offhand', 'armour', 'helmet', 'boots', 'ring'] and r['fit'] == {'greatsword': 'weapon', 'blunt': 'weapon', 'shield': 'offhand', 'armour': 'armour',
+          'helmet': 'helmet', 'boots': 'boots', 'ring': 'ring'} and r['wear'] == {'helmet': True, 'others': True} and not errors, (r['fit'], r['wear'], errors))
+    check('items: main = base × item growth × rarity × 0.9–1.1 (the ring: base × rarity × roll, the same at every item level); substat = subR[rarity] × 0.9–1.1; a weapon\'s substat is its type\'s attack speed',
+          0.9 <= min(m) and max(m) <= 1.1 and min(m) < 0.92 and max(m) > 1.08 and 0.9 <= min(sb) and max(sb) <= 1.1, (min(m), max(m), min(sb), max(sb)))
+    bad = [p for p in r['pool'] if not p['ok'] or p['n'] != p['want'] or p['util'] > 1 or (p['util'] and p['k'] in ('greatsword', 'blunt', 'armour'))]
+    check('items: bonus lines only from the slot\'s pool, one per rarity step (two-handers one more), at most one Utility line and never on a weapon or armour',
+          not bad and len(r['pool']) == 7 * 4 * 3 * 40, bad[:5])
+    lo = [[0.02, 0.04], [0.03, 0.06], [0.05, 0.08]]
+    check('items: two-handers have no HP; Armour lines roll Uncommon 2–4%, Rare 3–6%, Epic 5–8%',
+          r['two'] and not any(r['two']) and r['arm'] and all(lo[max(1, a) - 1][0] - 1e-9 <= v <= lo[max(1, a) - 1][1] + 1e-9 for a, v in r['arm']), r['arm'][:8])
+    await page.context.close()
+
+
+async def test_slot_stats(browser):
+    """v0.5.0: HP adds every main stat (offhand only with a one-hander), armour cuts damage after block (cap 60%), crit / crit damage / regen sources."""
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("""(()=>{seedRnd(3);S.level=1;S.training={str:0,vit:0,haste:0,prec:0,fer:0};for(const p in S.picks)S.picks[p]={};
+      const mk=(k,il,rar)=>{const it=makeItem(k,il,rar);it.aff={};return it;},o={};
+      const e={weapon:mk('blunt',10,0),offhand:mk('shield',10,1),armour:mk('armour',10,2),helmet:mk('helmet',10,1),boots:mk('boots',10,3),ring:mk('ring',10,2)};
+      S.equip=e;let st=stats();
+      o.hp=[st.hp,100+e.offhand.main+e.armour.main+e.helmet.main+e.boots.main];
+      o.crit=[st.crit,0.05+e.helmet.sub+e.ring.sub];o.cdmg=[st.critMult,2+e.ring.main];o.regen=[st.regen,0.02+e.boots.sub];o.armour=[st.armour,e.armour.sub];o.block=[st.block,e.offhand.sub];
+      o.tough=[toughOf(st),st.hp/((1-st.block)*(1-st.armour))];
+      // empty slots count as nothing
+      const em={...e,armour:null,helmet:null,boots:null,ring:null};const s0=stats(em);o.empty=[s0.hp,100+e.offhand.main,s0.armour,s0.crit,s0.critMult,s0.regen];
+      // a two-hander: the offhand counts for nothing
+      const g=mk('greatsword',10,0),a=stats({...e,weapon:g}),b=stats({...e,weapon:g,offhand:null});o.twoh=[a.hp,b.hp,a.block,b.block];
+      // armour cap and the damage it takes off (after block)
+      e.armour.sub=0.5;e.armour.aff={armour:0.3};o.cap=stats().armour;
+      e.armour.sub=0.25;e.armour.aff={};e.offhand.sub=0;R.hero.immune=0;R.hero.hp=1e9;const hp0=R.hero.hp;damageHero({dmg:100,x:R.hero.x,y:R.hero.y});o.hit=hp0-R.hero.hp;
+      return o;})()""")
+    close = lambda a, b: abs(a - b) < 1e-9 * max(1, abs(b))
+    check('stats: Max HP = 100 + offhand, armour, helmet and boots main stats; block from the shield, armour from the armour substat',
+          close(*r['hp']) and close(*r['block']) and close(*r['armour']) and not errors, (r, errors))
+    check('stats: crit chance adds the helmet and ring substats, crit damage the ring main stat, regen the boots substat; toughness = HP ÷ ((1 − block)(1 − armour))',
+          close(*r['crit']) and close(*r['cdmg']) and close(*r['regen']) and close(*r['tough']), r)
+    e = r['empty']
+    check('stats: an empty slot counts as nothing; with a two-hander the offhand adds no HP and no block',
+          close(e[0], e[1]) and e[2] == 0 and close(e[3], 0.05) and close(e[4], 2) and close(e[5], 0.02) and close(r['twoh'][0], r['twoh'][1]) and r['twoh'][2] == r['twoh'][3] == 0, (e, r['twoh']))
+    check('stats: armour is capped at 60%; a 100-damage hit with 25% armour (no block) takes 75 HP',
+          close(r['cap'], 0.60) and abs(r['hit'] - 75) < 1e-6, (r['cap'], r['hit']))
+    await page.context.close()
+
+
+async def test_power_and_equip_best(browser):
+    """v0.5.0: Power in the Gear header = powerOf(stats()); the card's Power change = compare(); ▲ = score > UPGRADE_MIN; Equip best per slot."""
+    page, errors = await open_game(browser, STILL)
+    await page.evaluate("""seedRnd(5);S.level=20;S.best=30;const mk=(k,il,rar)=>{const it=makeItem(k,il,rar);it.aff={};return it;};
+      S.equip.helmet=mk('helmet',10,0);S.equip.ring=null;
+      window.__h1=mk('helmet',30,1);window.__h2=mk('helmet',30,2);window.__h0=mk('helmet',2,0);window.__w=mk('blunt',60,3);window.__s=mk('shield',60,3);window.__r=mk('ring',5,0);
+      S.inv=[__h0,__h1,__w,__s,__h2,__r];dirty();0""")
+    await page.click('[data-tab=gear]')
+    await page.evaluate("renderPanel();updateHud()")  # no frame loop under STILL: draw the panel once by hand
+    r = await page.evaluate("""(()=>{const o={head:document.getElementById('shpow').textContent,want:'Power '+fmt(powerOf(stats())),
+      up:[...document.querySelectorAll('#panel .grid .tile[data-id]')].map(t=>[!!t.querySelector('.tup'),compare(S.inv.find(i=>i.id===t.dataset.id)).score>UPGRADE_MIN]),
+      dpf:fmt(Math.abs(Math.round(compare(__h2).dPower))),dp:compare(__h2).dPower};return o;})()""")
+    await card(page, await page.evaluate("__h2.id"))
+    cardv = await page.evaluate("document.querySelector('#modal .ipow .v').textContent")
+    check('power: the Gear header shows Power = fmt(powerOf(stats())); a bag tile has ▲ exactly when its Power ratio is above UPGRADE_MIN; the card\'s "Power if equipped" is compare().dPower',
+          r['head'] == r['want'] and r['up'] and all(a == b for a, b in r['up']) and any(a for a, _ in r['up']) and r['dp'] > 0 and cardv.startswith('+' + r['dpf']) and '▲' in cardv and not errors,
+          (r, cardv, errors))
+    await page.evaluate(CLEAR_MODALS)
+    w0 = await page.evaluate("({kind:S.equip.weapon.kind,off:S.equip.offhand.id,p0:powerOf(stats()),gains:[__h1,__h2,__h0].map(h=>compare(h).dPower)})")
+    await page.click('[data-a=equipBest]')
+    await page.evaluate("renderPanel()")
+    a = await page.evaluate("""({helmet:S.equip.helmet.id===__h2.id,ring:S.equip.ring?.id===__r.id,kind:S.equip.weapon.kind,off:S.equip.offhand.id,
+      gain:powerOf(stats()),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|'),inv:S.inv.map(i=>i.id)})""")
+    want = f"Equipped 2 items (+{await page.evaluate(f'fmt(Math.round({a['gain']}-{w0['p0']}))')} Power)"
+    check('equip best: per slot the item with the highest Power gain (the best of 3 helmets; a ring into the empty slot); never another weapon type; nothing in the offhand with a two-hander; toast "Equipped 2 items (+N Power)"',
+          a['helmet'] and a['ring'] and a['kind'] == w0['kind'] == 'greatsword' and a['off'] == w0['off'] and max(w0['gains']) == w0['gains'][1]
+          and want in a['toast'], (a, w0, want))
+    await page.evaluate("document.getElementById('toasts').innerHTML=''")
+    await page.click('[data-a=equipBest]')
+    await page.evaluate("renderPanel()")
+    t = await page.evaluate("document.getElementById('toasts').textContent")
+    check('equip best: a second tap says "Already wearing your best"', 'Already wearing your best' in t, t)
+    await page.context.close()
+
+
+async def test_drop_kinds(browser):
+    """v0.5.0: over 10,000 seeded drops the kinds follow the slot weights (±2%); the drop chance is unchanged."""
+    page, errors = await open_game(browser, STILL)
+    r = await page.evaluate("""(()=>{seedRnd(21);const c={};for(let k=0;k<10000;k++){const x=rollKind();c[x]=(c[x]||0)+1;}
+      S.inv=[];S.autoSalv=0;let n=0;const m0=makeItem;makeItem=(...a)=>{n++;return m0(...a);};dropItem(10,false,100,100);makeItem=m0;
+      return {c,chance:DROP_CHANCE,items:n,bag:S.inv.length,dpr:DPR_MAX};})()""")
+    tot = 25 + 15 * 5
+    want = {'greatsword': 12.5 / tot, 'blunt': 12.5 / tot, **{k: 15 / tot for k in ('shield', 'armour', 'helmet', 'boots', 'ring')}}
+    got = {k: v / 10000 for k, v in r['c'].items()}
+    check('drops: over 10,000 seeded drops, weapon 25 (half greatsword, half hammer), shield, armour, helmet, boots and ring 15 each, all within ±2%',
+          set(got) == set(want) and all(abs(got[k] - want[k]) <= 0.02 for k in want) and not errors, got)
+    check('drops: the drop chance is unchanged (3%) and one drop is still one item', r['chance'] == 0.03 and r['items'] == 1 and r['bag'] == 1, r)
+    check('canvas: sharpness is capped at 2× (DPR_MAX) so phones stay fast', r['dpr'] == 2, r['dpr'])
+    await page.context.close()
+
+
 
 
 async def test_save_backup(browser):
@@ -3063,7 +3302,7 @@ async def test_save_backup(browser):
           and after['kept'] == old and after['saved'] == 25 and 'Previous save restored' in after['toast'] and not errors, (row, ask, after, dialogs, errors))
     await page.context.close()
     # A current save makes no backup, and the row stays hidden; a v13 save gets the build stamp on its next save
-    cur = dict(old, v=SAVE_V, build='0.4.999', picks={'greatsword': {}, 'shield': {}, 'blunt': {}})
+    cur = dict(as_v16(old), build='0.4.999', picks={'greatsword': {}, 'shield': {}, 'blunt': {}})
     page, errors = await open_game(browser, seed(cur))
     await page.evaluate("document.getElementById('modal').classList.remove('show')")
     await page.click('[data-a=settings]')
@@ -3148,7 +3387,11 @@ async def test_map_chapter(browser):
     rows = r['rows']
     check('chapter sheet: header (Chapter 5 of 5 · World boss chapter, place, cleared count) and 10 rows; 5-5 is the champion, 5-10 the world boss with its name',
           r['shown'] and 'Chapter 5 of 5 · World boss chapter' in r['head'] and 'Launch site' in r['head'] and '6 / 10 cleared' in r['head'] and len(rows) == 10
-          and [x[1] for x in rows] == ['norm'] * 4 + ['champ'] + ['norm'] * 4 + ['boss'] and rows[4][2] == 'Champion' and rows[9][2] == 'World boss · The Overseer', r)
+          and [x[1].replace(' done', '') for x in rows] == ['norm'] * 4 + ['champ'] + ['norm'] * 4 + ['boss'] and rows[4][2] == 'Champion' and rows[9][2] == 'World boss · The Overseer', r)
+    sq = await page.evaluate("""(()=>{const s=getComputedStyle(document.documentElement).getPropertyValue('--sky').trim(),t=document.createElement('i');t.style.background=s;document.body.append(t);
+      const sky=getComputedStyle(t).backgroundColor;t.remove();return {sky,bg:[...document.querySelectorAll('#mapsheet .mk.norm')].map(m=>getComputedStyle(m).backgroundColor)}})()""")
+    check('chapter sheet: cleared stages (5-1 to 5-6) are marked done and their squares are filled blue; the rest stay open',
+          [' done' in x[1] for x in rows] == [True] * 6 + [False] * 4 and [b == sq['sky'] for b in sq['bg']] == [True] * 5 + [False] * 3, (sq, rows))
     check('chapter sheet: Go for every stage you can reach (index ≤ best + 1), "You are here" on the current one, "clear 5-7 first" on the rest',
           [x[3] for x in rows] == ['go:40', 'go:41', 'go:42', 'go:43', 'go:44', 'here', 'go:46', 'clear 5-7 first', 'clear 5-7 first', 'clear 5-7 first'], rows)
     await page.click('[data-a=mapSheetClose]')
@@ -3266,7 +3509,7 @@ async def test_map_test_mode(browser):
     page, errors = await open_game(browser, seed(old))
     m = await page.evaluate(f"({{t:S.test,v:S.v,best:S.best,b:JSON.parse(localStorage.getItem('{BACKUP}'))}})")
     check('test mode: shown with ?test in the address (still off); a v14 save migrates to v15 with test mode off and is backed up first',
-          q and m['t'] is False and m['v'] == SAVE_V == 15 and m['best'] == 30 and m['b'] and m['b']['v'] == 14 and m['b']['save'] == old and not errors, (q, m['t'], m['v'], m['b'] and m['b']['v'], errors))
+          q and m['t'] is False and m["v"] == SAVE_V and m['best'] == 30 and m['b'] and m['b']['v'] == 14 and m['b']['save'] == old and not errors, (q, m['t'], m['v'], m['b'] and m['b']['v'], errors))
     await page.context.close()
 
 
@@ -3306,12 +3549,14 @@ async def test_map_art(browser):
             p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / 'tools/sprites/build.py'), '--out', d, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
             out = (await p.communicate())[0].decode('utf-8', 'replace')
             code = p.returncode
-            same = [f.name for f in (ROOT / 'assets/sprites/map').glob('*.png') if (Path(d) / 'assets/sprites/map' / f.name).read_bytes() != f.read_bytes()]
+            # pixels, not file bytes: Pillow versions compress the same picture differently
+            px = lambda f: (lambda im: (im.size, im.tobytes()))(Image.open(f).convert('RGBA'))
+            same = [f.name for f in (ROOT / 'assets/sprites/map').glob('*.png') if px(Path(d) / 'assets/sprites/map' / f.name) != px(f)]
             js_same = (Path(d) / 'js/sprites.js').read_text() == read('js/sprites.js')
             json_same = json.loads((Path(d) / 'assets/sprites/sprites.json').read_text()) == json.loads(read('assets/sprites/sprites.json'))
         if code == 0 and not same and js_same and json_same:
             REBUILD_OK.write_text(stamp)
-    check('map art: transparent outside the planets; the Earth disc is solid with one clean span per row; build.py rebuilds the map sprites byte for byte, sprites.json and sprites.js too',
+    check('map art: transparent outside the planets; the Earth disc is solid with one clean span per row; build.py rebuilds the map sprites pixel for pixel, sprites.json and sprites.js too',
           not outside and not any(corners) and spans and code == 0 and not same and js_same and json_same, (len(outside), corners, spans, same, js_same, json_same, out[-400:]))
 
 
@@ -3364,7 +3609,7 @@ TESTS = (test_boot_and_fight, test_old_save_migrates, test_offline, test_offline
          test_worlds, test_scene_snapshots, test_scenes, test_chapter_banner, test_world_boss,
          test_buckets, test_caps, test_damage_counter, test_balance_bot,
          test_par, test_sweep_builds, test_sweep_checkpoints, test_sweep_smoke, test_lost_canvas, test_reload_guard,
-         test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks, test_save_backup, test_salvage_curve, test_hunter_tuning, test_bot_gold, test_perf_check,
+         test_picks, test_v12_migrates_to_v13, test_sweep_boss, test_elites, test_elite_pack, test_champion, test_bleed_ticks, test_save_backup, test_v15_saves_migrate, test_slots_and_items, test_slot_stats, test_power_and_equip_best, test_drop_kinds, test_salvage_curve, test_hunter_tuning, test_bot_gold, test_perf_check,
          test_map_button, test_map_nodes, test_map_chapter, test_map_zoom, test_map_system, test_map_test_mode, test_map_art)
 PARALLEL = int(os.environ.get('TEST_PARALLEL') or max(2, min(8, (os.cpu_count() or 4) // 2)))  # more at once makes the timing-based fight tests flaky
 # How long each test took last time (local, not committed): the slowest start first, so none of them is left running alone at the end

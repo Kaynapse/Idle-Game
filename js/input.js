@@ -10,15 +10,14 @@ function onAction(el){const a=el.dataset.a;
  else if(a==='pick'){const {p,ms,id}=el.dataset;if(mutState(p,+ms,id)!=='avail')return;S.picks[p][ms]=id;play('mutation');toast('Mutation chosen: '+MUT[p][ms].find(x=>x[0]===id)[1]);}
  else if(a==='mut'){R.mutSel={p:el.dataset.p,ms:+el.dataset.ms,id:el.dataset.id};dirty();return;}
  else if(a==='resetPicks'){S.picks[el.dataset.p]={};R.mutSel=null;toast(PATHS[el.dataset.p].n+' picks reset');}
- else if(a==='equip'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const it=S.inv[i],slot=it.kind==='shield'?'shield':'weapon';
-  delete it.fresh;S.inv[i]=S.equip[slot];S.equip[slot]=it;R.hero.hp=Math.min(R.hero.hp,stats().hp);R.hero.target=null;// swapping never heals
-  closeCard();}
+ else if(a==='equip'){const it=S.inv.find(x=>x.id===el.dataset.id);if(!it)return;wear(it);closeCard();}// swapping never heals
+ else if(a==='equipBest'){const r=equipBest();toast(r.n?`Equipped ${r.n} item${r.n>1?'s':''} (+${fmt(Math.round(r.gain))} Power)`:'Already wearing your best');}
+ else if(a==='gearView'){R.gearView=el.dataset.k||null;showTabs();return;}
  else if(a==='salv'){const i=S.inv.findIndex(x=>x.id===el.dataset.id);if(i>=0&&!S.inv[i].locked){S.gold+=salvageGold(S.inv[i].ilvl,S.inv[i].rar);S.inv.splice(i,1);}closeCard();}
  else if(a==='lock'){const it=findItem(el.dataset.id);if(it){it.locked=!it.locked;if(R.salv)R.salv.delete(it.id);if(R.card===it.id)openCard(it.id);}}
  else if(a==='buyBag'){const c=bagCost();if(S.bagRows>=BAG.maxRows||S.gold<c)return;S.gold-=c;S.bagRows++;play('buy');toast(`Bag expanded to ${invCap()} slots`);}
  else if(a==='card'){openCard(el.dataset.id);return;}
  else if(a==='stat'){R.statOpen=R.statOpen===el.dataset.k?null:el.dataset.k;dirty();return;}// one breakdown open at a time
- else if(a==='filter'){R.bagFilter=el.dataset.k;dirty();return;}
  // Salvage mode: tap tiles or quick chips to select, then the red button salvages right away (it is the confirmation)
  else if(a==='salvMode'){R.salv=new Set();showTabs();return;}
  else if(a==='salvCancel'){R.salv=null;showTabs();return;}

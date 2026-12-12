@@ -37,10 +37,10 @@ const salvOf=it=>typeof salvageGold==='function'?salvageGold(it.ilvl,it.rar):sal
 const salvage=it=>{const g=salvOf(it);S.gold+=g;__salv+=g;};
 const _give=giveItem;giveItem=it=>{const g=S.gold,kept=_give(it);__salv+=S.gold-g;return kept;};
 S.autoSalv=1;
-// --weapon: start with that weapon, then use only that type (and shields, if it leaves a hand free)
+// --weapon: start with that weapon, then use only that type (and shields, if it leaves a hand free); armour, helmets, boots and rings always
 const ONLY=window.__weapon||null;
 if(ONLY&&S.equip.weapon.kind!==ONLY){const i=S.inv.findIndex(x=>x.kind===ONLY),it=i<0?makeItem(ONLY,0,0):S.inv[i];if(i>=0)S.inv[i]=S.equip.weapon;S.equip.weapon=it;}
-const usable=it=>!ONLY||it.kind===ONLY||(it.kind==='shield'&&!WEP[ONLY].twoHand);
+const usable=it=>!ONLY||it.kind===ONLY||!WEP[it.kind]&&(it.kind!=='shield'||!WEP[ONLY].twoHand);
 window.__seen={weapons:{},crit:0,block:0,aspd:0};// what the hero used, and the highest value of each capped stat
 // The bucket report (see the top of this file). Reading it starts the next combat-pick measurement.
 function bucketReport(i){const p=powerBuckets(),cm=combatMult(),par=parRatio(stats(),i,combatMult(true)),by=R.dmgBy;R.dmgBy={};R.dmgBase=0;
@@ -54,9 +54,10 @@ function botTick(){
  // training: buy cheapest affordable repeatedly
  for(let g=0;g<50;g++){let best=null,bc=1e300;for(const k in TRAIN){const t=TRAIN[k],l=S.training[k];if(t.max&&l>=t.max)continue;const c=trainCost(k,l);if(c<bc){bc=c;best=k;}}
   if(best&&S.gold>=bc){S.gold-=bc;__spent+=bc;S.training[best]++;}else break;}
- // equip best upgrade
- let bi=-1,bs=1.005;S.inv.forEach((it,i)=>{const s=compare(it).score;if(s>bs){bs=s;bi=i;}});
- if(bi>=0){const it=S.inv[bi],slot=it.kind==='shield'?'shield':'weapon';S.inv[bi]=S.equip[slot];S.equip[slot]=it;}
+ // equip: Equip best (per slot, the bag item with the highest Power gain, same weapon type); without --weapon also a better weapon of the other type
+ if(typeof equipBest==='function'){equipBest();if(!ONLY){let best=null,bs=UPGRADE_MIN;for(const it of S.inv)if(WEP[it.kind]){const s=compare(it).score;if(s>bs){bs=s;best=it;}}if(best)wear(best);}}
+ else{let bi=-1,bs=1.005;S.inv.forEach((it,i)=>{const s=compare(it).score;if(s>bs){bs=s;bi=i;}});// builds before v0.5.0
+  if(bi>=0){const it=S.inv[bi],slot=it.kind==='shield'?'shield':'weapon';S.inv[bi]=S.equip[slot];S.equip[slot]=it;}}
  if(S.inv.length>=invCap()-2){const keep=S.inv.filter(x=>compare(x).score>1.005||x.rar>=2).slice(-20);for(const it of S.inv)if(!keep.includes(it))salvage(it);S.inv=keep;}// a full bag: salvage the rest
  // mutation picks: first option
  for(const p in PATHS)for(const ms of msFor(p))if(S.mastery[p].lvl>=ms&&!S.picks[p][ms])S.picks[p][ms]=MUT[p][ms][0][0];
@@ -67,8 +68,8 @@ function botTick(){
  const i=stageIdx();
  if(cur&&(i!==cur.idx||S.best>=cur.idx)){cur.cleared=S.best>=cur.idx;cur.dur=+(__t-cur.t0).toFixed(1);cur.end=cur.cleared?'kill':(lastMsg.startsWith("Time")?'timeout':'death');__log.push(cur);cur=null;}
  if(!cur&&isBoss()&&i>S.best){const b=R.enemies.find(e=>e.boss);if(b){const st=stats();
-  cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
-   ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};
+  cur={idx:i,stage:S.chapter+'-'+S.stage,t0:__t,lvl:S.level,power:Math.round(powerOf(st)),heroHp:Math.round(st.hp),dps:Math.round(dpsOf(st)),bossHp:Math.round(b.max),bossHit:Math.round(b.dmg),regen:st.regen,block:+st.block.toFixed(2),
+   ttk:+(b.max/dpsOf(st)).toFixed(1),ttd:+(st.hp/Math.max(1,b.dmg/(typeof BOSS==='object'?BOSS.atk:1.2)*(1-Math.min(st.block,0.75))*(1-(st.armour||0))-st.hp*st.regen)).toFixed(1),weapon:S.equip.weapon.kind};
   if(!reported.has(i)){reported.add(i);cur.report=bucketReport(i);}}}}
 window.__snap=()=>({falls:R.fails||0,stage:S.chapter+'-'+S.stage,best:S.best,lvl:S.level,dps:Math.round(dpsOf(stats())),earned:S.gold+__spent,spent:__spent,salv:__salv,tally:{...R.tally},
  train:Object.keys(TRAIN).map(k=>{const t=TRAIN[k],l=S.training[k];return [t.n,l,t.max&&l>=t.max?null:Math.round(trainCost(k,l))];})});

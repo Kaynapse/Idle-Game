@@ -18,9 +18,10 @@ let tab='hero',isDirty=true;const dirty=()=>{isDirty=true;};
 // stays on top); the same tab, ✕, a tap on the strip or a swipe down closes it. Wide screens: the menu is the right-hand panel.
 const WIDE_MQ=matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)');let panelOpen=false;
 const panelShown=()=>panelOpen||WIDE_MQ.matches;
-const TAB_TITLE={hero:'Hero',mastery:'Mastery',gear:'Gear'};
-function showTabs(){const on=panelShown();$('app').classList.toggle('sheeton',panelOpen&&!WIDE_MQ.matches);if(!(on&&tab==='gear'))R.salv=null;
- $('sheettitle').textContent=tab==='gear'&&R.salv?'Salvage':TAB_TITLE[tab];
+const TAB_TITLE={hero:'Hero',mastery:'Mastery',gear:'Equipment'};
+const gearTitle=()=>R.salv?'Salvage':R.gearView==='stats'?'Stats':TAB_TITLE.gear;
+function showTabs(){const on=panelShown();$('app').classList.toggle('sheeton',panelOpen&&!WIDE_MQ.matches);if(!(on&&tab==='gear'))R.salv=R.gearView=null;
+ $('sheettitle').textContent=tab==='gear'?gearTitle():TAB_TITLE[tab];
  for(const o of document.querySelectorAll('.tab[data-tab]'))o.classList.toggle('act',on&&o.dataset.tab===tab);dirty();}
 function closeSheet(){if(!panelOpen)return;panelOpen=false;showTabs();}
 // Combat strip: flashes when the hero falls (or a boss outlasts the timer) or the stage changes, so it's noticed from a menu.
@@ -38,16 +39,15 @@ const fightLeft=()=>isBoss()?R.bossT:R.champ?.e?R.champT:0, urgentAt=()=>isBoss(
 function flashMeter(){const b=$('stwrap');b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');}
 WIDE_MQ.addEventListener('change',showTabs);
 const itemName=it=>`${RAR[it.rar].n} ${KIND_NAME[it.kind]}`;
-const findItem=id=>S.inv.find(x=>x.id===id)||Object.values(S.equip).find(x=>x.id===id);
+const findItem=id=>S.inv.find(x=>x.id===id)||Object.values(S.equip).find(x=>x?.id===id);
 const isEquipped=it=>Object.values(S.equip).includes(it);
 // Upgrades in the bag (▲), recomputed only when the bag, equipment, level, training or picks change.
 let upKey='',upIds=new Set();
-function upgrades(){const k=S.inv.map(i=>i.id).join()+'|'+S.equip.weapon.id+'|'+S.equip.shield.id+'|'+S.level+JSON.stringify(S.training)+JSON.stringify(S.picks);
- if(k!==upKey){upKey=k;upIds=new Set(S.inv.filter(it=>compare(it).score>1.005).map(it=>it.id));}return upIds;}
+function upgrades(){const k=S.inv.map(i=>i.id).join()+'|'+SLOTS.map(s=>S.equip[s.id]?.id).join()+'|'+S.level+JSON.stringify(S.training)+JSON.stringify(S.picks);
+ if(k!==upKey){upKey=k;upIds=new Set(S.inv.filter(it=>compare(it).score>UPGRADE_MIN).map(it=>it.id));}return upIds;}
 const isUpgrade=it=>upgrades().has(it.id);
-// What gear adds: "base" is the hero with starter gear (same weapon type, Common, iLvl 0, no extra stats); gear is the rest.
+// What gear adds: "base" is the hero with starter gear (same weapon type, Common, iLvl 0, no bonus lines, the 4 other slots empty); gear is the rest.
 const baseEquip=()=>starterEquip(S.equip.weapon.kind);
-function gearAff(){const A={};for(const it of twoHanded()?[S.equip.weapon]:[S.equip.weapon,S.equip.shield])for(const k in (it.aff||{}))A[k]=(A[k]||0)+it.aff[k];return A;}
 // Chrome icons: thin lines in the colour of the text (index.html draws its own in the same style)
 const SVG_LINE='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"';
 const UI_ICON={x:'<path d="M6 6l12 12M18 6L6 18"/>',right:'<path d="M9 5l7 7-7 7"/>',left:'<path d="M15 5l-7 7 7 7"/>',sort:'<path d="M8 4v15M4.5 15.5L8 19l3.5-3.5M16 20V5M12.5 8.5L16 5l3.5 3.5"/>'};
@@ -56,37 +56,60 @@ const lineIcon=(inner,s=18)=>`<svg width="${s}" height="${s}" ${SVG_LINE}>${inne
 const SVG_OUT='viewBox="0 0 24 24" fill="none" stroke="#14101e" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"';
 const ICON={greatsword:'<path d="M14.5 3H21v6.5L9.5 21 3 14.5z" fill="currentColor"/><path d="M8 13l3 3"/>',
  blunt:'<path d="M12.5 10L4 20.5" stroke-width="5.4"/><path d="M12.5 10L4 20.5" stroke="currentColor" stroke-width="2.6"/><rect x="9" y="2.5" width="12.5" height="8" rx="1.8" fill="currentColor"/>',
- shield:'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/>'};
+ shield:'<path d="M12 2.5l8.5 3.2v6.1c0 5.3-3.7 8.5-8.5 9.7-4.8-1.2-8.5-4.4-8.5-9.7V5.7z" fill="currentColor"/>',
+ armour:'<path d="M8 3l4 2 4-2 5 3-2 5-2-1v11H7V10l-2 1-2-5z" fill="currentColor"/>',
+ helmet:'<path d="M4 15a8 8 0 0 1 16 0v5h-5v-5h-6v5H4z" fill="currentColor"/>',
+ boots:'<path d="M7 3h7v10l7 3v5H5V13z" fill="currentColor"/>',
+ ring:'<circle cx="12" cy="14.5" r="6" stroke="currentColor" stroke-width="3"/><path d="M9 6l3-3.5L15 6l-3 2.5z" fill="currentColor"/>'};
 // Item icons are pixel art (32×32, shown at whole multiples); a kind without one, or one that failed to load, keeps the drawn icon.
 const svgIcon=(k,s=30)=>`<svg width="${s}" height="${s}" ${SVG_OUT}>${ICON[k]}</svg>`;
 const icon=(k,s=32)=>{const f=iconFile(k);return f?`<img class="pxi" src="${SPRITE_DIR+f}" width="${s}" height="${s}" alt="" draggable="false">`:svgIcon(k,s);};
 // Padlock: closed = locked, open shackle = unlocked
 const lockSvg=(on,s=14)=>lineIcon(`<rect x="6" y="11" width="12" height="9"/><path d="${on?'M8.5 11V8a3.5 3.5 0 0 1 7 0v3':'M8.5 11V6.5a3.5 3.5 0 0 1 7 0'}"/>`,s);
-const handText=it=>it.kind==='shield'?'Shield':WEP[it.kind].twoHand?'Two-handed':'One-handed';
+const handText=it=>WEP[it.kind]?(WEP[it.kind].twoHand?'Two-handed':'One-handed'):KIND_NAME[it.kind];
 // One item tile: rarity edge and tint, icon, item level, ▲ upgrade, padlock; a gold NEW pill while new (card not opened yet),
 // an accent E on equipped items.
 function tile(it,salv){const up=!isEquipped(it)&&isUpgrade(it),sel=salv&&R.salv.has(it.id),off=salv&&it.locked;
  const lab=`${itemName(it)}, iLvl ${it.ilvl}${up?', upgrade':''}${it.locked?', locked':''}${it.fresh?', new':''}${sel?', selected':''}`;
  return `<button class="tile${it.fresh?' fresh':''}${sel?' sel':''}" style="--rc:${RAR[it.rar].c}" data-a="${salv?'salvSel':'card'}" data-id="${it.id}" aria-label="${lab}"${off?' disabled':''}${salv?` aria-pressed="${sel}"`:''}>
-  ${icon(it.kind)}<span class="til">${it.ilvl}</span>${up?'<span class="tup">▲</span>':''}${it.locked?`<span class="tlk">${lockSvg(true)}</span>`:''}${it.fresh?'<span class="tnew">NEW</span>':isEquipped(it)?'<span class="teq" aria-hidden="true">E</span>':''}
+  ${icon(it.kind)}<span class="til">iL ${it.ilvl}</span>${up?'<span class="tup">▲</span>':''}${it.locked?`<span class="tlk">${lockSvg(true)}</span>`:''}${it.fresh?'<span class="tnew">NEW</span>':isEquipped(it)?'<span class="teq" aria-hidden="true">E</span>':''}
   ${sel?'<span class="tck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span>':''}</button>`;}
-// Item card (modal): stats, extra stats, comparison with what's equipped, Equip / Lock / Salvage. Equipped items: Lock only.
-function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,up=!eq&&isUpgrade(it),kv=(k,v)=>`<span class="k">${k}</span><span class="v">${v}</span>`;
- const base=it.kind==='shield'?kv('HP','+'+fmt(it.val))+kv('Block',Math.round(it.block*100)+'%')
-  :kv('Damage',fmt(it.val*WEP[it.kind].mult))+kv('Attack speed',WEP[it.kind].aps+'/s')+(it.hp?kv('Bonus HP','+'+fmt(it.hp)):'');
- const aff=Object.entries(it.aff||{}).map(([k,v])=>`<span>${affText(k,v)}</span>`).join('');
- let cmp='',note='';
- if(!eq){const r=compare(it),part=(x,n)=>{const p=Math.round((x-1)*100);return `<span>${n} <b class="${p>0?'up':p<0?'down':''}">${p>0?'+':''}${p}%</b></span>`;};
-  cmp=`<div class="cmp">${Math.abs(r.d-1)<0.005&&Math.abs(r.t-1)<0.005?'<span>Same as equipped</span>':part(r.d,'DPS')+part(r.t,'Toughness')}</div>`;
-  if(it.kind!=='shield'&&!!WEP[it.kind].twoHand!==twoHanded())note=`<p class="small">${WEP[it.kind].twoHand?'Your shield is unused with this weapon.':'Your shield comes back into use with this weapon.'}</p>`;}
+// Item stat rows: the slot's main stat and substat, as shown (weapon damage includes the weapon type's multiplier)
+const pct1=x=>trim1(x*100)+'%';
+const STAT_ROW={dmg:['Damage',it=>it.main*WEP[it.kind].mult,fmt],hpFlat:['Max HP',it=>it.main,fmt],cdmg:['Crit damage',it=>it.main,pct1],
+ aspdType:['Attack speed',it=>it.sub,x=>+x.toFixed(2)+'/s'],block:['Block',it=>it.sub,pct1],armour:['Armour',it=>it.sub,pct1],
+ crit:['Crit chance',it=>it.sub,pct1],regen:['Regen',it=>it.sub,x=>trim1(x*100)+'%/s']};
+function itemRow(it,cur,k,lab){const [n,v,f]=STAT_ROW[k],x=v(it),d=cur?x-v(cur):x,show=!isEquipped(it)&&Math.abs(d)>1e-9;
+ return `<div class="irow"><span class="k">${lab} · ${n}</span><span class="v">${k==='aspdType'?'':'+'}${f(x)}</span><span class="d ${d>0?'up':'down'}">${show?sgn(d,f):''}</span></div>`;}
+// A slot on the Gear tab's doll: the worn item (rarity edge, ▲ when the bag holds an upgrade for this slot, item level),
+// "Empty", or "2H held" for a shield next to a two-handed weapon. The Forge +N corner arrives with the Forge.
+function slotTile(sid){const it=S.equip[sid],lab=SLOT[sid].n;
+ const up=S.inv.some(x=>x.slot===sid&&isUpgrade(x));
+ let t;
+ if(!it)t=`<div class="tile slot0" aria-label="${lab}: empty"><span>Empty</span></div>`;
+ else if(sid==='offhand'&&twoHanded())t=`<button class="tile held" data-a="card" data-id="${it.id}" aria-label="${lab}: ${itemName(it)}, unused with a two-handed weapon">${icon(it.kind)}<span>2H held</span></button>`;
+ else t=`<button class="tile" style="--rc:${RAR[it.rar].c}" data-a="card" data-id="${it.id}" aria-label="${lab}: ${itemName(it)}, iLvl ${it.ilvl}${up?', upgrade in bag':''}">${icon(it.kind)}<span class="til">iL ${it.ilvl}</span>${up?'<span class="tup">▲</span>':''}</button>`;
+ return `<div class="dslot" data-slot="${sid}">${t}<span class="dlab">${lab}</span></div>`;}
+// Item card (modal): Power if equipped, main stat and substat against what's worn, bonus lines, the scroll line (later),
+// what it's compared with, then Equip / Lock / Salvage. Equipped items: Lock only.
+function cardHtml(it){const eq=isEquipped(it),c=RAR[it.rar].c,sl=SLOT[it.slot],cur=eq?null:S.equip[it.slot],up=!eq&&isUpgrade(it);
+ const aff=Object.entries(it.aff||{}).map(([k,v])=>`<div class="irow line"><span>${affText(k,v)}</span></div>`).join('');
+ let pow='',note='';
+ if(!eq){const d=Math.round(compare(it).dPower);pow=`<b class="${d>0?'up':d<0?'down':''}">${d>0?'+':d<0?'−':'±'}${fmt(Math.abs(d))}${up?' ▲':''}</b>${cur?'':'<span class="small"> (empty slot)</span>'}`;
+  const two=WEP[it.kind]?.twoHand;
+  if(it.slot==='offhand'&&twoHanded()||two&&!twoHanded()&&S.equip.offhand)note='Your shield is unused with this weapon';
+  else if(it.slot==='weapon'&&!two&&twoHanded()&&S.equip.offhand)note='Your shield comes back into use with this weapon';}
  return `<div class="ihead"><div class="tile big" style="--rc:${c}">${icon(it.kind,64)}</div>
-  <div class="iname"><h2 style="color:${RAR[it.rar].t}">${itemName(it)}</h2><span class="small">${handText(it)} · iLvl ${it.ilvl}</span>
-  ${up?'<span class="upb">▲ Upgrade</span>':''}${eq?'<span class="eqb">Equipped</span>':''}</div>
+  <div class="iname"><h2 style="color:${RAR[it.rar].t}">${RAR[it.rar].n} ${KIND_NAME[it.kind].toLowerCase()}</h2><span class="inm">${KIND_NAME[it.kind]}${WEP[it.kind]?' · '+handText(it):''}</span><span class="small">Item level ${it.ilvl}</span>
+  ${eq?'<span class="eqb">Equipped</span>':''}</div>
   <button class="xbtn cardx" data-a="closeModal" aria-label="Close">${uiIcon('x')}</button></div>
-  <div class="istats">${base}</div>${aff?`<div class="iaff">${aff}</div>`:''}${cmp}${note}
+  ${eq?'':`<div class="ipow"><span class="k">Power if equipped</span><span class="v">${pow}</span></div>`}
+  <div class="istats">${itemRow(it,cur,sl.main,'Main')}${itemRow(it,cur,sl.sub,'Substat')}</div>
+  <div class="iaff"><span class="sgrp">Bonus lines</span>${aff||'<div class="irow line none"><span>None</span></div>'}<div class="irow scrl"><span>Scroll line · empty</span></div></div>
+  ${eq?'':`<p class="small ivs">vs equipped: ${cur?`${RAR[cur.rar].n} ${KIND_NAME[cur.kind].toLowerCase()}, iL ${cur.ilvl}`:'empty slot'}</p>`}${note?`<p class="small inote">${note}</p>`:''}
   <div class="iacts">${eq?'':`<button class="btn gold" data-a="equip" data-id="${it.id}">Equip</button>`}
   <button class="btn lockb" data-a="lock" data-id="${it.id}" aria-pressed="${!!it.locked}" aria-label="${it.locked?'Unlock item':'Lock item'}">${lockSvg(it.locked,18)}</button>
-  ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage ${fmt(salvageGold(it.ilvl,it.rar))} g</button>`}</div>`;}
+  ${eq?'':`<button class="btn" data-a="salv" data-id="${it.id}"${it.locked?' disabled':''}>Salvage +${fmt(salvageGold(it.ilvl,it.rar))} g</button>`}</div>`;}
 function closeCard(){if(R.card){R.card=null;$('modal').classList.remove('show');}}
 function openCard(id){const it=findItem(id);if(!it)return;if(it.fresh){delete it.fresh;saveGame();dirty();}
  showModal(cardHtml(it),'icard',it.rar>=2?RAR[it.rar].c:'');R.card=id;}// Rare and Epic are reward moments
@@ -101,39 +124,46 @@ const salvGroup=k=>{const f=SALV_CHIPS.find(c=>c[0]===k)[2];return S.inv.filter(
 const salvChipOn=k=>{const g=salvGroup(k);return g.length>0&&g.every(it=>R.salv.has(it.id));};
 function salvPicked(){const list=S.inv.filter(it=>R.salv.has(it.id)&&!it.locked);return{list,gold:list.reduce((a,it)=>a+salvageGold(it.ilvl,it.rar),0)};}
 // Sub-tabs (chips at the top of a panel); which one is open per tab is remembered while the page is open (not saved).
-const SUBS={hero:[['training','Training'],['stats','Stats']],mastery:Object.keys(PATHS).map(p=>[p,PATHS[p].n])};
+const SUBS={mastery:Object.keys(PATHS).map(p=>[p,PATHS[p].n])};
 const activePath=()=>S.equip.weapon.kind;
 const subOf=t=>R.sub?.[t]||(t==='mastery'?activePath():SUBS[t]?.[0][0]);
 const pathPending=p=>msFor(p).some(ms=>S.mastery[p].lvl>=ms&&!S.picks[p][ms]);
-const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subOf(t)===k?'on':''}" data-a="sub" data-k="${k}">${n}${t==='mastery'?' '+S.mastery[k].lvl:''}${t==='mastery'&&pathPending(k)?'<i class="dot" aria-label="mutation to pick"></i>':''}${t==='hero'&&k==='training'?'<i class="dot gold" id="tdot" aria-label="upgrade affordable" hidden></i>':''}</button>`).join('')}</div>`;
-// Training upgrade marker (runtime only): gold ▲ when a training is affordable that you haven't seen on the Training sub-tab.
+const segHtml=t=>`<div class="seg">${SUBS[t].map(([k,n])=>`<button class="${subOf(t)===k?'on':''}" data-a="sub" data-k="${k}">${n}${t==='mastery'?' '+S.mastery[k].lvl:''}${t==='mastery'&&pathPending(k)?'<i class="dot" aria-label="mutation to pick"></i>':''}</button>`).join('')}</div>`;
+// Training upgrade marker (runtime only): gold ▲ when a training is affordable that you haven't seen on the Hero tab.
 // A training leaves "seen" once it stops being affordable, so it only comes back when one becomes newly affordable.
 const affordableTrain=()=>Object.keys(TRAIN).filter(k=>!(TRAIN[k].max&&S.training[k]>=TRAIN[k].max)&&S.gold>=trainCost(k,S.training[k]));
 function trainMarker(){const A=affordableTrain(),seen=new Set([...(R.trainSeen||[])].filter(k=>A.includes(k)));
- if(panelShown()&&tab==='hero'&&subOf('hero')==='training')A.forEach(k=>seen.add(k));R.trainSeen=seen;return A.some(k=>!seen.has(k));}
+ if(panelShown()&&tab==='hero')A.forEach(k=>seen.add(k));R.trainSeen=seen;return A.some(k=>!seen.has(k));}
 const pc=x=>Math.round(x*100)+'%',sgn=(x,f)=>(x<-1e-9?'−':'+')+f(Math.abs(x)),trim1=x=>+x.toFixed(1);
-// Hero › Stats: tiles in three groups. Tap a tile to open its breakdown: a list of sources that add up to the total.
-// Only "Without gear" and "From gear" for now (without gear = starter gear, see baseEquip); training, mastery and
-// similar can be added later as more entries in statSources() without changing the layout.
-// v: value from a stats() result · f: shown total · d: shown part (sign added)
-const bonus=k=>({v:st=>st[k]-1,f:x=>'+'+pc(x),d:pc});
-const STAT_T={dps:{n:'Damage per second',v:dpsOf,f:fmt},dmg:{n:'Damage per hit',f:fmt},aps:{n:'Attacks per second',f:x=>x.toFixed(2)},
- crit:{n:'Crit chance',f:pc},critMult:{n:'Crit damage',f:x=>'×'+x.toFixed(1),d:x=>x.toFixed(1)},
- hp:{n:'Max HP',f:fmt},block:{n:'Block',f:pc},regen:{n:'Regen',f:x=>trim1(x*100)+'%/s'},
+// Gear › Stats: Power on top, then rows in three groups (value and a one-line note). Tap a row to open its breakdown: sources
+// that add up to the total. Only "Without gear" and "From gear" for now (without gear = starter gear, see baseEquip); training,
+// mastery and similar can be added later as more entries in statSources() without changing the layout.
+// v: value from a stats() result · f: shown total · d: shown part (sign added) · note: the line under the name
+const bonus=k=>({v:st=>st[k]-1,f:x=>'+'+pc(x),d:pc,note:()=>'from bonus lines'});
+const wornMain=k=>worn(S.equip).reduce((t,it)=>t+(SLOT[it.slot].main===k?it.main:0),0);
+const STAT_T={
+ dmg:{n:'Damage',f:fmt,note:()=>{const w=S.equip.weapon;return `×${trim1(1+0.1*S.training.str)} from training, ×${WEP[w.kind].mult} ${WEP[w.kind].n}`;}},
+ aps:{n:'Attack speed',f:x=>x.toFixed(2)+'/s',note:()=>`${WEP[S.equip.weapon.kind].n} ${WEP[S.equip.weapon.kind].aps}/s, +${S.training.haste*5}% Haste`},
+ crit:{n:'Crit chance',f:pc,note:()=>`cap ${pc(CAPS.crit)}`},
+ critMult:{n:'Crit damage',v:st=>st.critMult-1,f:x=>'+'+pc(x),d:pc,note:()=>'extra damage on a crit'},
+ dps:{n:'DPS',v:dpsOf,f:fmt,note:()=>'all of the above'},
+ hp:{n:'Max HP',f:fmt,note:()=>`100 + ${fmt(wornMain('hpFlat'))} from items, then bonuses`},
+ block:{n:'Block',f:pc,note:()=>twoHanded()?'your shield is unused with this weapon':`cap ${pc(CAPS.block)}`},
+ armour:{n:'Armour',f:pc,note:()=>`less damage from each hit · cap ${pc(CAPS.armour)}`},
+ regen:{n:'Regen',f:x=>trim1(x*100)+'%/s',note:()=>'of max HP'},
  goldM:{n:'Gold',...bonus('goldM')},xpM:{n:'XP',...bonus('xpM')},dropM:{n:'Drops',...bonus('dropM')}};
+const STAT_GROUPS=[['Offence',['dmg','aps','crit','critMult','dps']],['Defence',['hp','block','armour','regen','lifesteal']],['Utility',['goldM','xpM','dropM']]];
 const statVal=(k,st)=>(STAT_T[k].v||(x=>x[k]))(st);
 function statSources(k){const t=statVal(k,stats()),b=statVal(k,stats(baseEquip()));return[{n:'Without gear',v:b},{n:'From gear',v:t-b,gear:true}];}
-function statTile(k,cls=''){const s=STAT_T[k],t=statVal(k,stats()),open=R.statOpen===k;
+function statRow(k){if(k==='lifesteal')return `<div class="statrow off"><span class="stn"><b>Lifesteal</b><span class="small">arrives with bonus lines</span></span><span class="sv">—</span></div>`;
+ const s=STAT_T[k],t=statVal(k,stats()),open=R.statOpen===k;
  const parts=open?`<span class="sbd">${statSources(k).map(p=>`<span class="${p.gear?'gear':''}"><span>${p.n}</span><b data-v="${p.v}">${p.gear?sgn(p.v,s.d||s.f):s.f(p.v)}</b></span>`).join('')}</span>`:'';
- return `<button class="stile ${cls}${open?' open':''}" data-a="stat" data-k="${k}" data-total="${t}" aria-expanded="${open}">${open||cls
-  ?`<span class="shd"><span class="sl">${s.n}</span><span class="sv">${s.f(t)}</span></span>`:`<span class="sv">${s.f(t)}</span><span class="sl">${s.n}</span>`}${parts}</button>`;}
-const plainTile=(v,n)=>`<div class="stile plain"><span class="sv">${v}</span><span class="sl">${n}</span></div>`;
-function statsHtml(){const two=twoHanded();
- return `<p class="sgrp">Offense</p>${statTile('dps','head')}<div class="sgrid">${['dmg','aps','crit','critMult'].map(k=>statTile(k)).join('')}${plainTile(S.equip.weapon.kind==='blunt'?'Toughest':'Densest','Targeting')}</div>
-  <p class="sgrp">Defense</p><div class="sgrid c3">${statTile('hp')}${two?plainTile('—','Block'):statTile('block')}${statTile('regen')}</div>
-  <p class="sgrp">Bonuses</p><div class="sgrid c3">${['goldM','xpM','dropM'].map(k=>statTile(k)).join('')}</div>
-  <p class="small shint">Tap a stat to see where it comes from</p>`;}
-// Hero › Training: one card per training (level badge, effect per level and in total, buy button).
+ return `<button class="statrow${open?' open':''}" data-a="stat" data-k="${k}" data-total="${t}" aria-expanded="${open}"><span class="shd"><span class="stn"><b>${s.n}</b><span class="small">${s.note()}</span></span><span class="sv">${s.f(t)}</span></span>${parts}</button>`;}
+const powerHtml=()=>`<div class="powcard"><span class="pwl">Power</span><b class="pwv" id="power">${fmt(powerOf(stats()))}</b><span class="small">DPS × √toughness · gold, XP and drops don't count</span></div>`;
+function statsHtml(){return `<div class="gtop"><button class="btn back" data-a="gearView" data-k="">${uiIcon('left')}Equipment</button></div>${powerHtml()}
+  <div class="scroll">${STAT_GROUPS.map(([g,ks])=>`<p class="sgrp">${g}</p><div class="stlist">${ks.map(statRow).join('')}</div>`).join('')}
+  <p class="small shint">Tap a stat to see where it comes from</p></div>`;}
+// Hero tab (Training): one card per training (level badge, effect per level and in total, buy button).
 function trainCard(k){const t=TRAIN[k],l=S.training[k],c=trainCost(k,l);
  return `<div class="tcard" data-k="${k}"><div class="tinfo"><span class="tname"><b>${t.n}</b><span class="lvb">Lv ${l}${t.max?'/'+t.max:''}</span></span>
   <span class="small">${t.d} · <span class="nw">now +${trim1(t.p*l*100)}%</span></span></div>
@@ -165,30 +195,38 @@ function masteryHtml(p){const m=S.mastery[p],on=p==='shield'?!twoHanded():S.equi
 function renderPanel(){if(!panelShown()){isDirty=false;return;}const P=$('panel'),st=stats(),old=P.querySelector('.scroll');
  R.scrollPos=R.scrollPos||{};if(old&&R.panelKey)R.scrollPos[R.panelKey]=old.scrollTop;// keep each list's scroll position across redraws
  const sub=subOf(tab);let html='';
- if(tab==='hero')html=segHtml('hero')+'<div class="scroll">'+(sub==='stats'?statsHtml():Object.keys(TRAIN).map(trainCard).join(''))+'</div>';
+ if(tab==='hero')html='<div class="scroll">'+Object.keys(TRAIN).map(trainCard).join('')+'</div>';
  else if(tab==='mastery')html=segHtml('mastery')+masteryHtml(sub);
+ else if(R.gearView==='stats'&&!R.salv)html=statsHtml();
  else{const salv=!!R.salv,chip=(on,a,k,t,lab='')=>`<button class="chip${on?' on':''}" data-a="${a}" data-k="${k}"${lab?` aria-label="${lab}"`:''}><span>${t}</span></button>`;
-  const F=R.bagFilter||'all',SO=R.bagSort||'best',sc=new Map(S.inv.map(it=>[it.id,compare(it).score])),order=new Map(S.inv.map((it,i)=>[it.id,i]));
-  const inv=S.inv.filter(it=>salv||F==='all'||it.kind===F).sort((a,b)=>
+  const SO=R.bagSort||'best',sc=new Map(S.inv.map(it=>[it.id,compare(it).score])),order=new Map(S.inv.map((it,i)=>[it.id,i]));
+  const inv=[...S.inv].sort((a,b)=>
    SO==='new'?order.get(b.id)-order.get(a.id):SO==='rarity'?b.rar-a.rar||b.ilvl-a.ilvl:SO==='ilvl'?b.ilvl-a.ilvl||b.rar-a.rar
    :sc.get(b.id)-sc.get(a.id));
-  const grid=inv.length?`<div class="grid">${inv.map(it=>tile(it,salv)).join('')}</div>`
-   :`<p class="small">${S.inv.length?'Nothing here with this filter.':'Your bag is empty. Gear drops from enemies on main stages; bosses drop more.'}</p>`;
+  const buy=!salv&&S.bagRows<BAG.maxRows?`<button class="tile buyt" data-a="buyBag" data-cost="${bagCost()}" data-label="${bagLabel()}" aria-label="Buy ${BAG.row} bag slots">${bagLabel()}</button>`:'';
+  const grid=inv.length||buy?`<div class="grid">${inv.map(it=>tile(it,salv)).join('')}${buy}</div>`:'';
+  const empty=S.inv.length?'':'<p class="small">Your bag is empty. Gear drops from enemies on main stages; bosses drop more.</p>';
   if(salv){const {list,gold}=salvPicked(),n=list.length;
    html=`<p class="small hint">Tap items to select. Locked items can't be salvaged.</p>
    <div class="chips">${SALV_CHIPS.map(([k,t])=>chip(salvChipOn(k),'salvChip',k,(salvChipOn(k)?'✓ ':'')+t)).join('')}${chip(false,'salvChip','x','Clear')}</div>
-   <div class="scroll">${grid}</div>
+   <div class="scroll">${empty}${grid}</div>
    <div class="bagbar"><button class="btn" data-a="salvCancel">Cancel</button><button class="btn red" data-a="salvDo" ${n?'':'disabled'}>${n?`Salvage ${n} · ${fmt(gold)} g`:'Select items'}</button></div>`;}
-  else{const st=stats(),b=stats(baseEquip()),A=gearAff(),ups=upgrades().size,two=twoHanded(),SORTS=[['best','Upgrades first'],['new','Newest'],['rarity','Rarity'],['ilvl','Item level']];
-   html=`<div class="eqrow">${tile(S.equip.weapon,false)}${two?'<div class="tile unused">Shield<br>unused</div>':tile(S.equip.shield,false)}
-    <div class="gadds"><span class="small">Gear adds</span><span><b>${sgn(st.dmg-b.dmg,fmt)}</b> dmg · <b>${sgn(st.hp-b.hp,fmt)}</b> HP</span>
-    <span class="aff">${Object.keys(A).length?Object.entries(A).map(([k,v])=>affText(k,v)).join(' · '):'<span class="small">No extra stats</span>'}</span></div></div>
-   <div class="chips">${[['all',`All ${S.inv.length}`],['greatsword','Swords'],['blunt','Hammers'],['shield','Shields']].map(([k,t])=>chip(F===k,'filter',k,t)).join('')}
-    <label class="chip sort"><span>${uiIcon('sort')}</span><select data-set="bagSort" aria-label="Sort: ${SORTS.find(x=>x[0]===SO)[1]}">${SORTS.map(([k,n])=>`<option value="${k}"${SO===k?' selected':''}>${n}</option>`).join('')}</select></label></div>
-   <div class="scroll">${grid}</div>
-   <div class="bagbar"><span class="small"><span class="${S.inv.length>=invCap()?'full':''}">Bag ${S.inv.length}/${invCap()}</span>${S.bagRows>=BAG.maxRows?' · max':''} · ${ups} upgrade${ups===1?'':'s'}</span>${S.bagRows<BAG.maxRows?`<button class="btn buy" data-a="buyBag" data-cost="${bagCost()}" data-label="${bagLabel()}">${bagLabel()}</button>`:''}<button class="btn" data-a="salvMode">Salvage</button></div>`;}}
- if(tab==='gear')$('sheettitle').textContent=R.salv?'Salvage':'Gear';
- P.innerHTML=html;R.panelKey=tab+'/'+sub+(R.salv?'/salv':'');const sc=P.querySelector('.scroll');if(sc)sc.scrollTop=R.scrollPos[R.panelKey]||0;
+  else{const st=stats(),two=twoHanded(),SORTS=[['best','Upgrades first'],['new','Newest'],['rarity','Rarity'],['ilvl','Item level']],full=S.inv.length>=invCap();
+   const AUTO=['Off','Commons','Up to Uncommon','Up to Rare'],AUTO_S=['Off','Commons','≤ Uncommon','≤ Rare'],col=ids=>`<div class="dcol">${ids.map(slotTile).join('')}</div>`;
+   const sv=(v,n)=>`<span><b>${v}</b><span>${n}</span></span>`;
+   html=`<div class="doll">${col(['helmet','armour','boots'])}
+    <div class="dmid"><span class="pwl">Power <b>${fmt(powerOf(st))}</b></span><i class="leo" style="background-image:url(${SPRITE_DIR+SPRITES.hero[heroSheet(S.equip.weapon.kind)].file})" aria-hidden="true"></i></div>
+    ${col(['weapon','offhand','ring'])}</div>
+   <div class="gstrip">${sv(fmt(dpsOf(st)),'DPS')}${sv(fmt(st.hp),'HP')}${sv(pc(st.crit),'Crit')}${sv(two?'—':pc(st.block),'Block')}</div>
+   <div class="gbtns"><button class="btn" data-a="equipBest">${lineIcon('<path d="M12 3v12M6 9l6 6 6-6M5 20h14"/>')}Equip best</button><button class="btn" data-a="gearView" data-k="stats">Stats</button></div>
+   <div class="baghead"><span class="bagn${full?' full':''}">Bag <b>${S.inv.length} / ${invCap()}</b></span>
+    <label class="chip asel"><span>Auto: ${AUTO_S[S.autoSalv]}</span><select data-set="autoSalv" aria-label="Auto-salvage new drops">${AUTO.map((n,i)=>`<option value="${i}"${S.autoSalv===i?' selected':''}>${n}</option>`).join('')}</select></label>
+    <label class="chip sort"><span>${uiIcon('sort')}</span><select data-set="bagSort" aria-label="Sort: ${SORTS.find(x=>x[0]===SO)[1]}">${SORTS.map(([k,n])=>`<option value="${k}"${SO===k?' selected':''}>${n}</option>`).join('')}</select></label>
+    <button class="btn salvb" data-a="salvMode">Salvage</button></div>
+   <div class="scroll">${empty}${grid}</div>`;}}
+ if(tab==='gear')$('sheettitle').textContent=gearTitle();
+ const pw=$('shpow'),pon=tab==='gear'&&!R.salv&&R.gearView!=='stats';pw.hidden=!pon;if(pon)pw.innerHTML=`Power <b>${fmt(powerOf(st))}</b>`;
+ P.innerHTML=html;R.panelKey=tab+'/'+sub+(R.salv?'/salv':R.gearView?'/'+R.gearView:'');const sc=P.querySelector('.scroll');if(sc)sc.scrollTop=R.scrollPos[R.panelKey]||0;
  isDirty=false;}
 // Settings rows that show saved values (opened, or after a change)
 function syncSettings(){$('autosalv').value=S.autoSalv;$('autosalvv').textContent=$('autosalv').selectedOptions[0].text;
@@ -219,7 +257,7 @@ function updateHud(){const st=stats(),h=R.hero;placeTopToasts();$('update').hidd
  const ups=upgrades().size,bagOk=S.bagRows<BAG.maxRows&&S.gold>=bagCost(),gb=$('gbadge');gb.hidden=!ups&&!bagOk;
  gb.textContent=ups||'▲';gb.classList.toggle('okb',!!ups);gb.classList.toggle('goldb',!ups);gb.setAttribute('aria-label',ups?'upgrades in your bag':'more bag space affordable');
  if(R.card&&!findItem(R.card)){R.card=null;$('modal').classList.remove('show');}// the open card's item was salvaged or replaced
- const tm=trainMarker();$('hbadge').hidden=!tm;if($('tdot'))$('tdot').hidden=!tm;
+ const tm=trainMarker();$('hbadge').hidden=!tm;
  for(const b of document.querySelectorAll('[data-cost]')){const ok=S.gold>=+b.dataset.cost;b.disabled=!ok;b.classList.toggle('afford',ok);
   const t=(ok?'▲ ':'')+b.dataset.label;if(b.textContent!==t)b.textContent=t;}
  for(const b of document.querySelectorAll('[data-mbar]')){const m=S.mastery[b.dataset.mbar];b.style.width=(m.xp/mNeed(m.lvl)*100)+'%';}}

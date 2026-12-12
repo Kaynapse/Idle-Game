@@ -25,7 +25,7 @@ const paletteFor=ch=>ENEMY_PALETTE_ACTS.reduce((p,[from,n])=>ch>=from?n:p,ENEMY_
 const enemySlug=(role,ch)=>bySet(ENEMY_SPRITES[role]||ENEMY_SPRITES.grunt,ch),bossSlug=ch=>bySet(BOSS_SPRITES,ch);
 const enemyArt=(e,ch)=>e.boss?SPRITES.bosses[bossSlug(ch)]:SPRITES.enemies[enemySlug(e.role,ch)];
 const heroSheet=kind=>WEP[kind].twoHand?'leo_greatsword':'leo_hammer';
-const ICON_SPRITE={greatsword:'greatsword',blunt:'hammer',shield:'shield'};// item kind → SPRITES.icons name
+const ICON_SPRITE={greatsword:'greatsword',blunt:'hammer',shield:'shield',armour:'armour',helmet:'helmet',boots:'boots',ring:'ring'};// item kind → SPRITES.icons name
 const iconFile=kind=>{const f=SPRITES.icons[ICON_SPRITE[kind]]?.file;return f&&!SPR[f].bad?f:null;};
 
 // ---- where it is drawn ----

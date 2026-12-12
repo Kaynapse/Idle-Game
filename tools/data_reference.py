@@ -21,15 +21,14 @@ READ = r"""(()=>{
   formulas:{enemyHp:enemyHp.toString(),enemyDmg:enemyDmg.toString(),goldFor:goldFor.toString(),xpFor:xpFor.toString(),
    itemGrowth:itemGrowth.toString(),salvageGold:salvageGold.toString(),xpNeed:xpNeed.toString(),mNeed:mNeed.toString(),trainCost:trainCost.toString()},
   consts:{STAGES_PER_CHAPTER,STAGE_THREAT,BOSS_TIME_S,DROP_CHANCE,CLEAVE_R,BOSS_DAILY,
-   OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_TPS,TWO_HAND_HP,HERO_HP_PER_LVL,SALVAGE_RAR},
+   OFFLINE_CAP_S,OFFLINE_EFF,OFFLINE_MAX_TPS,HERO_HP_PER_LVL,SALVAGE_RAR,UPGRADE_MIN},
   stages:[...Array(10)].map((_,c)=>[c*10,c*10+9].map(i=>({i,hp:enemyHp(i),dmg:enemyDmg(i),gold:goldFor(i),xp:xpFor(i)}))),
   worlds:WORLDS.map((w,i)=>({n:w.long||w.name,label:w.name,from:i*CHAPTERS_PER_WORLD+1,places:w.places,scenes:!!w.scenes})),acts:ENEMY_PALETTE_ACTS,
   buckets:BUCKETS,flags:[BUCKET_LOW,BUCKET_HIGH],caps:CAPS,par:{f:[['Offence',parOff],['Defence',parDef]].map(([n,f])=>[n,f.toString()]),
    PAR,rows:[0,10,20,50,100].map(i=>[i,parOff(i),parDef(i)])},
-  roles:Object.fromEntries(Object.entries(ENEMY_ROLES).map(([k,r])=>[k,{...r,threat:threatOf({role:k})}])),director:{...DIRECTOR,target:DIRECTOR.target.toString()},events:EVENTS,boss:BOSS,rar:RAR,aff:AFF,pool:AFF_POOL,wep:WEP,bag:BAG,milestones:MILESTONES,
-  items:[0,10,20,30,40,50,60,70,80,90].map(il=>({il,growth:itemGrowth(il),wep:item('greatsword',il,0).val,twoHp:item('greatsword',il,0).hp,
-   shield:item('shield',il,0).val,salv:salvageGold(il,0)})),
-  block:RAR.map((_,r)=>item('shield',0,r).block),
+  roles:Object.fromEntries(Object.entries(ENEMY_ROLES).map(([k,r])=>[k,{...r,threat:threatOf({role:k})}])),director:{...DIRECTOR,target:DIRECTOR.target.toString()},events:EVENTS,boss:BOSS,rar:RAR,aff:AFF,utility:UTILITY,wep:WEP,bag:BAG,milestones:MILESTONES,
+  slots:SLOTS.map(s=>({...s,kinds:s.kinds.map(k=>KIND_NAME[k])})),
+  items:[0,10,20,30,40,50,60,70,80,90].map(il=>({il,growth:itemGrowth(il),...Object.fromEntries(SLOTS.map(s=>[s.id,item(s.kinds[0],il,0).main])),salv:salvageGold(il,0)})),
   train:Object.entries(TRAIN).map(([k,t])=>({k,...t,costs:[...Array(10)].map((_,l)=>trainCost(k,l))})),
   xpNeed:[1,5,10,15,20,25,30,35,40,45,50,55,60].map(l=>[l,xpNeed(l)]),
   mNeed:[0,5,10,15,20,25,30].map(l=>[l,mNeed(l)]),
@@ -38,7 +37,8 @@ READ = r"""(()=>{
   defence:Object.entries(PAIR_DEFENCE).flatMap(([p,l])=>l.map(m=>`${PATHS[p].n} ${m}`))};
  S=newState();const s1=stats();S.level=2;const s2=stats();S.level=1;// starter gear, rolled at the middle value too
  Math.random=rnd;
- out.hero={wname:WEP[S.equip.weapon.kind].n,dmgGs:s1.dmg,aps:s1.aps,hp:s1.hp,crit:s1.crit,critMult:s1.critMult,regen:s1.regen,dmgLvl:s2.dmg/s1.dmg-1,weapon:S.equip.weapon.kind};
+ out.hero={wname:WEP[S.equip.weapon.kind].n,dmgGs:s1.dmg,aps:s1.aps,hp:s1.hp,crit:s1.crit,critMult:s1.critMult,regen:s1.regen,dmgLvl:s2.dmg/s1.dmg-1,weapon:S.equip.weapon.kind,
+  power:powerOf(s1),powerF:powerOf.toString(),toughF:toughOf.toString(),dpsF:dpsOf.toString()};
  return out;})()"""
 
 
@@ -161,12 +161,27 @@ def render(d):
 
     add('\n## Items\n')
     add(f'- Item level (iLvl) = idx of the stage it dropped on. Growth: `{f["itemGrowth"]}`.')
-    add('- Each item rolls its main value between 0.9× and 1.1× of the table (Common shown; other rarities multiply it). '
-        'Weapon base × the weapon\'s damage multiplier = its damage per hit before other bonuses.')
-    add(f'- Two-handed weapons also carry {pct(c["TWO_HAND_HP"])} of a same-level shield\'s HP.')
+    add('- Leo has 6 slots, all open from the start. Every item has a main stat and a substat (SLOTS in config.js); each kind fits only its own slot.')
+    add('- Main = base × growth(iLvl) × rarity × a roll of 0.9–1.1 (a ring\'s main stat is flat: base × rarity × roll, whatever its item level). '
+        'Substat = the rarity\'s value × a roll of 0.9–1.1 (a weapon\'s substat is its type\'s attack speed, not rolled).')
+    add('- Max HP = (100 + every worn item\'s HP main stat) × level, training, pick and line bonuses. The offhand counts only next to a one-handed weapon '
+        '(a shield stays in its slot with a two-hander, unused).')
+    add(f'- Armour: every hit that gets past block deals × (1 − armour), capped at {pct(d["caps"]["armour"])}.')
+    add(f'- Drops: the kind is rolled by the slot weights below (the same for every drop: enemies, elites, champions, bosses and offline); '
+        'weapons split evenly between their kinds.')
     add(f'- Salvage gold: `{f["salvageGold"]}`, on the same curve as kill gold; SALVAGE_RAR = {c["SALVAGE_RAR"]} by rarity.\n')
-    rows = [[x['il'], num(x['growth']), num(x['wep']), num(x['twoHp']), num(x['shield']), num(x['salv'])] for x in d['items']]
-    add(table(['iLvl', 'Growth', 'Weapon base', 'Two-hander HP', 'Shield HP', 'Salvage (gold)'], rows))
+    sub = lambda s: 'weapon type\'s attacks/s' if s['sub'] == 'aspdType' else ' / '.join(pct(x, 1 if x < .1 else 0) for x in s['subR'])
+    main = {'dmg': 'Damage', 'hpFlat': 'Max HP', 'cdmg': 'Crit damage'}
+    subn = {'aspdType': 'Attack speed', 'block': 'Block', 'armour': 'Armour', 'crit': 'Crit chance', 'regen': 'Regen (max HP/s)'}
+    tot = sum(s['drop'] for s in d['slots'])
+    rows = [[s['n'], ', '.join(s['kinds']), main[s['main']], (pct(s['base']) if s['main'] == 'cdmg' else num(s['base'])) + (' (flat)' if s.get('mainScale') == 'flat' else ''),
+             subn[s['sub']], sub(s), ', '.join('Utility' if x == 'util' else d['aff'][x]['n'] for x in s['pool']), f"{s['drop']} ({pct(s['drop'] / tot)})"] for s in d['slots']]
+    add(table(['Slot', 'Kinds', 'Main stat', 'Base', 'Substat', 'Substat by rarity (C / U / R / E)', 'Bonus line pool', 'Drop weight'], rows))
+    add('')
+    ids = [s['id'] for s in d['slots'] if s['main'] != 'cdmg']
+    rows = [[x['il'], num(x['growth'])] + [num(x[i]) for i in ids] + [num(x['salv'])] for x in d['items']]
+    add(table(['iLvl', 'Growth'] + [f"{s['n']} main" for s in d['slots'] if s['main'] != 'cdmg'] + ['Salvage (gold)'], rows))
+    add('\nCommon items at the middle roll; other rarities multiply the main stat. Weapon main × the weapon type\'s damage multiplier = its damage per hit before other bonuses.')
 
     add('\n### Rarities\n')
     tot = sum(r['w'] for r in d['rar'])
@@ -175,16 +190,24 @@ def render(d):
         lo = (cum / tot) ** 2
         cum += r['w']
         luck.append((cum / tot) ** 2 - lo)
-    rows = [[r['n'], pct(r['w'] / tot, 1), pct(luck[j], 1), f'×{num(r["m"])}', j, pct(d['block'][j])] for j, r in enumerate(d['rar'])]
-    add(table(['Rarity', 'Drop chance', 'Boss full loot', 'Stat ×', 'Extra stats', 'Shield block'], rows))
+    rows = [[r['n'], pct(r['w'] / tot, 1), pct(luck[j], 1), f'×{num(r["m"])}', j] for j, r in enumerate(d['rar'])]
+    add(table(['Rarity', 'Drop chance', 'Boss full loot', 'Main stat ×', 'Bonus lines'], rows))
 
-    add('\n### Extra stats (affixes)\n')
-    add('Each extra stat is rolled once, without repeats, from the slot\'s pool. The range depends on the item\'s rarity.\n')
+    add('\n### Bonus lines\n')
+    add('Each rarity tier adds one line (Common none, Epic three); two-handed weapons roll one more. Lines are rolled without repeats from the slot\'s pool; '
+        f'a Utility line rolls {" or ".join(d["aff"][k]["n"] for k in d["utility"])} (equal odds), at most one per item. The range depends on the item\'s rarity.\n')
     rows = []
     for k, a in d['aff'].items():
-        slots = '/'.join(s for s in ('weapon', 'shield') if k in d['pool'][s])
+        slots = ', '.join(s['n'] for s in d['slots'] if k in s['pool'] or (k in d['utility'] and 'util' in s['pool']))
         rows.append([a['n'], slots] + [f'{pct(lo, 1 if lo < .01 else 0)}–{pct(hi, 1 if hi < .02 else 0)}' for lo, hi in a['r']])
-    add(table(['Stat', 'Slots', 'Uncommon', 'Rare', 'Epic'], rows))
+    add(table(['Line', 'Slots', 'Uncommon', 'Rare', 'Epic'], rows))
+
+    h = d['hero']
+    add('\n### Power\n')
+    add(f'- Power = `{h["powerF"]}`, with DPS = `{h["dpsF"]}` and toughness = `{h["toughF"]}`. Gold, XP and drop bonuses don\'t count. '
+        f'A new hero has {num(h["power"])} Power.')
+    add(f'- An item is an upgrade (▲) when it raises Power by more than {pct(c["UPGRADE_MIN"] - 1, 1)}. Equip best puts on, per slot, the bag item with the biggest '
+        'Power gain; it never changes the weapon type and skips the offhand next to a two-hander.')
 
     add('\n## Weapons\n')
     add(table(['Weapon', 'Attacks/s', 'Damage ×', 'Range', 'Hands'],
@@ -239,10 +262,10 @@ def render(d):
     add(table(['Stage', 'idx', 'Offence', 'Defence'], [[stage_name(i, per), i, num(a), num(b)] for i, a, b in d['par']['rows']]))
 
     add('\n## Caps\n')
-    add('The highest a percentage stat can go. Only the first three exist in the game so far.\n')
+    add('The highest a percentage stat can go. Only the first four exist in the game so far.\n')
     names = {'crit': 'Crit chance', 'block': 'Block chance', 'aspd': 'Attack speed bonus (Momentum comes on top)', 'armour': 'Armour', 'lifesteal': 'Lifesteal',
              'cdr': 'Cooldown reduction', 'range': 'Range bonus'}
-    add(table(['Stat', 'Cap', 'In the game'], [[names[k], pct(v), 'yes' if k in ('crit', 'block', 'aspd') else 'later'] for k, v in d['caps'].items()]))
+    add(table(['Stat', 'Cap', 'In the game'], [[names[k], pct(v), 'yes' if k in ('crit', 'block', 'aspd', 'armour') else 'later'] for k, v in d['caps'].items()]))
 
     bg = d['bag']
     add('\n## Bag\n')
